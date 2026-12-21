@@ -1081,7 +1081,8 @@ function formatShow(r) {
   const lines = [head, r.text];
   if (r.remaining > 0 && r.next) {
     const nextFlag = r.end === WINDOW_SIZE ? '（或 --next）' : '';
-    lines.push(`── 后续 ${r.remaining} 字：bridge show ${r.conv} --range ${r.next.from}-${r.next.to}${nextFlag} ｜ --full ｜ 旧版：--ver ${r.prevVer ?? '（无）'}`);
+    const prevHint = r.prevVer ? ` ｜ 旧版：--ver ${r.prevVer}` : '';
+    lines.push(`── 后续 ${r.remaining} 字：bridge show ${r.conv} --range ${r.next.from}-${r.next.to}${nextFlag} ｜ --full${prevHint}`);
   } else {
     lines.push(`── 已示到末尾（共 ${r.total} 字）${r.prevVer ? ` ｜ 旧版：--ver ${r.prevVer}` : ''}`);
   }
