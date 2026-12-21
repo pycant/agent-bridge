@@ -151,7 +151,7 @@ test('digest: default pool, brief line, sorting and limit', () => {
 
   const text = cli(d, ['digest', '--agent', 'dev'], { json: false });
   assert.equal(text.code, 0);
-  assert.match(text.out, /\[未读\] [0-9a-f]{4} · \d\d-\d\d \d\d:\d\d · studio\/ep\/a · t1 · main→dev · task · match me · v1/);
+  assert.match(text.out, /\[unread\] [0-9a-f]{4} · \d\d-\d\d \d\d:\d\d · studio\/ep\/a · t1 · main→dev · task · match me · v1/);
 });
 
 test('digest: sent items visible, unrouted via --unrouted, ALL broadcast', () => {
@@ -277,7 +277,7 @@ test('delete tombstone, hidden by default, visible with --deleted, restore bring
 
   const showDel = cli(d, ['show', c.conv]);
   assert.equal(showDel.data.total > 0, true);
-  assert.match(showDel.data.text, /已删除/);
+  assert.match(showDel.data.text, /deleted/);
   const showOld = cli(d, ['show', c.conv, '--ver', '1']);
   assert.match(showOld.data.text, /原正文/);
 
@@ -349,7 +349,7 @@ test('show windows: 0-300, next 280-600, range, full, codepoints', () => {
   assert.equal(rf.data.remaining, 0);
 
   const text = cli(d, ['show', c.conv], { json: false });
-  assert.match(text.out, /后续 700 字：bridge show c-\S+ --range 300-600（或 --next）/);
+  assert.match(text.out, /-- next 700 chars: bridge show c-\S+ --range 300-600 \(or --next\)/);
 
   const shortId = c.conv.slice(-4);
   const viaShort = cli(d, ['show', shortId]);
@@ -405,7 +405,7 @@ test('search: any registered agent searches all; relevance then time; snippet on
   assert.equal(since.data.total, 1);
 
   const text = cli(d, ['search', '--as', 'rev', '--text', 'alpha'], { json: false });
-  assert.match(text.out, /命中 1 条，示 1 条（offset 0）/);
+  assert.match(text.out, /hits 1, shown 1 \(offset 0\)/);
 });
 
 // --- 11. manager ------------------------------------------------------------
@@ -450,7 +450,7 @@ test('spec: first validation failure gives short error; second consecutive gives
   const f2 = mkCreate(d, bad);
   assert.equal(f2.code, 1);
   assert.equal(f2.data.error.specFailCount, 2);
-  assert.match(f2.data.error.spec, /详细版/);
+  assert.match(f2.data.error.spec, /WRITE SPEC \(full\)/);
 
   const ok = mkCreate(d);
   assert.equal(ok.code, 0, ok.out + ok.err);
@@ -462,9 +462,9 @@ test('spec: first validation failure gives short error; second consecutive gives
 
   const spec = cli(d, ['spec']);
   assert.equal(spec.code, 0);
-  assert.match(spec.data.text, /精简版/);
+  assert.match(spec.data.text, /WRITE SPEC \(short\)/);
   const full = cli(d, ['spec', '--full']);
-  assert.match(full.data.text, /详细版/);
+  assert.match(full.data.text, /WRITE SPEC \(full\)/);
 });
 
 // --- 13. export / log / decisions / heartbeat / status ----------------------
@@ -598,6 +598,6 @@ test('diff shows field changes and body line diff', () => {
   const ops = r.data.bodyDiff.map((l) => l.op).join('');
   assert.ok(ops.includes('-') && ops.includes('+'));
   const text = cli(d, ['diff', c.conv, '1', '2'], { json: false });
-  assert.match(text.out, /diff c-\S+ v1 → v2/);
+  assert.match(text.out, /diff c-\S+ v1 -> v2/);
   assert.match(text.out, /~ subject/);
 });

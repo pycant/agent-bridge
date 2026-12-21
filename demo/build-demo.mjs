@@ -104,7 +104,7 @@ step(run(staleArgs, { json: true }), { comment: '同一次冲突的 `--json` 机
 section('6. 权限：非 owner 改不动 → 申请 → 授权 → 再改');
 step(run(['revise', '--conv', cid1, '--base-ver', '2', '--as', 'studio-review', '--body', '结论：reviewer 想直接改']), { comment: '`studio-review` 不是 owner、不是 manager、没有 grant → `E_FORBIDDEN`、退出码 6；hint 里直接给出申请命令和授权命令，Agent 不用猜。' });
 step(run(['request-perm', '--conv', cid1, '--scope', 'revise', '--as', 'studio-review', '--note', '校对错别字']), { comment: '申请 = 自动给 owner(main) 和 HUMAN 各发一条 question（带 `perm` 字段与 `replyTo`）。输出告诉申请者：发给谁、生成的是哪条 question。' });
-step(run(['digest', '--agent', 'main', '--project', 'studio', '--branch', 'ep/demo-31s', '--task', 'p0-env']), { comment: 'main 的默认视图：最上面就是发给它未读的"申请 revise 权限"（收件对象优先）；自己发的消息也列出但标 `[已读]`。' });
+step(run(['digest', '--agent', 'main', '--project', 'studio', '--branch', 'ep/demo-31s', '--task', 'p0-env']), { comment: 'main 的默认视图：最上面就是发给它未读的"perm request"（收件对象优先）；自己发的消息也列出但标 `[read]`。' });
 step(run(['grant', '--conv', cid1, '--to', 'studio-review', '--scope', 'revise', '--as', 'main', '--note', '校对']), { comment: 'owner 授权：写 `perms.jsonl`；文本输出只有一行确认，`--json` 的 data 里还会带授权后的 acl（revise / delete 名单）。' });
 step(run(['revise', '--conv', cid1, '--base-ver', '2', '--as', 'studio-review', '--body', '结论：reviewer 校对后的 v3。\n细节：只改了措辞。']), { comment: '拿到 grant 后放行，成为 v3；actor 记录为 studio-review，owner 仍是 main。' });
 
@@ -119,19 +119,19 @@ step(run(['delete', '--conv', cid2, '--base-ver', '2', '--as', 'main']), { comme
 // 8
 section('8. 删除 = 墓碑版本，可恢复');
 step(run(['delete', '--conv', cid2, '--base-ver', '2', '--as', 'studio-dev', '--reason', '演示墓碑']), { comment: 'owner 删除 → 追加 v3（type=delete）；不物理删任何一行。' });
-step(run(['digest', '--agent', 'studio-dev', '--deleted']), { comment: '默认视图隐藏已删；加 `--deleted` 才看到 `[已删]` 行。' });
+step(run(['digest', '--agent', 'studio-dev', '--deleted']), { comment: '默认视图隐藏已删；加 `--deleted` 才看到 `[deleted]` 行。' });
 step(run(['restore', '--conv', cid2, '--base-ver', '3', '--as', 'studio-dev']), { comment: '恢复 → 追加 v4（type=restore），内容取最近一个非删除版本（v2）。' });
 
 // 9
 section('9. 查询：digest 里没有时，任何一个已注册 Agent 都能搜全部');
-step(run(['search', '--as', 'studio-review', '--text', '码率']), { comment: '返回仍与 digest 相同的一行摘要 + 正文命中 ≤60 字片段（【】标出命中），不返回正文；尾部给命中数与翻页提示。这里显示 `[已读]` 只表示"相对调用者不是未读"。' });
+step(run(['search', '--as', 'studio-review', '--text', '码率']), { comment: '返回仍与 digest 相同的一行摘要 + 正文命中 ≤60 字片段（【】标出命中），不返回正文；尾部给命中数与翻页提示。这里显示 `[read]` 只表示"相对调用者不是未读"。' });
 step(run(['search', '--as', 'studio-review']), { comment: '一个条件都不给 → `E_USAGE`，hint 指向 digest；防止一次倾倒全部。' });
 
 // 10
 section('10. 写入规范：第一次错给精简报错，连续第二次错才附完整规范');
 const badCreate = ['create', '--as', 'studio-dev', '--to', 'main', '--kind', 'report', '--project', 'studio', '--branch', 'ep/demo-31s', '--task', 'p0-env', '--subject', '一'.repeat(31), '--body', '结论：标题超长了。'];
 step(run(badCreate), { comment: '标题 31 字 → 校验失败：结构化错误（字段/规则/期望/当前/提示）+ "再次失败将显示完整规范"；这是第 1 次。' });
-step(run(badCreate), { comment: '同一 Agent 连续第 2 次校验失败 → 在错误后附上完整规范（这次输出共 41 行）。这里只节选前 12 行，全文可由 `bridge spec --full` 看。', maxLines: 12, tailTitle: '后面是完整规范' });
+step(run(badCreate), { comment: '同一 Agent 连续第 2 次校验失败 → 在错误后附上完整英文规范。这里只节选前 12 行，全文可由 `bridge spec --full` 看。', maxLines: 12, tailTitle: '后面是完整规范' });
 step(run(['create', '--as', 'studio-dev', '--to', 'main', '--kind', 'report', '--project', 'studio', '--branch', 'ep/demo-31s', '--task', 'p0-env', '--subject', '记录：一条合规的写入', '--body', '结论：按规范写就通过了。\n细节：标题 10 字，正文两行。']), { comment: '修好后写入成功；连续失败计数清零（下一次再错又从第 1 次开始算）。' });
 
 // 11
