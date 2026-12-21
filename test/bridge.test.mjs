@@ -1,0 +1,603 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+const BIN = path.resolve(import.meta.dirname, '..', 'bin', 'bridge.mjs');
+
+function cli(dir, args, { json = true } = {}) {
+  const argv = [BIN, ...args];
+  if (dir !== null) argv.push('--dir', dir);
+  if (json) argv.push('--json');
+  const r = spawnSync(process.execPath, argv, { encoding: 'utf8' });
+  let data = null;
+  if (json) {
+    try { data = JSON.parse(r.stdout); } catch { data = null; }
+  }
+  return { code: r.status, out: r.stdout, err: r.stderr, data };
+}
+
+function fresh() {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'bridge-test-'));
+  const r = cli(d, ['init']);
+  assert.equal(r.code, 0, r.out + r.err);
+  return d;
+}
+
+function reg(dir, code, extra = []) {
+  const r = cli(dir, ['register', '--code', code, ...extra]);
+  assert.equal(r.code, 0, r.out + r.err);
+  return r.data;
+}
+
+function basic() {
+  const d = fresh();
+  for (const c of ['main', 'dev', 'rev']) reg(d, c);
+  return d;
+}
+
+function mkCreate(dir, { as = 'main', to = 'dev', toDesc, kind = 'task', subject = 'hello world', body = '结论：ok\n细节：some body', project = 'studio', branch = 'ep/x', task = 't1', replyTo, priority } = {}) {
+  const args = ['create', '--as', as, '--kind', kind, '--project', project, '--branch', branch, '--task', task, '--subject', subject, '--body', body];
+  if (to) args.push('--to', Array.isArray(to) ? to.join(',') : to);
+  if (toDesc) args.push('--to-desc', toDesc);
+  if (replyTo) args.push('--reply-to', replyTo);
+  if (priority) args.push('--priority', priority);
+  return cli(dir, args);
+}
+
+function mk(dir, opts = {}) {
+  const r = mkCreate(dir, opts);
+  assert.equal(r.code, 0, r.out + r.err);
+  return r.data;
+}
+
+function lines(file) {
+  return fs.readFileSync(file, 'utf8').split('\n').filter((l) => l.trim());
+}
+
+// --- 1. init & files --------------------------------------------------------
+
+test('init creates four data files and is idempotent', () => {
+  const d = fresh();
+  for (const f of ['agents.json', 'mail.jsonl', 'reads.jsonl', 'perms.jsonl']) {
+    assert.ok(fs.existsSync(path.join(d, f)), f);
+  }
+  const again = cli(d, ['init']);
+  assert.equal(again.code, 0);
+  assert.equal(again.data.dir, d);
+});
+
+// --- 2. register ------------------------------------------------------------
+
+test('register: validation, duplicate, resume, reserved, retired', () => {
+  const d = fresh();
+  reg(d, 'main');
+  assert.equal(cli(d, ['register', '--code', 'A']).code, 1);
+  assert.equal(cli(d, ['register', '--code', 'human']).code, 1);
+  const dup = cli(d, ['register', '--code', 'main']);
+  assert.equal(dup.code, 1);
+  assert.equal(dup.data.error.code, 'E_DUPLICATE_NAME');
+  const res = cli(d, ['register', '--code', 'MAIN', '--resume', '--role', 'lead']);
+  assert.equal(res.code, 0);
+  assert.equal(res.data.role, 'lead');
+  reg(d, 'dev');
+  const ret = cli(d, ['retire', '--code', 'main', '--as', 'dev']);
+  assert.equal(ret.code, 6);
+  assert.equal(ret.data.error.code, 'E_FORBIDDEN');
+  assert.equal(cli(d, ['retire', '--code', 'main', '--as', 'main']).code, 0);
+  const again = cli(d, ['register', '--code', 'main', '--resume']);
+  assert.equal(again.code, 1);
+  assert.equal(again.data.error.details[0].code, 'retired');
+});
+
+test('register: manager must exist, not self, no cycle', () => {
+  const d = fresh();
+  reg(d, 'a1');
+  reg(d, 'b1');
+  assert.equal(cli(d, ['register', '--code', 'c1', '--manager', 'nope']).code, 1);
+  assert.equal(cli(d, ['register', '--code', 'a1', '--resume', '--manager', 'a1']).code, 1);
+  reg(d, 'b1', ['--resume', '--manager', 'a1']);
+  const cyc = cli(d, ['register', '--code', 'a1', '--resume', '--manager', 'b1']);
+  assert.equal(cyc.code, 1);
+  assert.equal(cyc.data.error.details[0].code, 'cycle');
+});
+
+// --- 3. create validation ---------------------------------------------------
+
+test('create validation: required fields, title limit, toDesc, unknown to, secrets', () => {
+  const d = basic();
+  const miss = cli(d, ['create', '--as', 'main', '--to', 'dev', '--kind', 'task', '--subject', 'x', '--body', '结论：x']);
+  assert.equal(miss.code, 1);
+  assert.equal(miss.data.error.code, 'E_VALIDATION');
+  const fields = miss.data.error.details.map((e) => e.field);
+  assert.ok(fields.includes('project') && fields.includes('branch') && fields.includes('task'));
+
+  const long = mkCreate(d, { subject: 'a'.repeat(31) });
+  assert.equal(long.code, 1);
+  assert.equal(long.data.error.details[0].code, 'too_long');
+
+  const badTo = mkCreate(d, { to: 'ghost' });
+  assert.equal(badTo.code, 1);
+  assert.equal(badTo.data.error.details[0].field, 'to');
+
+  const desc = mkCreate(d, { to: null, toDesc: '负责渲染的那个人' });
+  assert.equal(desc.code, 0, desc.out + desc.err);
+  assert.equal(desc.data.toDesc, '负责渲染的那个人');
+  assert.deepEqual(desc.data.to, []);
+
+  const secret = mkCreate(d, { body: '结论：ok\npassword=supersecret123' });
+  assert.equal(secret.code, 1);
+  assert.ok(secret.data.error.details.some((e) => e.code === 'secret_suspected'));
+});
+
+// --- 4. digest --------------------------------------------------------------
+
+test('digest: default pool, brief line, sorting and limit', () => {
+  const d = basic();
+  const c1 = mk(d, { as: 'main', to: 'dev', subject: 'match me', project: 'studio', branch: 'ep/a', task: 't1' });
+  mk(d, { as: 'dev', to: 'main', subject: 'reply from dev', project: 'studio', branch: 'ep/a', task: 't1' });
+
+  const r = cli(d, ['digest', '--agent', 'dev', '--project', 'studio', '--branch', 'ep/a', '--task', 't1']);
+  assert.equal(r.code, 0, r.out + r.err);
+  assert.equal(r.data.items[0].subject, 'match me'); // addressed-unread first
+  assert.equal(r.data.items[1].subject, 'reply from dev'); // sent by dev
+  assert.equal(r.data.totalUnread, 1);
+
+  const limit = cli(d, ['digest', '--agent', 'dev', '--limit', '1']);
+  assert.equal(limit.data.items.length, 1);
+  assert.equal(limit.data.shown, 1);
+
+  const text = cli(d, ['digest', '--agent', 'dev'], { json: false });
+  assert.equal(text.code, 0);
+  assert.match(text.out, /\[未读\] [0-9a-f]{4} · \d\d-\d\d \d\d:\d\d · studio\/ep\/a · t1 · main→dev · task · match me · v1/);
+});
+
+test('digest: sent items visible, unrouted via --unrouted, ALL broadcast', () => {
+  const d = basic();
+  mk(d, { as: 'main', to: 'dev', subject: 'from main' });
+  const rut = mk(d, { as: 'main', to: null, toDesc: 'unknown helper', subject: 'unrouted one' });
+  const all = mk(d, { as: 'main', to: 'ALL', subject: 'to everyone' });
+
+  const dmain = cli(d, ['digest', '--agent', 'main']);
+  assert.ok(dmain.data.items.some((b) => b.subject === 'from main'));
+  assert.equal(dmain.data.items.find((b) => b.subject === 'from main').unread, false);
+
+  const rev = cli(d, ['digest', '--agent', 'rev']);
+  assert.ok(rev.data.items.some((b) => b.conv === all.conv));
+  assert.equal(rev.data.items.find((b) => b.conv === all.conv).unread, true);
+  assert.ok(!rev.data.items.some((b) => b.conv === rut.conv));
+
+  const un = cli(d, ['digest', '--agent', 'rev', '--unrouted']);
+  assert.equal(un.data.items.length, 1);
+  assert.equal(un.data.items[0].conv, rut.conv);
+});
+
+// --- 5. replyTo & revise ----------------------------------------------------
+
+test('reply is a new conversation with replyTo; revise makes v2 keeping old version', () => {
+  const d = basic();
+  const c1 = mk(d, { as: 'main', to: 'dev', subject: 'question?', kind: 'question' });
+  const c2 = mk(d, { as: 'dev', to: 'main', subject: 'answer!', kind: 'report', replyTo: c1.conv });
+  assert.equal(c2.replyTo, c1.conv);
+  assert.equal(c2.ver, 1);
+
+  const v2 = cli(d, ['revise', '--conv', c1.conv, '--base-ver', '1', '--as', 'main', '--body', '结论：新的\nu细节', '--reason', 'typo']);
+  assert.equal(v2.code, 0, v2.out + v2.err);
+  assert.equal(v2.data.ver, 2);
+  assert.equal(v2.data.replyTo, c2.replyTo === c1.conv ? null : null); // create had no replyTo
+  assert.equal(v2.data.actor.name, 'main');
+
+  const s2 = cli(d, ['show', c1.conv]);
+  assert.equal(s2.data.ver, 2);
+  assert.match(s2.data.text, /新的/);
+  const s1 = cli(d, ['show', c1.conv, '--ver', '1']);
+  assert.equal(s1.data.ver, 1);
+  assert.match(s1.data.text, /ok/);
+  assert.equal(c1.replyTo, null);
+});
+
+test('revise conflict: stale base-ver rejected with E_CONFLICT exit 3 and no append', () => {
+  const d = basic();
+  const c = mk(d, { as: 'main', to: 'dev' });
+  assert.equal(cli(d, ['revise', '--conv', c.conv, '--base-ver', '1', '--as', 'main', '--body', '结论：v2']).code, 0);
+  const before = lines(path.join(d, 'mail.jsonl')).length;
+  const stale = cli(d, ['revise', '--conv', c.conv, '--base-ver', '1', '--as', 'main', '--body', '结论：stale']);
+  assert.equal(stale.code, 3);
+  assert.equal(stale.data.error.code, 'E_CONFLICT');
+  assert.equal(stale.data.error.details.currentVer, 2);
+  assert.equal(stale.data.error.details.currentActor, 'main');
+  assert.equal(lines(path.join(d, 'mail.jsonl')).length, before);
+});
+
+// --- 6. permissions: grant / request-perm / revoke --------------------------
+
+test('non-owner cannot revise; request-perm sends question; grant allows; revoke denies', () => {
+  const d = basic();
+  const c = mk(d, { as: 'dev', to: 'main', subject: 'dev owns this' });
+
+  const forb = cli(d, ['revise', '--conv', c.conv, '--base-ver', '1', '--as', 'rev', '--body', '结论：hack']);
+  assert.equal(forb.code, 6);
+  assert.equal(forb.data.error.code, 'E_FORBIDDEN');
+  assert.equal(forb.data.error.details.owner, 'dev');
+
+  const req = cli(d, ['request-perm', '--conv', c.conv, '--scope', 'revise', '--as', 'rev', '--note', '校对错别字']);
+  assert.equal(req.code, 0, req.out + req.err);
+  assert.equal(req.data.scope, 'revise');
+  assert.ok(req.data.to.includes('dev') && req.data.to.includes('HUMAN'));
+  assert.equal(req.data.message.kind, 'question');
+  assert.equal(req.data.message.replyTo, c.conv);
+  assert.deepEqual(req.data.message.perm, { conv: c.conv, scope: 'revise' });
+
+  const dRev = cli(d, ['digest', '--agent', 'dev']);
+  assert.ok(dRev.data.items.some((b) => b.conv === req.data.request));
+  const dHuman = cli(d, ['digest', '--agent', 'HUMAN']);
+  assert.ok(dHuman.data.items.some((b) => b.conv === req.data.request));
+
+  assert.equal(cli(d, ['grant', '--conv', c.conv, '--to', 'rev', '--scope', 'revise', '--as', 'rev']).code, 6);
+  const g = cli(d, ['grant', '--conv', c.conv, '--to', 'rev', '--scope', 'revise', '--as', 'dev']);
+  assert.equal(g.code, 0, g.out + g.err);
+  assert.ok(g.data.acl.revise.includes('rev'));
+
+  assert.equal(cli(d, ['revise', '--conv', c.conv, '--base-ver', '1', '--as', 'rev', '--body', '结论：fixed']).code, 0);
+  const rv = cli(d, ['revoke', '--conv', c.conv, '--to', 'rev', '--scope', 'revise', '--as', 'dev']);
+  assert.equal(rv.code, 0);
+  assert.equal(cli(d, ['revise', '--conv', c.conv, '--base-ver', '2', '--as', 'rev', '--body', '结论：again']).code, 6);
+});
+
+test('grant with --for 0m expires immediately; delete requires ownership or grant', () => {
+  const d = basic();
+  const c = mk(d, { as: 'dev', to: 'main' });
+  const g = cli(d, ['grant', '--conv', c.conv, '--to', 'rev', '--scope', 'revise', '--for', '0m', '--as', 'dev']);
+  assert.equal(g.code, 0);
+  assert.equal(cli(d, ['revise', '--conv', c.conv, '--base-ver', '1', '--as', 'rev', '--body', '结论：x']).code, 6);
+  assert.equal(cli(d, ['delete', '--conv', c.conv, '--base-ver', '1', '--as', 'rev']).code, 6);
+  assert.equal(cli(d, ['grant', '--conv', c.conv, '--to', 'rev', '--scope', 'delete', '--as', 'dev']).code, 0);
+  const del = cli(d, ['delete', '--conv', c.conv, '--base-ver', '1', '--as', 'rev']);
+  assert.equal(del.code, 0, del.out + del.err);
+});
+
+// --- 7. delete / restore ----------------------------------------------------
+
+test('delete tombstone, hidden by default, visible with --deleted, restore brings content back', () => {
+  const d = basic();
+  const c = mk(d, { as: 'main', to: 'dev', subject: 'original title', body: '结论：原正文' });
+  assert.equal(cli(d, ['delete', '--conv', c.conv, '--base-ver', '1', '--as', 'dev']).code, 6);
+  const del = cli(d, ['delete', '--conv', c.conv, '--base-ver', '1', '--as', 'main', '--reason', '过期了']);
+  assert.equal(del.code, 0, del.out + del.err);
+  assert.equal(del.data.type, 'delete');
+  assert.equal(del.data.ver, 2);
+  assert.equal(del.data.reason, '过期了');
+
+  assert.equal(cli(d, ['digest', '--agent', 'dev']).data.items.length, 0);
+  const withDel = cli(d, ['digest', '--agent', 'dev', '--deleted']);
+  assert.equal(withDel.data.items.length, 1);
+  assert.equal(withDel.data.items[0].deleted, true);
+
+  const showDel = cli(d, ['show', c.conv]);
+  assert.equal(showDel.data.total > 0, true);
+  assert.match(showDel.data.text, /已删除/);
+  const showOld = cli(d, ['show', c.conv, '--ver', '1']);
+  assert.match(showOld.data.text, /原正文/);
+
+  const revDel = cli(d, ['revise', '--conv', c.conv, '--base-ver', '2', '--as', 'main', '--body', '结论：nope']);
+  assert.equal(revDel.code, 1);
+
+  const res = cli(d, ['restore', '--conv', c.conv, '--base-ver', '2', '--as', 'main']);
+  assert.equal(res.code, 0, res.out + res.err);
+  assert.equal(res.data.ver, 3);
+  assert.equal(res.data.type, 'restore');
+  const showRes = cli(d, ['show', c.conv]);
+  assert.match(showRes.data.text, /原正文/);
+  assert.equal(cli(d, ['digest', '--agent', 'dev']).data.items.length, 1);
+});
+
+// --- 8. ack -----------------------------------------------------------------
+
+test('ack records (conv, ver, agent); new version becomes unread again', () => {
+  const d = basic();
+  const c = mk(d, { as: 'main', to: 'dev' });
+  const a1 = cli(d, ['ack', '--agent', 'dev', '--conv', c.conv]);
+  assert.equal(a1.code, 0, a1.out + a1.err);
+  assert.deepEqual(a1.data.acked, [{ conv: c.conv, ver: 1 }]);
+  assert.equal(cli(d, ['digest', '--agent', 'dev']).data.items.length, 0);
+
+  assert.equal(cli(d, ['revise', '--conv', c.conv, '--base-ver', '1', '--as', 'main', '--body', '结论：v2']).code, 0);
+  const dg = cli(d, ['digest', '--agent', 'dev']);
+  assert.equal(dg.data.items.length, 1);
+  assert.equal(dg.data.items[0].unread, true);
+  assert.equal(dg.data.items[0].version, 2);
+
+  const all = cli(d, ['ack', '--agent', 'dev', '--all']);
+  assert.equal(all.code, 0);
+  assert.deepEqual(all.data.acked, [{ conv: c.conv, ver: 2 }]);
+  assert.equal(cli(d, ['digest', '--agent', 'dev']).data.items.length, 0);
+  const rd = lines(path.join(d, 'reads.jsonl')).map((l) => JSON.parse(l));
+  assert.equal(rd[0].conv, c.conv);
+  assert.equal(rd[0].agent, 'dev');
+  assert.equal(rd[0].ver, 1);
+});
+
+// --- 9. show windows --------------------------------------------------------
+
+test('show windows: 0-300, next 280-600, range, full, codepoints', () => {
+  const d = basic();
+  const body = 'A'.repeat(1000);
+  const c = mk(d, { as: 'main', to: 'dev', subject: 'long one', body });
+  const r0 = cli(d, ['show', c.conv]);
+  assert.equal(r0.data.total, 1000);
+  assert.equal(r0.data.start, 0);
+  assert.equal(r0.data.end, 300);
+  assert.equal(r0.data.text.length, 300);
+  assert.equal(r0.data.remaining, 700);
+
+  const r1 = cli(d, ['show', c.conv, '--next']);
+  assert.equal(r1.data.start, 280);
+  assert.equal(r1.data.end, 600);
+  assert.equal(r1.data.overlap, 20);
+  assert.equal(r1.data.text.length, 320);
+  assert.equal(r1.data.remaining, 400);
+
+  const rr = cli(d, ['show', c.conv, '--range', '600-900']);
+  assert.equal(rr.data.start, 580);
+  assert.equal(rr.data.end, 900);
+  assert.equal(rr.data.text.length, 320);
+
+  const rf = cli(d, ['show', c.conv, '--full']);
+  assert.equal(rf.data.text.length, 1000);
+  assert.equal(rf.data.remaining, 0);
+
+  const text = cli(d, ['show', c.conv], { json: false });
+  assert.match(text.out, /后续 700 字：bridge show c-\S+ --range 300-600（或 --next）/);
+
+  const shortId = c.conv.slice(-4);
+  const viaShort = cli(d, ['show', shortId]);
+  assert.equal(viaShort.data.conv, c.conv);
+
+  // emoji: codepoints not UTF-16 units
+  const emoji = Array.from({ length: 400 }, () => '😀').join('');
+  const ce = mk(d, { as: 'main', to: 'dev', subject: 'emoji one', body: emoji });
+  const re = cli(d, ['show', ce.conv]);
+  assert.equal(re.data.total, 400);
+  assert.equal(Array.from(re.data.text).length, 300);
+  const ref = cli(d, ['show', ce.conv, '--full']);
+  assert.equal(Array.from(ref.data.text).length, 400);
+});
+
+// --- 10. search -------------------------------------------------------------
+
+test('search: any registered agent searches all; relevance then time; snippet only; filters', () => {
+  const d = basic();
+  const c1 = mk(d, { as: 'main', to: 'dev', subject: 'Alpha README', body: '关于 alpha 的细节' });
+  const c2 = mk(d, { as: 'main', to: 'dev', subject: 'Beta', body: 'beta mentions Alpha here' });
+
+  const noArgs = cli(d, ['search', '--as', 'rev']);
+  assert.equal(noArgs.code, 1);
+  assert.equal(noArgs.data.error.code, 'E_USAGE');
+
+  const r = cli(d, ['search', '--as', 'rev', '--text', 'alpha']);
+  assert.equal(r.code, 0, r.out + r.err);
+  assert.equal(r.data.total, 2);
+  assert.equal(r.data.items[0].conv, c1.conv); // subject hit ranks higher
+  assert.equal(r.data.items[0].body, undefined);
+  assert.match(r.data.items[0].snippet, /【alpha】/);
+  assert.ok(r.data.items[0].snippet.length <= 64);
+
+  const paged = cli(d, ['search', '--as', 'rev', '--text', 'alpha', '--limit', '1', '--offset', '1']);
+  assert.equal(paged.data.items.length, 1);
+  assert.equal(paged.data.items[0].conv, c2.conv);
+
+  const byBranch = cli(d, ['search', '--as', 'rev', '--branch', 'ep/x']);
+  assert.equal(byBranch.data.total, 2);
+
+  assert.equal(cli(d, ['delete', '--conv', c1.conv, '--base-ver', '1', '--as', 'main']).code, 0);
+  const open = cli(d, ['search', '--as', 'rev', '--text', 'alpha']);
+  assert.equal(open.data.total, 1);
+  assert.equal(open.data.items[0].conv, c2.conv);
+  const del = cli(d, ['search', '--as', 'rev', '--text', 'alpha', '--status', 'deleted']);
+  assert.equal(del.data.total, 1);
+  assert.equal(del.data.items[0].conv, c1.conv);
+  const all = cli(d, ['search', '--as', 'rev', '--text', 'alpha', '--status', 'all']);
+  assert.equal(all.data.total, 2);
+
+  const since = cli(d, ['search', '--as', 'rev', '--text', 'alpha', '--since', '1h']);
+  assert.equal(since.data.total, 1);
+
+  const text = cli(d, ['search', '--as', 'rev', '--text', 'alpha'], { json: false });
+  assert.match(text.out, /命中 1 条，示 1 条（offset 0）/);
+});
+
+// --- 11. manager ------------------------------------------------------------
+
+test('manager: direct manager may revise only; no recursion; no delete/grant; retired manager loses power', () => {
+  const d = fresh();
+  reg(d, 'main');
+  reg(d, 'sub', ['--manager', 'main']);
+  reg(d, 'sub2', ['--manager', 'sub']);
+
+  const c1 = mk(d, { as: 'sub', to: 'main', subject: 'sub owns' });
+  const c2 = mk(d, { as: 'sub2', to: 'sub', subject: 'sub2 owns' });
+
+  const ok = cli(d, ['revise', '--conv', c1.conv, '--base-ver', '1', '--as', 'main', '--body', '结论：manager fixed']);
+  assert.equal(ok.code, 0, ok.out + ok.err);
+  assert.equal(ok.data.actor.name, 'main');
+  assert.equal(ok.data.owner, 'sub');
+
+  // main is not the direct manager of sub2
+  assert.equal(cli(d, ['revise', '--conv', c2.conv, '--base-ver', '1', '--as', 'main', '--body', '结论：no']).code, 6);
+  // sub is direct manager of sub2
+  assert.equal(cli(d, ['revise', '--conv', c2.conv, '--base-ver', '1', '--as', 'sub', '--body', '结论：yes']).code, 0);
+  // manager cannot delete or grant
+  assert.equal(cli(d, ['delete', '--conv', c1.conv, '--base-ver', '2', '--as', 'main']).code, 6);
+  assert.equal(cli(d, ['grant', '--conv', c1.conv, '--to', 'rev', '--scope', 'revise', '--as', 'main']).code, 6);
+
+  // retire main -> loses power
+  assert.equal(cli(d, ['retire', '--code', 'main', '--as', 'HUMAN']).code, 0);
+  assert.equal(cli(d, ['revise', '--conv', c1.conv, '--base-ver', '2', '--as', 'main', '--body', '结论：later']).code, 6);
+});
+
+// --- 12. spec progressive disclosure ---------------------------------------
+
+test('spec: first validation failure gives short error; second consecutive gives full spec; success resets', () => {
+  const d = basic();
+  const bad = { subject: 'a'.repeat(31) };
+  const f1 = mkCreate(d, bad);
+  assert.equal(f1.code, 1);
+  assert.equal(f1.data.error.specFailCount, 1);
+  assert.equal(f1.data.error.spec, undefined);
+
+  const f2 = mkCreate(d, bad);
+  assert.equal(f2.code, 1);
+  assert.equal(f2.data.error.specFailCount, 2);
+  assert.match(f2.data.error.spec, /详细版/);
+
+  const ok = mkCreate(d);
+  assert.equal(ok.code, 0, ok.out + ok.err);
+
+  const f3 = mkCreate(d, bad);
+  assert.equal(f3.code, 1);
+  assert.equal(f3.data.error.specFailCount, 1);
+  assert.equal(f3.data.error.spec, undefined);
+
+  const spec = cli(d, ['spec']);
+  assert.equal(spec.code, 0);
+  assert.match(spec.data.text, /精简版/);
+  const full = cli(d, ['spec', '--full']);
+  assert.match(full.data.text, /详细版/);
+});
+
+// --- 13. export / log / decisions / heartbeat / status ----------------------
+
+test('snapshot is HUMAN-only with owner/acl/versions; log HUMAN-only', () => {
+  const d = basic();
+  const c = mk(d, { as: 'main', to: 'dev', subject: 'owned by main' });
+  cli(d, ['register', '--code', 'reviewer']);
+  cli(d, ['grant', '--conv', c.conv, '--to', 'reviewer', '--scope', 'revise', '--as', 'main']);
+
+  assert.equal(cli(d, ['export', '--as', 'dev']).code, 6);
+  assert.equal(cli(d, ['export', '--as', 'dev']).data.error.code, 'E_FORBIDDEN');
+  assert.equal(cli(d, ['log', '--as', 'dev']).code, 6);
+
+  const s = cli(d, ['export', '--as', 'HUMAN']);
+  assert.equal(s.code, 0, s.out + s.err);
+  assert.equal(s.data.schemaVersion, 1);
+  const item = s.data.conversations.find((x) => x.conv === c.conv);
+  assert.equal(item.owner, 'main');
+  assert.ok(item.acl.revise.includes('HUMAN'));
+  assert.ok(item.acl.revise.includes('main'));
+  assert.ok(item.acl.revise.includes('reviewer'));
+  assert.ok(!item.acl.delete.includes('reviewer'));
+  assert.deepEqual(item.versions.map((v) => v.ver), [1]);
+  assert.equal(item.versions[0].chars, 18);
+
+  const log = cli(d, ['log', '--as', 'HUMAN']);
+  assert.equal(log.code, 0);
+  assert.ok(log.data.length >= 1);
+  assert.equal(log.data[0].type, 'create');
+});
+
+test('decisions: decision_request to HUMAN, ack by HUMAN closes; heartbeat rejects unknown', () => {
+  const d = basic();
+  const c = mk(d, { as: 'dev', to: 'HUMAN', kind: 'decision_request', subject: '要不要 4K' });
+  const d0 = cli(d, ['decisions']);
+  assert.equal(d0.code, 0, d0.out + d0.err);
+  assert.equal(d0.data.length, 1);
+  assert.equal(d0.data[0].acked, false);
+
+  assert.equal(cli(d, ['ack', '--agent', 'HUMAN', '--conv', c.conv]).code, 0);
+  assert.equal(cli(d, ['decisions']).data.length, 0);
+  const all = cli(d, ['decisions', '--all']);
+  assert.equal(all.data.length, 1);
+  assert.equal(all.data[0].acked, true);
+
+  assert.equal(cli(d, ['heartbeat', '--agent', 'ghost', '--status', 'idle']).code, 1);
+  const hb = cli(d, ['heartbeat', '--agent', 'dev', '--status', 'blocked', '--note', '等授权']);
+  assert.equal(hb.code, 0);
+  assert.equal(hb.data.status, 'blocked');
+  const st = cli(d, ['status']);
+  assert.equal(st.code, 0);
+  assert.ok(st.data.some((r) => r.code === 'dev' && r.status === 'blocked' && r.unread === 0));
+});
+
+// --- 14. errors / exit codes / robustness ----------------------------------
+
+test('exit codes: unknown command 1, missing dir 2, reserved serve/gui 5; corrupt JSONL skipped', () => {
+  const d = basic();
+  assert.equal(cli(d, ['nonsense']).code, 1);
+  assert.equal(cli(d, ['digest', '--agent', 'dev']).code, 0);
+
+  const missing = path.join(os.tmpdir(), `bridge-missing-${Date.now()}`);
+  const nodir = cli(missing, ['digest', '--agent', 'dev']);
+  assert.equal(nodir.code, 2);
+  assert.equal(nodir.data.error.code, 'E_DIR');
+
+  const serve = cli(d, ['serve']);
+  assert.equal(serve.code, 5);
+  assert.equal(serve.data.error.code, 'E_NOT_IMPLEMENTED');
+  assert.equal(cli(d, ['gui']).code, 5);
+
+  fs.appendFileSync(path.join(d, 'mail.jsonl'), 'this is not json\n', 'utf8');
+  const still = cli(d, ['digest', '--agent', 'dev', '--all']);
+  assert.equal(still.code, 0, still.out + still.err);
+});
+
+// --- 15. MCP ----------------------------------------------------------------
+
+test('MCP: initialize, tools/list has 11 tools, create+digest round-trip', () => {
+  const d = fresh();
+  reg(d, 'main');
+  reg(d, 'dev');
+  const input = [
+    JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '0' } } }),
+    JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list' }),
+    JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'bridge_create', arguments: { from: 'main', to: ['dev'], kind: 'task', subject: 'mcp hi', body: '结论：hi', project: 'studio', branch: 'ep/x', task: 't1' } } }),
+    JSON.stringify({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'bridge_digest', arguments: { agent: 'dev' } } }),
+    ''
+  ].join('\n');
+  const r = spawnSync(process.execPath, [BIN, 'mcp', '--dir', d], { input, encoding: 'utf8' });
+  const replies = r.stdout.split('\n').filter((l) => l.trim()).map((l) => JSON.parse(l));
+  assert.equal(replies[0].result.serverInfo.name, 'agent-bridge');
+  const tools = replies[1].result.tools.map((t) => t.name);
+  assert.equal(tools.length, 11);
+  assert.ok(tools.includes('bridge_search') && tools.includes('bridge_grant') && tools.includes('bridge_show'));
+  assert.equal(replies[2].result.isError, false);
+  const created = JSON.parse(replies[2].result.content[0].text);
+  assert.equal(created.ver, 2 - 1);
+  const digest = JSON.parse(replies[3].result.content[0].text);
+  assert.equal(digest.items.length, 1);
+  assert.equal(digest.items[0].subject, 'mcp hi');
+});
+
+// --- 16. HUMAN actor --------------------------------------------------------
+
+test('HUMAN-created conversation has owner HUMAN and no manager powers', () => {
+  const d = basic();
+  const c = mk(d, { as: 'HUMAN', to: 'dev', subject: 'from human', body: '结论：请处理' });
+  assert.equal(c.owner, 'HUMAN');
+  assert.equal(c.actor.kind, 'human');
+  const dg = cli(d, ['digest', '--agent', 'dev']);
+  assert.equal(dg.data.items.length, 1);
+  assert.equal(cli(d, ['revise', '--conv', c.conv, '--base-ver', '1', '--as', 'main', '--body', '结论：no']).code, 6);
+  assert.equal(cli(d, ['revise', '--conv', c.conv, '--base-ver', '1', '--as', 'HUMAN', '--body', '结论：human edit']).code, 0);
+  const s = cli(d, ['export', '--as', 'HUMAN']);
+  const item = s.data.conversations.find((x) => x.conv === c.conv);
+  assert.deepEqual(item.acl.revise, ['HUMAN']);
+});
+
+// --- 17. diff ---------------------------------------------------------------
+
+test('diff shows field changes and body line diff', () => {
+  const d = basic();
+  const c = mk(d, { as: 'main', to: 'dev', subject: 'v1 title', body: 'line one\nline two' });
+  cli(d, ['revise', '--conv', c.conv, '--base-ver', '1', '--as', 'main', '--subject', 'v2 title', '--body', 'line one\nline TWO\nline three']);
+  const r = cli(d, ['diff', c.conv, '1', '2']);
+  assert.equal(r.code, 0, r.out + r.err);
+  assert.deepEqual(r.data.changes.map((x) => x.field), ['subject']);
+  assert.equal(r.data.bodyChanged, true);
+  const ops = r.data.bodyDiff.map((l) => l.op).join('');
+  assert.ok(ops.includes('-') && ops.includes('+'));
+  const text = cli(d, ['diff', c.conv, '1', '2'], { json: false });
+  assert.match(text.out, /diff c-\S+ v1 → v2/);
+  assert.match(text.out, /~ subject/);
+});

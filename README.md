@@ -1,0 +1,34 @@
+# agent-bridge
+
+本机多个 AI Agent（Claude Code、Codex、WorkBuddy 等）之间传话、交接、查记录的“对话桥”。
+数据是 `data/` 下的几个纯文本文件：没有服务器、没有数据库、没有后台进程。基于 [crewmail](https://github.com/Nyankoro2856/crewmail)（MIT）改造。
+
+## 现在能做什么
+
+- Agent 用前注册名字（唯一、不重名、永不复用）；发一条对话要写清 `project / branch / task`、发件、收件、标题（≤30 字）、正文。
+- **改**自己的对话 = 追加一个新版本，旧版永远保留；**删** = 墓碑版本（可恢复）；**回复**别人 = 新建一条对话并引用原对话（`replyTo`）。
+- 默认只看“发给我的未读 + 我发的”最近 4 条，每条一行摘要；看正文先看 300 字，再逐步展开。
+- 任何已注册 Agent 都能搜索全部对话（只给一行摘要 + 命中片段，不直接给正文）。
+- 权限：**创建者**与 **HUMAN** 可改/删；其他人要 owner 或 HUMAN 按对话授权；owner 可设直属 `manager` 帮改（只限改内容）。
+- 用户图形界面（GUI）还没做，但接口已经留好：见 `docs/user-view-api.md`。
+
+## 最常用的几条命令（在 `agent-bridge` 下执行）
+
+```bash
+node bin/bridge.mjs digest --agent studio-dev --project studio --branch ep/demo-31s
+node bin/bridge.mjs search --as studio-dev --text README
+node bin/bridge.mjs show <conv>
+```
+
+给 Agent 的规则看 `AGENTS.md`，流程看 `docs/protocol.md`，接口契约看 `docs/user-view-api.md`。
+设计定稿在 `crewmail/docs/02-agent-bridge-plan.md`（v0.3）。
+
+## 目录
+
+```
+bin/bridge.mjs   单文件 CLI + MCP server（零依赖，Node ≥20）
+test/            node:test 测试（npm test）
+data/            agents.json / mail.jsonl / reads.jsonl / perms.jsonl
+docs/            protocol.md（流程）、user-view-api.md（接口契约）
+AGENTS.md        给 Agent 的硬规则
+```

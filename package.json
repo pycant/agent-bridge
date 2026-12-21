@@ -1,0 +1,29 @@
+{
+  "name": "agent-bridge",
+  "version": "0.3.0",
+  "description": "agent-bridge — a file-based conversation bridge for AI agents and humans working on the same machine (fork of crewmail)",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "bridge": "bin/bridge.mjs"
+  },
+  "files": [
+    "bin",
+    "docs/protocol.md"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test test/bridge.test.mjs"
+  },
+  "keywords": [
+    "ai-agents",
+    "multi-agent",
+    "claude-code",
+    "codex",
+    "mcp",
+    "message-bus",
+    "coordination"
+  ]
+}

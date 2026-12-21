@@ -1,0 +1,5 @@
+node_modules/
+data/.lock
+data/*.tmp*
+data/state/
+*.log

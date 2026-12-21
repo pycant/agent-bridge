@@ -1,0 +1,2194 @@
+#!/usr/bin/env node
+// agent-bridge (bridge) — file-based conversation bridge for AI agents and humans.
+// Forked from crewmail (c) 2026 Nyankoro2856, MIT License. See LICENSE and docs/DESIGN notes.
+// Single-file CLI + MCP server. Zero dependencies, Node built-ins only.
+
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import readline from 'node:readline';
+import process from 'node:process';
+import { fileURLToPath } from 'node:url';
+
+// ---------------------------------------------------------------------------
+// Constants
+// ---------------------------------------------------------------------------
+
+const KINDS = new Set(['info', 'question', 'report', 'task', 'decision_request', 'ack']);
+const PRIORITIES = new Set(['normal', 'high']);
+const HEARTBEAT_STATUSES = new Set(['active', 'idle', 'blocked', 'done']);
+const SUBJECT_LIMIT = 30;
+const BODY_LIMIT = 8000;
+const WORD_LIMIT = 80;
+const DESC_LIMIT = 200;
+const RESERVED_CODES = new Set(['ALL', 'HUMAN', 'SYSTEM', 'BRIDGE']);
+const CODE_RE = /^[a-z0-9][a-z0-9-]{1,23}$/;
+const WINDOW_SIZE = 300;
+const WINDOW_OVERLAP = 20;
+const DEFAULT_WATCH_INTERVAL_MS = 2000;
+const MCP_PROTOCOL_VERSION = '2025-06-18';
+const MCP_KNOWN_OLDER_PROTOCOL_VERSIONS = new Set(['2024-11-05', '2025-03-26']);
+const EXIT_CODES = {
+  E_USAGE: 1, E_VALIDATION: 1, E_DUPLICATE_NAME: 1, E_NOT_REGISTERED: 1, E_BUSY: 1,
+  E_DIR: 2, E_CONFLICT: 3, E_NOT_FOUND: 4, E_NOT_IMPLEMENTED: 5, E_FORBIDDEN: 6, E_INTERNAL: 1
+};
+const SECRET_PATTERNS = [
+  /sk-[A-Za-z0-9_-]{16,}/,
+  /gh[pousr]_[A-Za-z0-9]{20,}/,
+  /AKIA[0-9A-Z]{16}/,
+  /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
+  /(?:password|passwd|pwd|api[_-]?key|secret|token)\s*[:=]\s*\S{6,}/i
+];
+
+const FIELD_SCHEMA = [
+  { key: 'project', label: '项目', required: true, max: WORD_LIMIT, hint: '项目别名，如 studio / thesis / job / general' },
+  { key: 'branch', label: '分支', required: true, max: WORD_LIMIT, hint: '工作分支，如 ep/demo-31s；无分支填 -' },
+  { key: 'task', label: '任务', required: true, max: WORD_LIMIT, hint: '任务 id，如 p0-env' },
+  { key: 'from', label: '发件', required: true, max: 24, hint: '你的注册名；用户为 HUMAN；create 时可用 --as 代替' },
+  { key: 'to', label: '收件', required: false, max: 0, hint: '已注册名，逗号分隔；可用 ALL / HUMAN；与 toDesc 至少其一' },
+  { key: 'toDesc', label: '对象描述', required: false, max: DESC_LIMIT, hint: '不知道收件人是谁时写描述' },
+  { key: 'kind', label: '类型', required: true, enum: [...KINDS], hint: 'info | question | report | task | decision_request | ack' },
+  { key: 'subject', label: '标题', required: true, max: SUBJECT_LIMIT, hint: '≤30 字，一句话说清"什么事"' },
+  { key: 'body', label: '正文', required: true, max: BODY_LIMIT, hint: '第一行写结论/请求，细节在后' },
+  { key: 'priority', label: '优先级', required: false, enum: [...PRIORITIES], hint: 'normal | high' },
+  { key: 'replyTo', label: '回复哪条', required: false, max: 64, hint: '被回复的 conv（回复=新对话，不要改别人的对话）' }
+];
+
+const SPEC_SHORT = [
+  'agent-bridge 写入规范（精简版）',
+  '必填：',
+  '- project / branch / task：项目、分支、任务 id（各 ≤80 字；无分支填 -）',
+  '- from：你的注册名（或 HUMAN）；命令行用 --as 时可省',
+  '- to 或 toDesc：已注册收件人（逗号分隔，或 ALL / HUMAN），或 --to-desc "对象描述"（至少其一）',
+  '- kind：info | question | report | task | decision_request | ack',
+  '- subject：标题，≤30 个字符，一句话说清"什么事"',
+  '- body：正文，≤8000 字符；第一行写结论/请求，细节在后',
+  '可选：priority=normal|high；reply-to=<被回复的 conv>；--reason <原因>（revise/delete）',
+  '模板：',
+  '  bridge create --as <你> --to <收件人> --kind task \\',
+  '    --project <P> --branch <BR> --task <T> \\',
+  '    --subject "<≤30字>" --body "结论：……\\n细节：……"',
+  '硬规则：',
+  '- 改自己的对话：revise --conv <C> --base-ver <最新 v>（不是 create）',
+  '- 回复别人：create --reply-to <原 conv>；不要 revise 别人的对话',
+  '- 不发密钥/密码/私钥；不知道收件人用 --to-desc，不要乱填 --to',
+  '完整规范：bridge spec --full'
+].join('\n');
+
+const SPEC_FULL = [
+  'agent-bridge 写入规范（详细版）',
+  '',
+  '一、为什么这样写',
+  '- 默认视图只显示一行摘要（项目/分支/任务、发件→收件、类型、标题、版本）；标题决定别人要不要打开，正文第一行决定他看完 300 字知不知道你要什么。',
+  '- 上下文有限：一条对话只讲一件事；长文/表格/方案放项目仓库，消息里只给结论、验收与路径。',
+  '',
+  '二、字段语义与边界',
+  '- project / branch / task：必填、非空、≤80 字符，不要含控制字符。rollup 用 project + branch + task 做上下文匹配（digest/search 会优先你所在的项目与分支）。无 git 分支时 branch 填 -。',
+  '- from：发件人；必须已注册且未停用（或 HUMAN）。用 --as 时默认等于 --as。',
+  '- to：逗号分隔已注册名；ALL = 广播（不能与其他收件人同用）；HUMAN = 用户决策队列。填了未注册的名字会被拒绝——不知道是谁就改用 --to-desc。',
+  '- toDesc：--to-desc "负责渲染的 Agent"；这类对话不进任何人的默认未读，主 Agent 可用 digest --unrouted 兜底查看。',
+  '- kind：task（交接）/ question（提问，要回复）/ report（回报、通知）/ decision_request（要 HUMAN 拍板）/ info（告知）/ ack（确认）。',
+  '- subject：≤30 码点（中文、emoji 都按 1 个算），会被截断显示在摘要行，超出会报错。',
+  '- body：≤8000 码点；第一行写结论或请求；建议用 "结论：" / "细节：" 或短的 § 小标题。',
+  '- replyTo：回复别人的对话时填被回复的 conv；回复是一条新对话，不修改对方内容。',
+  '',
+  '三、版本与权限（为什么被拒绝）',
+  '- revise 必须在 --base-ver 填当前最新版本号（digest 行的 vN 或 show 头部）；否则 E_CONFLICT（退出码 3），错误里带 currentVer/currentActor/currentTs。先 show 重读，再基于最新版写。',
+  '- 只有 owner（创建者）、owner 的直属 manager、HUMAN，或拿到 grant 的 Agent 能 revise；否则 E_FORBIDDEN（退出码 6）。申请：bridge request-perm --conv C --scope revise --as 你 --note "原因"；或让 owner/HUMAN 执行 grant。',
+  '- delete / restore 需要 owner、HUMAN 或 grant(delete)；删除是墓碑版本，旧版仍可读，可 restore。',
+  '- 修改/new version 的内容是完整快照：revise 时没给的字段沿用上一版。',
+  '',
+  '四、校验项（报错 code）',
+  '- required / too_long / invalid / not_registered / retired / all_combined / duplicate / not_found / secret_suspected。',
+  '- 校验失败会返回 details 数组（field/code/message/expected/got/hint）；同一 Agent 连续第二次失败会附上本页。',
+  '',
+  '五、示例（成功）',
+  '  node bin/bridge.mjs create --as studio-dev --to main --kind task \\',
+  '    --project studio --branch ep/demo-31s --task p0-env \\',
+  '    --subject "补 README 双入口" \\',
+  '    --body "结论：补齐 README.md 与 AGENTS.md。\\n细节：README 给用户，AGENTS 给 Agent。"',
+  '',
+  '六、关键词速查',
+  '  写完要回执：ack --agent <你> --all',
+  '  查旧对话：search --as <你> --text "关键词"',
+  '  看正文：show <conv> [--next | --range a-b | --full | --ver N]'
+].join('\n');
+
+const scriptPath = fileURLToPath(import.meta.url);
+const scriptDir = path.dirname(scriptPath);
+const packageJsonPath = path.join(scriptDir, '..', 'package.json');
+
+function readPackageVersion() {
+  try {
+    const pkg = JSON.parse(fs.readFileSync(packageJsonPath, 'utf8'));
+    return pkg.version || '0.0.0';
+  } catch {
+    return '0.0.0';
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Errors & small utilities
+// ---------------------------------------------------------------------------
+
+class BridgeError extends Error {
+  constructor(code, message, { hint, details, exitCode } = {}) {
+    super(message);
+    this.name = 'BridgeError';
+    this.code = code;
+    this.hint = hint;
+    this.details = details;
+    this.exitCode = exitCode ?? EXIT_CODES[code] ?? 1;
+  }
+}
+
+function nowIso() {
+  return new Date().toISOString();
+}
+
+function randHex(bytes = 2) {
+  return crypto.randomBytes(bytes).toString('hex');
+}
+
+function makeEventId() {
+  return `e-${Date.now()}-${randHex(2)}`;
+}
+
+function makeConvId() {
+  return `c-${Date.now()}-${randHex(2)}`;
+}
+
+function shortConv(conv) {
+  const s = String(conv ?? '');
+  const i = s.lastIndexOf('-');
+  return i >= 0 ? s.slice(i + 1) : s.slice(-4);
+}
+
+function cleanStr(value) {
+  if (value === undefined || value === null || value === true) return '';
+  return String(value).trim();
+}
+
+function toInt(value) {
+  if (value === undefined || value === null || value === true || value === '') return NaN;
+  const s = String(value).trim().replace(/^v/i, '');
+  if (!/^\d+$/.test(s)) return NaN;
+  return Number.parseInt(s, 10);
+}
+
+function cpLen(value) {
+  return Array.from(String(value ?? '')).length;
+}
+
+function cpSlice(value, a, b) {
+  return Array.from(String(value ?? '')).slice(a, b).join('');
+}
+
+function splitCsv(value) {
+  return String(value ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+}
+
+function normCode(value) {
+  return String(value ?? '').trim().toLowerCase();
+}
+
+function normActor(value) {
+  const s = String(value ?? '').trim();
+  if (s.toUpperCase() === 'HUMAN') return 'HUMAN';
+  return s.toLowerCase();
+}
+
+function normRecipient(value) {
+  const s = String(value ?? '').trim();
+  const u = s.toUpperCase();
+  if (u === 'ALL' || u === 'HUMAN') return u;
+  return s.toLowerCase();
+}
+
+function actorObj(name) {
+  return { name, kind: name === 'HUMAN' ? 'human' : 'agent' };
+}
+
+function splitScopes(value) {
+  if (value === undefined || value === null || value === true) return undefined;
+  return splitCsv(String(value)).map((s) => s.toLowerCase());
+}
+
+function scanSecrets(text) {
+  return SECRET_PATTERNS.some((re) => re.test(String(text ?? '')));
+}
+
+function writeJsonAtomic(filePath, value) {
+  const tmpPath = `${filePath}.tmp-${process.pid}-${Date.now()}-${randHex(3)}`;
+  fs.writeFileSync(tmpPath, `${JSON.stringify(value, null, 2)}\n`, 'utf8');
+  fs.renameSync(tmpPath, filePath);
+}
+
+function appendJsonLine(filePath, value) {
+  fs.appendFileSync(filePath, `${JSON.stringify(value)}\n`, 'utf8');
+}
+
+function readJsonLines(filePath) {
+  if (!fs.existsSync(filePath)) return [];
+  const text = fs.readFileSync(filePath, 'utf8');
+  const records = [];
+  for (const line of text.split('\n')) {
+    if (!line.trim()) continue;
+    try {
+      const parsed = JSON.parse(line);
+      if (parsed && typeof parsed === 'object') records.push(parsed);
+    } catch {
+      // Broken JSONL lines must not crash the CLI.
+    }
+  }
+  return records;
+}
+
+function sleepSync(ms) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+function withLock(dir, fn) {
+  const lockPath = path.join(dir, '.lock');
+  let fd = null;
+  for (let attempt = 0; attempt < 150; attempt += 1) {
+    try {
+      fd = fs.openSync(lockPath, 'wx');
+      break;
+    } catch (error) {
+      if (error.code !== 'EEXIST') throw error;
+      try {
+        const st = fs.statSync(lockPath);
+        if (Date.now() - st.mtimeMs > 10000) {
+          fs.unlinkSync(lockPath);
+          continue;
+        }
+      } catch {
+        // lock disappeared or is unreadable: retry
+      }
+      sleepSync(20);
+    }
+  }
+  if (fd === null) {
+    throw new BridgeError('E_BUSY', `数据目录被占用：${lockPath}`, { hint: '稍后重试；若确认没有进程在写，可删除 .lock' });
+  }
+  try {
+    fs.writeSync(fd, JSON.stringify({ pid: process.pid, ts: nowIso() }));
+    return fn();
+  } finally {
+    try { fs.closeSync(fd); } catch { /* ignore */ }
+    try { fs.unlinkSync(lockPath); } catch { /* ignore */ }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Argument parsing
+// ---------------------------------------------------------------------------
+
+function parseArgv(argv) {
+  const args = [...argv];
+  const command = args.shift();
+  const options = {};
+  const positionals = [];
+  for (let i = 0; i < args.length; i += 1) {
+    const token = args[i];
+    if (!token.startsWith('--')) {
+      positionals.push(token);
+      continue;
+    }
+    const key = token.slice(2);
+    const next = args[i + 1];
+    let value = true;
+    if (next !== undefined && !next.startsWith('--')) {
+      value = next;
+      i += 1;
+    }
+    if (options[key] === undefined) options[key] = value;
+    else if (Array.isArray(options[key])) options[key].push(value);
+    else options[key] = [options[key], value];
+  }
+  return { command, options, positionals };
+}
+
+function requireOption(options, key) {
+  const value = options[key];
+  if (value === undefined || value === true || value === '') {
+    throw new BridgeError('E_USAGE', `missing --${key}`);
+  }
+  return String(value);
+}
+
+function optionalStr(options, key) {
+  const value = options[key];
+  if (value === undefined || value === true) return undefined;
+  return String(value);
+}
+
+// ---------------------------------------------------------------------------
+// Data dir & storage
+// ---------------------------------------------------------------------------
+
+function defaultDataDir() {
+  return path.resolve(scriptDir, '..', 'data');
+}
+
+function resolveDataDir(options) {
+  if (options.dir !== undefined && options.dir !== true) return path.resolve(String(options.dir));
+  if (process.env.BRIDGE_DIR) return path.resolve(process.env.BRIDGE_DIR);
+  return defaultDataDir();
+}
+
+function ensureDataFiles(dir) {
+  fs.mkdirSync(dir, { recursive: true });
+  const files = [
+    ['agents.json', '{\n  "agents": []\n}\n'],
+    ['mail.jsonl', ''],
+    ['reads.jsonl', ''],
+    ['perms.jsonl', '']
+  ];
+  for (const [name, init] of files) {
+    const p = path.join(dir, name);
+    if (!fs.existsSync(p)) fs.writeFileSync(p, init, 'utf8');
+  }
+}
+
+function readAgents(dir) {
+  const p = path.join(dir, 'agents.json');
+  if (!fs.existsSync(p)) return { agents: [] };
+  try {
+    const parsed = JSON.parse(fs.readFileSync(p, 'utf8'));
+    if (!parsed || !Array.isArray(parsed.agents)) return { agents: [] };
+    return parsed;
+  } catch {
+    return { agents: [] };
+  }
+}
+
+function writeAgents(dir, doc) {
+  writeJsonAtomic(path.join(dir, 'agents.json'), doc);
+}
+
+function readState(dir) {
+  const agentsDoc = readAgents(dir);
+  const agents = Array.isArray(agentsDoc.agents) ? agentsDoc.agents : [];
+  const events = readJsonLines(path.join(dir, 'mail.jsonl'));
+  const reads = readJsonLines(path.join(dir, 'reads.jsonl'));
+  const perms = readJsonLines(path.join(dir, 'perms.jsonl'));
+  const convs = foldConversations(events);
+  return { agentsDoc, agents, events, reads, perms, convs };
+}
+
+function foldConversations(events) {
+  const map = new Map();
+  for (const ev of events) {
+    if (!ev || typeof ev !== 'object' || typeof ev.conv !== 'string') continue;
+    let c = map.get(ev.conv);
+    if (!c) {
+      c = { conv: ev.conv, versions: [], owner: null, createdAt: null };
+      map.set(ev.conv, c);
+    }
+    c.versions.push(ev);
+  }
+  for (const c of map.values()) {
+    c.versions.sort((a, b) => (Number(a.ver) || 0) - (Number(b.ver) || 0));
+    const createEv = c.versions.find((v) => v.type === 'create');
+    c.owner = createEv ? (createEv.owner || createEv.actor?.name || createEv.from) : null;
+    c.createdAt = createEv ? createEv.ts : c.versions[0]?.ts ?? null;
+    c.latest = c.versions[c.versions.length - 1] ?? null;
+    c.latestVer = c.latest ? Number(c.latest.ver) || 0 : 0;
+    c.deleted = c.latest?.type === 'delete';
+    c.updatedAt = c.latest?.ts ?? c.createdAt;
+    c.replyTo = createEv?.replyTo ?? null;
+    c.participants = new Set();
+    for (const v of c.versions) {
+      if (v.from) c.participants.add(v.from);
+      if (Array.isArray(v.to)) for (const x of v.to) c.participants.add(x);
+    }
+  }
+  return map;
+}
+
+function toListOf(v) {
+  return Array.isArray(v?.to) ? v.to.map(normRecipient).filter(Boolean) : [];
+}
+
+function addressedTo(latest, agent) {
+  const to = toListOf(latest);
+  return to.includes('ALL') || to.includes(agent);
+}
+
+function maxReadVer(reads, conv, agent) {
+  let max = -1;
+  for (const r of reads) {
+    if (r && r.conv === conv && r.agent === agent) {
+      const v = Number(r.ver);
+      if (Number.isFinite(v) && v > max) max = v;
+    }
+  }
+  return max;
+}
+
+function briefOf(c, state, agent, addressed, unread) {
+  const latest = c.latest;
+  const isAddressed = addressed === undefined ? addressedTo(latest, agent) : addressed;
+  const isUnread = unread === undefined ? isAddressed && c.latestVer > maxReadVer(state.reads, c.conv, agent) : unread;
+  return {
+    conv: c.conv,
+    short: shortConv(c.conv),
+    ts: latest.ts,
+    project: latest.project ?? '',
+    branch: latest.branch ?? '',
+    task: latest.task ?? '',
+    from: latest.from ?? '',
+    to: toListOf(latest),
+    toDesc: latest.toDesc ?? null,
+    kind: latest.kind ?? '',
+    subject: latest.subject ?? '',
+    version: c.latestVer,
+    deleted: c.deleted,
+    addressed: isAddressed,
+    unread: isUnread
+  };
+}
+
+function formatTsShort(ts) {
+  const d = new Date(ts);
+  if (Number.isNaN(d.getTime())) return String(ts ?? '');
+  const p = (n) => String(n).padStart(2, '0');
+  return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+function toText(to, toDesc) {
+  const list = Array.isArray(to) ? to : [];
+  if (list.length) return list.join(',');
+  return toDesc ? `(${toDesc})` : '';
+}
+
+function formatBriefLine(b) {
+  const flag = b.deleted ? '[已删]' : (b.addressed && b.unread ? '[未读]' : '[已读]');
+  return `${flag} ${shortConv(b.conv)} · ${formatTsShort(b.ts)} · ${b.project}/${b.branch} · ${b.task} · ${b.from}→${toText(b.to, b.toDesc)} · ${b.kind} · ${b.subject} · v${b.version}`;
+}
+
+function resolveConvMaybe(convs, q) {
+  const raw = String(q ?? '').trim();
+  if (!raw) return null;
+  const s = raw.toLowerCase();
+  const ids = [...convs.keys()];
+  if (convs.has(raw)) return raw;
+  const direct = ids.find((id) => id.toLowerCase() === s);
+  if (direct) return direct;
+  const matches = ids.filter((id) => id.toLowerCase().startsWith(s) || id.toLowerCase().endsWith(`-${s}`));
+  if (matches.length === 1) return matches[0];
+  if (matches.length > 1) {
+    throw new BridgeError('E_USAGE', `对话 id 前缀有歧义：${raw}`, { hint: `候选：${matches.join(', ')}` });
+  }
+  return null;
+}
+
+function resolveConv(convs, q) {
+  const r = resolveConvMaybe(convs, q);
+  if (!r) throw new BridgeError('E_NOT_FOUND', `找不到对话：${q ?? ''}`, { hint: '用 digest 或 search 找 conv id' });
+  return r;
+}
+
+// ---------------------------------------------------------------------------
+// Permissions
+// ---------------------------------------------------------------------------
+
+function foldGrants(perms, conv, nowMs = Date.now()) {
+  const eff = { revise: new Map(), delete: new Map() };
+  for (const p of perms) {
+    if (!p || p.conv !== conv) continue;
+    const scopes = Array.isArray(p.scopes) ? p.scopes : [];
+    if (p.type === 'grant') {
+      const exp = p.expiresAt ? Date.parse(p.expiresAt) : Infinity;
+      for (const s of scopes) if (eff[s]) eff[s].set(p.grantee, exp);
+    } else if (p.type === 'revoke') {
+      for (const s of scopes) if (eff[s]) eff[s].delete(p.grantee);
+    }
+  }
+  for (const s of Object.keys(eff)) {
+    for (const [g, exp] of eff[s]) if (Number.isFinite(exp) && exp <= nowMs) eff[s].delete(g);
+  }
+  return eff;
+}
+
+function effectiveAcl(c, agents, perms) {
+  const owner = c.owner;
+  const ownerAgent = agents.find((a) => a.code === owner);
+  let manager = null;
+  if (ownerAgent && ownerAgent.manager) {
+    const m = agents.find((a) => a.code === ownerAgent.manager);
+    if (m && m.status !== 'retired') manager = m.code;
+  }
+  const grants = foldGrants(perms, c.conv);
+  const revise = new Set(['HUMAN']);
+  const del = new Set(['HUMAN']);
+  if (owner) { revise.add(owner); del.add(owner); }
+  if (manager) revise.add(manager);
+  for (const g of grants.revise.keys()) revise.add(g);
+  for (const g of grants.delete.keys()) del.add(g);
+  return { owner, manager, revise: [...revise], delete: [...del] };
+}
+
+function requireActiveActor(state, actor) {
+  if (actor === 'HUMAN') return;
+  const a = state.agents.find((x) => x.code === actor);
+  if (!a || a.status === 'retired') {
+    throw new BridgeError('E_FORBIDDEN', `身份无效或已停用：${actor || '(未提供)'}`, { hint: '先 register/resume；或由 HUMAN 操作', details: { actor: actor || null } });
+  }
+}
+
+function assertAllowed(actor, action, acl, conv) {
+  if (actor === 'HUMAN') return;
+  const list = action === 'revise' ? acl.revise : acl.delete;
+  if (!list.includes(actor)) {
+    const hint = action === 'revise'
+      ? `只有 owner（${acl.owner}）、直属 manager（${acl.manager || '无'}）或 HUMAN 可改；申请：bridge request-perm --conv ${conv} --scope revise --as ${actor} --note "原因"；或由 owner/HUMAN 执行：bridge grant --conv ${conv} --to ${actor} --scope revise --as <owner|HUMAN>`
+      : `只有 owner（${acl.owner}）或 HUMAN 可删除/恢复；申请：bridge request-perm --conv ${conv} --scope delete --as ${actor} --note "原因"；或由 owner/HUMAN 执行：bridge grant --conv ${conv} --to ${actor} --scope delete --as <owner|HUMAN>`;
+    throw new BridgeError('E_FORBIDDEN', `${actor} 无权 ${action} ${shortConv(conv)}`, { hint, details: { conv, owner: acl.owner, manager: acl.manager, actor } });
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Validation
+// ---------------------------------------------------------------------------
+
+function validateContent(state, raw, { forRevise = false } = {}) {
+  const errors = [];
+  const add = (field, code, message, extra = {}) => errors.push({ field, code, message, ...extra });
+  const reqStr = (field, value, max) => {
+    const s = cleanStr(value);
+    if (!s) { add(field, 'required', `${field} 必填`); return undefined; }
+    if (cpLen(s) > max) add(field, 'too_long', `${field} 最长 ${max} 字符（当前 ${cpLen(s)}）`, { expected: max, got: cpLen(s) });
+    if (/[\u0000-\u001f\u007f]/.test(s)) add(field, 'control_chars', `${field} 不能含控制字符`);
+    return s;
+  };
+  const project = reqStr('project', raw.project, WORD_LIMIT);
+  const branch = reqStr('branch', raw.branch, WORD_LIMIT);
+  const task = reqStr('task', raw.task, WORD_LIMIT);
+
+  const from = normActor(raw.from);
+  if (!from) add('from', 'required', 'from 必填（发件人：你的注册名或 HUMAN）', { hint: 'create 时可用 --as 代替 --from' });
+  else if (!forRevise && from !== 'HUMAN') {
+    const a = state.agents.find((x) => x.code === from);
+    if (!a) add('from', 'not_registered', `发件人未注册：${from}`, { hint: `先 register --code ${from}` });
+    else if (a.status === 'retired') add('from', 'retired', `发件人已停用：${from}`);
+  }
+
+  let to = [];
+  if (raw.to !== undefined && raw.to !== null && raw.to !== '') {
+    const arr = Array.isArray(raw.to) ? raw.to : splitCsv(raw.to);
+    to = arr.map(normRecipient).filter(Boolean);
+  }
+  if (to.includes('ALL') && to.length > 1) add('to', 'all_combined', 'ALL 不能与其他收件人同时使用');
+  if (to.length > 1 && new Set(to).size !== to.length) add('to', 'duplicate', '收件人重复');
+  for (const r of to) {
+    if (r === 'ALL' || r === 'HUMAN') continue;
+    if (!CODE_RE.test(r)) { add('to', 'invalid', `收件人名非法：${r}`); continue; }
+    const a = state.agents.find((x) => x.code === r);
+    if (!a) add('to', 'not_registered', `收件人未注册：${r}`, { hint: '可用 --to-desc "描述" 代替，或先注册该名字' });
+    else if (a.status === 'retired') add('to', 'retired', `收件人已停用：${r}`);
+  }
+
+  let toDesc = cleanStr(raw.toDesc) || null;
+  if (toDesc && cpLen(toDesc) > DESC_LIMIT) add('toDesc', 'too_long', `toDesc 最长 ${DESC_LIMIT} 字符`);
+  if (to.length === 0 && !toDesc) add('to', 'required', 'to 与 toDesc 至少填一个（收件人或对象描述）');
+
+  const kind = cleanStr(raw.kind);
+  if (!kind) add('kind', 'required', 'kind 必填', { expected: [...KINDS].join('|') });
+  else if (!KINDS.has(kind)) add('kind', 'invalid', `kind 非法：${kind}`, { expected: [...KINDS].join('|') });
+
+  const subject = cleanStr(raw.subject);
+  if (!subject) add('subject', 'required', '标题必填（≤30 字，概括"什么事"）');
+  else if (cpLen(subject) > SUBJECT_LIMIT) {
+    add('subject', 'too_long', `标题最长 ${SUBJECT_LIMIT} 字符（当前 ${cpLen(subject)}）`.replace('${SUBJECT_LIMIT}', String(SUBJECT_LIMIT)).replace('${cpLen(subject)}', String(cpLen(subject))), { expected: SUBJECT_LIMIT, got: cpLen(subject), hint: '缩到 30 字内；细节放正文' });
+  }
+
+  const body = raw.body === undefined || raw.body === null ? '' : String(raw.body);
+  if (!body.trim()) add('body', 'required', '正文必填；第一行写结论/请求');
+  else if (cpLen(body) > BODY_LIMIT) add('body', 'too_long', `正文最长 ${BODY_LIMIT} 字符（当前 ${cpLen(body)}）`, { expected: BODY_LIMIT, got: cpLen(body) });
+
+  const priority = cleanStr(raw.priority) || 'normal';
+  if (!PRIORITIES.has(priority)) add('priority', 'invalid', `priority 非法：${priority}`, { expected: [...PRIORITIES].join('|') });
+
+  let replyTo = raw.replyTo === undefined || raw.replyTo === null || raw.replyTo === '' ? null : String(raw.replyTo).trim();
+  if (replyTo) {
+    const r = resolveConvMaybe(state.convs, replyTo);
+    if (!r) add('replyTo', 'not_found', `被回复的对话不存在：${replyTo}`);
+    else replyTo = r;
+  }
+
+  if (scanSecrets(`${subject ?? ''}\n${body}`)) {
+    add('body', 'secret_suspected', '疑似包含密钥/凭证（sk- / ghp_ / password= / PRIVATE KEY / AKIA）', { hint: '删除敏感信息后重试' });
+  }
+
+  if (errors.length) {
+    throw new BridgeError('E_VALIDATION', `写入校验失败：${errors.map((e) => e.field).filter(Boolean).join(', ') || '请修正'}`, {
+      details: errors,
+      hint: '按 details 修正；运行 bridge spec 看精简规范；再次失败将给完整规范'
+    });
+  }
+  return { project, branch, task, from, to, toDesc, kind, subject, body, priority, replyTo };
+}
+
+// ---------------------------------------------------------------------------
+// Spec progressive disclosure
+// ---------------------------------------------------------------------------
+
+function specStatePath(dir) {
+  return path.join(dir, 'state', 'spec-fails.json');
+}
+
+function bumpSpecFail(dir, agent) {
+  const p = specStatePath(dir);
+  let m = {};
+  try { m = JSON.parse(fs.readFileSync(p, 'utf8')) || {}; } catch { m = {}; }
+  m[agent] = (Number(m[agent]) || 0) + 1;
+  fs.mkdirSync(path.dirname(p), { recursive: true });
+  writeJsonAtomic(p, m);
+  return m[agent];
+}
+
+function resetSpecFail(dir, agent) {
+  const p = specStatePath(dir);
+  if (!fs.existsSync(p)) return;
+  try {
+    const m = JSON.parse(fs.readFileSync(p, 'utf8')) || {};
+    if (m[agent]) {
+      delete m[agent];
+      writeJsonAtomic(p, m);
+    }
+  } catch { /* ignore */ }
+}
+
+function withSpecDisclosure(dir, actor, fn) {
+  try {
+    return fn();
+  } catch (e) {
+    if (e instanceof BridgeError && e.code === 'E_VALIDATION') {
+      const key = actor || 'unknown';
+      const count = bumpSpecFail(dir, key);
+      e.specFailCount = count;
+      if (count >= 2) e.specText = SPEC_FULL;
+    }
+    throw e;
+  }
+}
+
+function coreSpec(full = false) {
+  return { level: full ? 'full' : 'short', text: full ? SPEC_FULL : SPEC_SHORT };
+}
+
+// ---------------------------------------------------------------------------
+// Core operations
+// ---------------------------------------------------------------------------
+
+function coreInit(dir) {
+  fs.mkdirSync(dir, { recursive: true });
+  ensureDataFiles(dir);
+  return { dir };
+}
+
+function bumpLastSeen(state, name, ts) {
+  if (!name || name === 'HUMAN') return;
+  const a = state.agentsDoc.agents.find((x) => x.code === name);
+  if (a) a.lastSeenAt = ts;
+}
+
+function coreRegister(dir, { code, name, runtime, model, role, scopes, manager, resume = false }) {
+  return withLock(dir, () => {
+    const doc = readAgents(dir);
+    const c = normCode(code);
+    if (!c) throw new BridgeError('E_VALIDATION', 'missing --code', { details: [{ field: 'code', code: 'required', message: 'code 必填（2–24 位小写字母/数字/连字符）' }] });
+    if (!CODE_RE.test(c)) {
+      throw new BridgeError('E_VALIDATION', `名字格式非法：${c}`, { details: [{ field: 'code', code: 'invalid', message: '名字须为 2–24 位小写字母/数字/连字符，且以字母或数字开头', expected: '^[a-z0-9][a-z0-9-]{1,23}$', got: c }] });
+    }
+    if (RESERVED_CODES.has(c.toUpperCase())) {
+      throw new BridgeError('E_VALIDATION', `保留名不可注册：${c.toUpperCase()}`, { details: [{ field: 'code', code: 'reserved', message: `保留名：${[...RESERVED_CODES].join(', ')}` }] });
+    }
+    const existing = doc.agents.find((a) => a.code === c);
+    if (existing && existing.status === 'retired') {
+      throw new BridgeError('E_VALIDATION', `名字已停用，不可复用：${c}`, { details: [{ field: 'code', code: 'retired', message: '停用名字永不复用，请换一个名字' }] });
+    }
+    if (existing && !resume) {
+      throw new BridgeError('E_DUPLICATE_NAME', `名字已被注册：${c}`, { hint: '若这是你本人续用：加 --resume；否则换一个名字', details: { code: c, registeredAt: existing.registeredAt, role: existing.role } });
+    }
+
+    let mgr = existing?.manager ?? null;
+    const mRaw = optionalStr({ manager }, 'manager');
+    if (mRaw !== undefined) {
+      const mi = normCode(mRaw);
+      if (mi === 'none' || mi === '-') {
+        mgr = null;
+      } else {
+        if (mi === c) throw new BridgeError('E_VALIDATION', 'manager 不能是自己', { details: [{ field: 'manager', code: 'self', message: 'manager 不能指向自己' }] });
+        const m = doc.agents.find((a) => a.code === mi);
+        if (!m) throw new BridgeError('E_VALIDATION', `manager 未注册：${mi}`, { details: [{ field: 'manager', code: 'not_registered', message: 'manager 须是已注册且未停用的 Agent', got: mi }] });
+        if (m.status === 'retired') throw new BridgeError('E_VALIDATION', `manager 已停用：${mi}`, { details: [{ field: 'manager', code: 'retired', message: 'manager 已停用' }] });
+        let cur = m;
+        const seen = new Set([c]);
+        while (cur && cur.manager) {
+          if (cur.manager === c) {
+            throw new BridgeError('E_VALIDATION', `manager 链成环：${mi} → … → ${c}`, { details: [{ field: 'manager', code: 'cycle', message: 'manager 链不能成环' }] });
+          }
+          if (seen.has(cur.manager)) break;
+          seen.add(cur.manager);
+          cur = doc.agents.find((a) => a.code === cur.manager);
+        }
+        mgr = mi;
+      }
+    }
+
+    const ts = nowIso();
+    const next = {
+      code: c,
+      name: name ?? existing?.name ?? c,
+      runtime: runtime ?? existing?.runtime ?? '',
+      model: model ?? existing?.model ?? '',
+      role: role ?? existing?.role ?? '',
+      scopes: scopes !== undefined ? scopes : (existing?.scopes ?? []),
+      manager: mgr,
+      registeredAt: existing?.registeredAt || ts,
+      lastSeenAt: ts,
+      status: existing?.status || 'active',
+      note: existing?.note
+    };
+    if (existing) doc.agents[doc.agents.findIndex((a) => a.code === c)] = next;
+    else doc.agents.push(next);
+    writeAgents(dir, doc);
+    return next;
+  });
+}
+
+function coreRetire(dir, { code, actor }) {
+  const c = normCode(code);
+  const who = normActor(actor);
+  if (!c) throw new BridgeError('E_USAGE', 'missing --code');
+  return withLock(dir, () => {
+    const doc = readAgents(dir);
+    const target = doc.agents.find((x) => x.code === c);
+    if (!target) throw new BridgeError('E_NOT_FOUND', `未注册：${c}`);
+    if (who !== 'HUMAN' && who !== c) throw new BridgeError('E_FORBIDDEN', `只有本人或 HUMAN 可停用 ${c}`, { hint: `用 --as ${c} 或 --as HUMAN` });
+    target.status = 'retired';
+    target.lastSeenAt = nowIso();
+    writeAgents(dir, doc);
+    return target;
+  });
+}
+
+function coreCreate(dir, input) {
+  return withLock(dir, () => {
+    const state = readState(dir);
+    const content = validateContent(state, {
+      project: input.project,
+      branch: input.branch,
+      task: input.task,
+      from: input.from,
+      to: input.to,
+      toDesc: input.toDesc,
+      kind: input.kind,
+      subject: input.subject,
+      body: input.body,
+      priority: input.priority,
+      replyTo: input.replyTo
+    });
+    const ts = nowIso();
+    const ev = {
+      id: makeEventId(),
+      ts,
+      type: 'create',
+      conv: makeConvId(),
+      ver: 1,
+      baseVer: 0,
+      actor: actorObj(content.from),
+      owner: content.from,
+      replyTo: content.replyTo,
+      project: content.project,
+      branch: content.branch,
+      task: content.task,
+      from: content.from,
+      to: content.to,
+      toDesc: content.toDesc,
+      kind: content.kind,
+      subject: content.subject,
+      body: content.body,
+      priority: content.priority
+    };
+    if (input.perm && typeof input.perm === 'object') ev.perm = { conv: input.perm.conv, scope: input.perm.scope };
+    appendJsonLine(path.join(dir, 'mail.jsonl'), ev);
+    bumpLastSeen(state, content.from, ts);
+    writeAgents(dir, state.agentsDoc);
+    resetSpecFail(dir, content.from);
+    return ev;
+  });
+}
+
+function conflictError(conv, c) {
+  const l = c.latest;
+  return new BridgeError('E_CONFLICT', `版本冲突：对话 ${shortConv(conv)} 当前已是 v${c.latestVer}`, {
+    hint: `先重读（bridge show ${conv}）再写；--base-ver 用 ${c.latestVer}`,
+    details: { conv, currentVer: c.latestVer, currentActor: l.actor?.name ?? null, currentTs: l.ts }
+  });
+}
+
+function requireBaseVer(conv, c, baseVer) {
+  const bv = toInt(baseVer);
+  if (!Number.isFinite(bv)) throw new BridgeError('E_USAGE', 'missing/invalid --base-ver (当前最新版本号，如 2)');
+  if (bv !== c.latestVer) throw conflictError(conv, c);
+}
+
+function coreRevise(dir, { actor, conv: convInput, baseVer, patch = {}, reason }) {
+  const who = normActor(actor);
+  if (!who) throw new BridgeError('E_USAGE', 'missing --as (your registered name)');
+  return withLock(dir, () => {
+    const state = readState(dir);
+    requireActiveActor(state, who);
+    const conv = resolveConv(state.convs, convInput);
+    const c = state.convs.get(conv);
+    const acl = effectiveAcl(c, state.agents, state.perms);
+    assertAllowed(who, 'revise', acl, conv);
+    if (c.deleted) {
+      throw new BridgeError('E_VALIDATION', '对话已删除，不能直接修改（先 restore）', {
+        details: [{ field: 'conv', code: 'deleted', message: `当前最新版 v${c.latestVer} 是墓碑版本` }],
+        hint: `bridge restore --conv ${conv} --base-ver ${c.latestVer} --as <owner|HUMAN>`
+      });
+    }
+    requireBaseVer(conv, c, baseVer);
+    const latest = c.latest;
+    const merged = {
+      project: latest.project, branch: latest.branch, task: latest.task, from: latest.from,
+      to: latest.to, toDesc: latest.toDesc, kind: latest.kind, subject: latest.subject,
+      body: latest.body, priority: latest.priority, replyTo: latest.replyTo
+    };
+    for (const k of ['project', 'branch', 'task', 'to', 'toDesc', 'kind', 'subject', 'body', 'priority']) {
+      if (patch[k] !== undefined) merged[k] = patch[k];
+    }
+    const content = validateContent(state, merged, { forRevise: true });
+    const ts = nowIso();
+    const ev = {
+      id: makeEventId(),
+      ts,
+      type: 'revise',
+      conv,
+      ver: c.latestVer + 1,
+      baseVer: c.latestVer,
+      actor: actorObj(who),
+      owner: c.owner,
+      replyTo: content.replyTo,
+      project: content.project,
+      branch: content.branch,
+      task: content.task,
+      from: content.from,
+      to: content.to,
+      toDesc: content.toDesc,
+      kind: content.kind,
+      subject: content.subject,
+      body: content.body,
+      priority: content.priority
+    };
+    if (reason) ev.reason = reason;
+    appendJsonLine(path.join(dir, 'mail.jsonl'), ev);
+    bumpLastSeen(state, who, ts);
+    writeAgents(dir, state.agentsDoc);
+    resetSpecFail(dir, who);
+    return ev;
+  });
+}
+
+function coreDelete(dir, { actor, conv: convInput, baseVer, reason }) {
+  const who = normActor(actor);
+  if (!who) throw new BridgeError('E_USAGE', 'missing --as');
+  return withLock(dir, () => {
+    const state = readState(dir);
+    requireActiveActor(state, who);
+    const conv = resolveConv(state.convs, convInput);
+    const c = state.convs.get(conv);
+    const acl = effectiveAcl(c, state.agents, state.perms);
+    assertAllowed(who, 'delete', acl, conv);
+    if (c.deleted) throw new BridgeError('E_VALIDATION', '对话已是删除状态', { details: [{ field: 'conv', code: 'deleted', message: '已删除；可用 restore 恢复' }] });
+    requireBaseVer(conv, c, baseVer);
+    const l = c.latest;
+    const ts = nowIso();
+    const ev = {
+      id: makeEventId(), ts, type: 'delete', conv, ver: c.latestVer + 1, baseVer: c.latestVer,
+      actor: actorObj(who), owner: c.owner, replyTo: c.replyTo,
+      project: l.project, branch: l.branch, task: l.task, from: l.from, to: toListOf(l),
+      toDesc: l.toDesc ?? null, kind: l.kind, subject: l.subject, priority: l.priority,
+      reason: reason || null
+    };
+    appendJsonLine(path.join(dir, 'mail.jsonl'), ev);
+    bumpLastSeen(state, who, ts);
+    writeAgents(dir, state.agentsDoc);
+    return ev;
+  });
+}
+
+function coreRestore(dir, { actor, conv: convInput, baseVer }) {
+  const who = normActor(actor);
+  if (!who) throw new BridgeError('E_USAGE', 'missing --as');
+  return withLock(dir, () => {
+    const state = readState(dir);
+    requireActiveActor(state, who);
+    const conv = resolveConv(state.convs, convInput);
+    const c = state.convs.get(conv);
+    const acl = effectiveAcl(c, state.agents, state.perms);
+    assertAllowed(who, 'delete', acl, conv);
+    if (!c.deleted) throw new BridgeError('E_VALIDATION', '对话未被删除，无需恢复', { details: [{ field: 'conv', code: 'not_deleted', message: '当前不是删除状态' }] });
+    requireBaseVer(conv, c, baseVer);
+    const prev = [...c.versions].reverse().find((v) => v.type === 'create' || v.type === 'revise');
+    if (!prev) throw new BridgeError('E_VALIDATION', '找不到可恢复的版本');
+    const ts = nowIso();
+    const ev = {
+      id: makeEventId(), ts, type: 'restore', conv, ver: c.latestVer + 1, baseVer: c.latestVer,
+      actor: actorObj(who), owner: c.owner, replyTo: prev.replyTo ?? null,
+      project: prev.project, branch: prev.branch, task: prev.task, from: prev.from, to: prev.to || [],
+      toDesc: prev.toDesc ?? null, kind: prev.kind, subject: prev.subject, body: prev.body, priority: prev.priority
+    };
+    appendJsonLine(path.join(dir, 'mail.jsonl'), ev);
+    bumpLastSeen(state, who, ts);
+    writeAgents(dir, state.agentsDoc);
+    return ev;
+  });
+}
+
+function coreDigest(dir, { agent, project, branch, task, limit, all = false, deleted = false, unrouted = false } = {}) {
+  const state = readState(dir);
+  const who = normActor(agent);
+  if (!who) throw new BridgeError('E_USAGE', 'missing --agent');
+  if (who !== 'HUMAN' && !state.agents.some((a) => a.code === who && a.status !== 'retired')) {
+    throw new BridgeError('E_NOT_REGISTERED', `Agent 未注册或已停用：${who}`, { hint: `先 register --code ${who}` });
+  }
+  let lim = 4;
+  if (limit !== undefined && limit !== null && limit !== '') {
+    lim = Number.parseInt(limit, 10);
+    if (!Number.isFinite(lim) || lim < 1) throw new BridgeError('E_USAGE', 'invalid --limit');
+  }
+  const ctx = { project, branch, task };
+  const pool = [];
+  for (const c of state.convs.values()) {
+    if (!c.latest) continue;
+    const latest = c.latest;
+    const addressed = addressedTo(latest, who);
+    const unread = addressed && c.latestVer > maxReadVer(state.reads, c.conv, who);
+    const sentByMe = c.versions.some((v) => v.from === who);
+    if (unrouted) {
+      const hasTo = toListOf(latest).length > 0;
+      const hasDesc = latest.toDesc !== null && latest.toDesc !== undefined && String(latest.toDesc).trim() !== '';
+      if (hasDesc && !hasTo && (deleted || !c.deleted)) pool.push(briefOf(c, state, who, addressed, unread));
+      continue;
+    }
+    if (c.deleted && !deleted) continue;
+    const inPool = all ? (addressed || sentByMe) : ((addressed && unread) || sentByMe);
+    if (!inPool) continue;
+    pool.push(briefOf(c, state, who, addressed, unread));
+  }
+  const mismatch = (b) => {
+    if (!ctx.project && !ctx.branch && !ctx.task) return 0;
+    if (ctx.project && b.project !== ctx.project) return 1;
+    if (ctx.branch && b.branch !== ctx.branch) return 1;
+    if (ctx.task && b.task !== ctx.task) return 1;
+    return 0;
+  };
+  pool.sort((a, b) => {
+    if (!unrouted) {
+      const pa = a.addressed && a.unread ? 0 : 1;
+      const pb = b.addressed && b.unread ? 0 : 1;
+      if (pa !== pb) return pa - pb;
+    }
+    const ma = mismatch(a);
+    const mb = mismatch(b);
+    if (ma !== mb) return ma - mb;
+    return (Date.parse(b.ts) || 0) - (Date.parse(a.ts) || 0) || String(b.conv).localeCompare(String(a.conv));
+  });
+  const items = pool.slice(0, lim);
+  return {
+    agent: who,
+    items,
+    totalUnread: pool.filter((b) => b.addressed && b.unread && !b.deleted).length,
+    total: pool.length,
+    shown: items.length,
+    unrouted: Boolean(unrouted)
+  };
+}
+
+function coreShow(dir, { conv: convInput, ver, mode } = {}) {
+  const state = readState(dir);
+  const conv = resolveConv(state.convs, convInput);
+  const c = state.convs.get(conv);
+  let vnum = c.latestVer;
+  if (ver !== undefined && ver !== null && ver !== '') {
+    vnum = toInt(ver);
+    if (!Number.isFinite(vnum)) throw new BridgeError('E_USAGE', 'invalid --ver');
+  }
+  const v = c.versions.find((x) => Number(x.ver) === vnum);
+  if (!v) throw new BridgeError('E_NOT_FOUND', `版本不存在：${shortConv(conv)} v${vnum}`, { details: { conv, ver: vnum, available: c.versions.map((x) => x.ver) } });
+  const body = v.type === 'delete' ? (v.reason ? `（已删除：${v.reason}）` : '（已删除）') : String(v.body ?? '');
+  const cps = Array.from(body);
+  const total = cps.length;
+  const kind = mode?.kind || 'default';
+  let from = 0;
+  let size = WINDOW_SIZE;
+  if (kind === 'full') { from = 0; size = total; }
+  else if (kind === 'next') { from = WINDOW_SIZE; size = WINDOW_SIZE; }
+  else if (kind === 'from') {
+    from = Number(mode.from);
+    size = WINDOW_SIZE;
+    if (!Number.isFinite(from) || from < 0) throw new BridgeError('E_USAGE', 'invalid --from');
+  } else if (kind === 'range') {
+    from = Number(mode.a);
+    const b = Number(mode.b);
+    if (!Number.isFinite(from) || !Number.isFinite(b) || from < 0 || b <= from) throw new BridgeError('E_USAGE', 'invalid --range (需要 A-B 且 A < B)');
+    size = b - from;
+  }
+  let start;
+  let end;
+  if (kind === 'full') {
+    start = 0; end = total;
+  } else if (from >= total) {
+    start = total; end = total;
+  } else {
+    start = from === 0 ? 0 : Math.max(0, from - WINDOW_OVERLAP);
+    end = Math.min(total, from + size);
+  }
+  if (start > total) start = total;
+  if (end < start) end = start;
+  const text = cps.slice(start, end).join('');
+  const overlap = kind !== 'full' && start < from ? from - start : 0;
+  const remaining = Math.max(0, total - end);
+  return {
+    conv,
+    ver: vnum,
+    latestVer: c.latestVer,
+    versions: c.versions.length,
+    subject: v.subject ?? '',
+    type: v.type,
+    total,
+    start,
+    end,
+    requestedFrom: from,
+    overlap,
+    text,
+    remaining,
+    next: remaining > 0 ? { from: end, to: Math.min(total, end + WINDOW_SIZE) } : null,
+    prevVer: vnum > 1 ? vnum - 1 : null,
+    deleted: v.type === 'delete'
+  };
+}
+
+function formatShow(r) {
+  const head = `${r.conv}（v${r.ver}/${r.latestVer} 版 · ${r.subject || '（无标题）'} · 正文 ${r.total} 字 · 显示 ${r.start}–${r.end}${r.overlap ? ` · 重叠 ${r.overlap} 字` : ''}${r.deleted ? ' · 已删除' : ''}）`;
+  const lines = [head, r.text];
+  if (r.remaining > 0 && r.next) {
+    const nextFlag = r.end === WINDOW_SIZE ? '（或 --next）' : '';
+    lines.push(`── 后续 ${r.remaining} 字：bridge show ${r.conv} --range ${r.next.from}-${r.next.to}${nextFlag} ｜ --full ｜ 旧版：--ver ${r.prevVer ?? '（无）'}`);
+  } else {
+    lines.push(`── 已示到末尾（共 ${r.total} 字）${r.prevVer ? ` ｜ 旧版：--ver ${r.prevVer}` : ''}`);
+  }
+  return lines.join('\n');
+}
+
+function parseSince(v) {
+  const s = String(v).trim();
+  const m = /^(\d+)([mhd])$/i.exec(s);
+  if (m) {
+    const n = Number(m[1]);
+    const unit = { m: 60000, h: 3600000, d: 86400000 }[m[2].toLowerCase()];
+    return Date.now() - n * unit;
+  }
+  const t = Date.parse(s);
+  if (!Number.isFinite(t)) throw new BridgeError('E_USAGE', `invalid --since: ${s}`, { hint: '形如 7d / 12h / 30m 或 ISO 时间' });
+  return t;
+}
+
+function termScore(v, term) {
+  const has = (x) => typeof x === 'string' && x.toLowerCase().includes(term);
+  let score = 0;
+  let found = false;
+  let bodyIdx = -1;
+  if (has(v.subject)) { score += 10; found = true; }
+  if (has(v.project) || has(v.branch) || has(v.task)) { score += 5; found = true; }
+  if (has(v.from) || has(v.toDesc) || (Array.isArray(v.to) && v.to.some((x) => has(x)))) { score += 3; found = true; }
+  if (has(v.kind)) { score += 1; found = true; }
+  const body = String(v.body ?? '');
+  const lower = body.toLowerCase();
+  const bi = lower.indexOf(term);
+  if (bi >= 0) {
+    let count = 1;
+    let pos = bi + term.length;
+    while ((pos = lower.indexOf(term, pos)) >= 0) { count += 1; pos += term.length; }
+    score += Math.min(count, 10);
+    found = true;
+    bodyIdx = Array.from(body.slice(0, bi)).length;
+  }
+  return { found, score, bodyIdx };
+}
+
+function makeSnippet(body, cpIdx, term) {
+  const cps = Array.from(String(body ?? ''));
+  const len = Array.from(term).length;
+  const a = Math.max(0, cpIdx - 20);
+  const b = Math.min(cps.length, cpIdx + len + 20);
+  const pre = a > 0 ? '…' : '';
+  const post = b < cps.length ? '…' : '';
+  return `${pre}${cps.slice(a, cpIdx).join('')}【${cps.slice(cpIdx, cpIdx + len).join('')}】${cps.slice(cpIdx + len, b).join('')}${post}`;
+}
+
+function coreSearch(dir, opts = {}) {
+  const state = readState(dir);
+  const actor = normActor(opts.as);
+  if (!actor) throw new BridgeError('E_USAGE', 'missing --as (registered agent or HUMAN)');
+  if (actor !== 'HUMAN' && !state.agents.some((a) => a.code === actor && a.status !== 'retired')) {
+    throw new BridgeError('E_NOT_REGISTERED', `Agent 未注册或已停用：${actor}`);
+  }
+  const text = cleanStr(opts.text);
+  const terms = text ? text.toLowerCase().split(/\s+/).filter(Boolean) : [];
+  const project = cleanStr(opts.project) || null;
+  const branch = cleanStr(opts.branch) || null;
+  const task = cleanStr(opts.task) || null;
+  const from = cleanStr(opts.from) ? normActor(opts.from) : null;
+  const to = cleanStr(opts.to) ? normRecipient(opts.to) : null;
+  const kind = cleanStr(opts.kind) || null;
+  const status = cleanStr(opts.status) || 'open';
+  if (!['open', 'deleted', 'all'].includes(status)) throw new BridgeError('E_USAGE', 'invalid --status (open|deleted|all)');
+  const since = cleanStr(opts.since) || null;
+  const hasCriteria = Boolean(terms.length || project || branch || task || from || to || kind || since);
+  if (!hasCriteria) {
+    throw new BridgeError('E_USAGE', '至少给一个查询条件：--text / --project / --branch / --task / --from / --to / --kind / --since', { hint: '看列表用 digest；看全部用 digest --all' });
+  }
+  const sinceMs = since ? parseSince(since) : null;
+  let limit = 5;
+  if (opts.limit !== undefined && opts.limit !== null && opts.limit !== '') {
+    limit = Number.parseInt(opts.limit, 10);
+    if (!Number.isFinite(limit) || limit < 1) throw new BridgeError('E_USAGE', 'invalid --limit');
+  }
+  let offset = 0;
+  if (opts.offset !== undefined && opts.offset !== null && opts.offset !== '') {
+    offset = Number.parseInt(opts.offset, 10);
+    if (!Number.isFinite(offset) || offset < 0) throw new BridgeError('E_USAGE', 'invalid --offset');
+  }
+  const rows = [];
+  for (const c of state.convs.values()) {
+    if (!c.latest) continue;
+    if (status === 'open' && c.deleted) continue;
+    if (status === 'deleted' && !c.deleted) continue;
+    const latest = c.latest;
+    if (project && latest.project !== project) continue;
+    if (branch && latest.branch !== branch) continue;
+    if (task && latest.task !== task) continue;
+    if (from && latest.from !== from) continue;
+    if (to && !toListOf(latest).includes(to)) continue;
+    if (kind && latest.kind !== kind) continue;
+    if (sinceMs !== null && (Date.parse(c.updatedAt) || 0) < sinceMs) continue;
+    const versions = opts.allVersions ? c.versions : [latest];
+    let score = 0;
+    let snippet = null;
+    if (terms.length) {
+      let matched = true;
+      for (const term of terms) {
+        let foundAny = false;
+        for (const v of versions) {
+          const r = termScore(v, term);
+          if (r.found) {
+            foundAny = true;
+            score += r.score;
+            if (!snippet && r.bodyIdx >= 0) snippet = makeSnippet(v.body, r.bodyIdx, term);
+          }
+        }
+        if (!foundAny) { matched = false; break; }
+      }
+      if (!matched) continue;
+    }
+    rows.push({ ...briefOf(c, state, actor), score, snippet, _ts: Date.parse(latest.ts) || 0 });
+  }
+  rows.sort((a, b) => (b.score - a.score) || (b._ts - a._ts) || String(b.conv).localeCompare(String(a.conv)));
+  const total = rows.length;
+  const items = rows.slice(offset, offset + limit).map(({ _ts, ...rest }) => rest);
+  return { actor, items, total, offset, limit, shown: items.length };
+}
+
+function coreAck(dir, { agent, convInput, ver, all = false }) {
+  const who = normActor(agent);
+  if (!who) throw new BridgeError('E_USAGE', 'missing --agent');
+  return withLock(dir, () => {
+    const state = readState(dir);
+    if (who !== 'HUMAN' && !state.agents.some((a) => a.code === who && a.status !== 'retired')) {
+      throw new BridgeError('E_NOT_REGISTERED', `Agent 未注册或已停用：${who}`);
+    }
+    let targets = [];
+    if (all) {
+      for (const c of state.convs.values()) {
+        if (!c.latest || c.deleted) continue;
+        if (addressedTo(c.latest, who) && c.latestVer > maxReadVer(state.reads, c.conv, who)) {
+          targets.push({ conv: c.conv, ver: c.latestVer });
+        }
+      }
+    } else {
+      if (!convInput) throw new BridgeError('E_USAGE', 'missing --conv (or use --all)');
+      const conv = resolveConv(state.convs, convInput);
+      const c = state.convs.get(conv);
+      if (c.deleted) throw new BridgeError('E_VALIDATION', '已删除的对话无需回执', { details: [{ field: 'conv', code: 'deleted', message: '已删除' }] });
+      const v = ver === undefined || ver === null || ver === '' ? c.latestVer : toInt(ver);
+      if (!Number.isFinite(v) || !c.versions.some((x) => Number(x.ver) === v)) {
+        throw new BridgeError('E_NOT_FOUND', `版本不存在：${shortConv(conv)} v${ver}`, { details: { available: c.versions.map((x) => x.ver) } });
+      }
+      targets = [{ conv, ver: v }];
+    }
+    const ts = nowIso();
+    for (const t of targets) appendJsonLine(path.join(dir, 'reads.jsonl'), { conv: t.conv, ver: t.ver, agent: who, ts });
+    if (targets.length) {
+      bumpLastSeen(state, who, ts);
+      writeAgents(dir, state.agentsDoc);
+    }
+    return { agent: who, acked: targets, ts };
+  });
+}
+
+function parseDuration(v) {
+  const m = /^(\d+)([mhd])$/i.exec(String(v ?? '').trim());
+  if (!m) throw new BridgeError('E_USAGE', `invalid duration: ${v}`, { hint: '形如 30m / 2h / 7d' });
+  const n = Number(m[1]);
+  const unit = { m: 60000, h: 3600000, d: 86400000 }[m[2].toLowerCase()];
+  return n * unit;
+}
+
+function coreRequestPerm(dir, { actor, conv: convInput, scope, note }) {
+  const who = normActor(actor);
+  if (!who) throw new BridgeError('E_USAGE', 'missing --as');
+  if (who === 'HUMAN') throw new BridgeError('E_VALIDATION', 'HUMAN 已有全部权限，无需申请');
+  const sc = cleanStr(scope) || 'revise';
+  if (!['revise', 'delete'].includes(sc)) throw new BridgeError('E_USAGE', `invalid --scope: ${sc} (revise|delete)`);
+  const state = readState(dir);
+  requireActiveActor(state, who);
+  const conv = resolveConv(state.convs, convInput);
+  const c = state.convs.get(conv);
+  const acl = effectiveAcl(c, state.agents, state.perms);
+  const allowedList = sc === 'revise' ? acl.revise : acl.delete;
+  if (allowedList.includes(who)) {
+    throw new BridgeError('E_VALIDATION', `你已有 ${sc} 权限，无需申请`, { details: [{ field: 'scope', code: 'already_allowed', message: `你已在 ${sc} 授权/身份名单内` }] });
+  }
+  const targets = [];
+  if (c.owner && c.owner !== 'HUMAN' && c.owner !== who) targets.push(c.owner);
+  targets.push('HUMAN');
+  const subject = `申请 ${shortConv(conv)} ${sc} 权限`;
+  const body = `申请对对话 ${conv}（${c.latest.subject}）的 ${sc} 权限。\n理由：${note ? note : '（未填）'}\n同意请执行：bridge grant --conv ${conv} --to ${who} --scope ${sc} --as ${c.owner === 'HUMAN' ? 'HUMAN' : c.owner}（或 --as HUMAN）`;
+  const message = coreCreate(dir, {
+    from: who, to: targets, kind: 'question', subject, body,
+    project: c.latest.project, branch: c.latest.branch, task: c.latest.task,
+    priority: 'normal', replyTo: conv, perm: { conv, scope: sc }
+  });
+  return { request: message.conv, target: conv, scope: sc, owner: c.owner, to: targets, message };
+}
+
+function coreGrant(dir, { actor, conv: convInput, to, scope, for: forRaw, note }) {
+  const who = normActor(actor);
+  if (!who) throw new BridgeError('E_USAGE', 'missing --as (owner or HUMAN)');
+  const grantee = normCode(to);
+  if (!grantee) throw new BridgeError('E_USAGE', 'missing --to (grantee)');
+  const scopes = splitScopes(scope ?? 'revise');
+  if (!scopes.length || scopes.some((s) => !['revise', 'delete'].includes(s))) throw new BridgeError('E_USAGE', 'invalid --scope (revise|delete)');
+  let expiresAt = null;
+  if (forRaw !== undefined && forRaw !== null && forRaw !== true && forRaw !== '') {
+    expiresAt = new Date(Date.now() + parseDuration(forRaw)).toISOString();
+  }
+  return withLock(dir, () => {
+    const state = readState(dir);
+    requireActiveActor(state, who);
+    const conv = resolveConv(state.convs, convInput);
+    const c = state.convs.get(conv);
+    if (!(who === 'HUMAN' || who === c.owner)) {
+      throw new BridgeError('E_FORBIDDEN', `只有 owner（${c.owner}）或 HUMAN 可授权`, { hint: `用 --as ${c.owner} 或 --as HUMAN`, details: { conv, owner: c.owner, actor: who } });
+    }
+    const g = state.agents.find((a) => a.code === grantee);
+    if (!g || g.status === 'retired') {
+      throw new BridgeError('E_VALIDATION', `被授权人未注册或已停用：${grantee}`, { details: [{ field: 'to', code: 'not_registered', message: '被授权人须是已注册且未停用的 Agent' }] });
+    }
+    const rec = { ts: nowIso(), type: 'grant', conv, grantee, scopes, by: who, note: note || null, expiresAt };
+    appendJsonLine(path.join(dir, 'perms.jsonl'), rec);
+    return { ...rec, acl: effectiveAcl(c, state.agents, [...state.perms, rec]) };
+  });
+}
+
+function coreRevoke(dir, { actor, conv: convInput, to, scope, note }) {
+  const who = normActor(actor);
+  if (!who) throw new BridgeError('E_USAGE', 'missing --as (owner or HUMAN)');
+  const grantee = normCode(to);
+  if (!grantee) throw new BridgeError('E_USAGE', 'missing --to (grantee)');
+  const scopes = scope === undefined || scope === null || scope === true || scope === ''
+    ? ['revise', 'delete']
+    : splitScopes(scope);
+  if (scopes.some((s) => !['revise', 'delete'].includes(s))) throw new BridgeError('E_USAGE', 'invalid --scope (revise|delete)');
+  return withLock(dir, () => {
+    const state = readState(dir);
+    requireActiveActor(state, who);
+    const conv = resolveConv(state.convs, convInput);
+    const c = state.convs.get(conv);
+    if (!(who === 'HUMAN' || who === c.owner)) {
+      throw new BridgeError('E_FORBIDDEN', `只有 owner（${c.owner}）或 HUMAN 可收回授权`, { hint: `用 --as ${c.owner} 或 --as HUMAN`, details: { conv, owner: c.owner, actor: who } });
+    }
+    const rec = { ts: nowIso(), type: 'revoke', conv, grantee, scopes, by: who, note: note || null };
+    appendJsonLine(path.join(dir, 'perms.jsonl'), rec);
+    return { ...rec, acl: effectiveAcl(c, state.agents, [...state.perms, rec]) };
+  });
+}
+
+function lcsDiff(a, b) {
+  const n = a.length;
+  const m = b.length;
+  if (n * m > 250000) {
+    return [...a.map((l) => ({ op: '-', line: l })), ...b.map((l) => ({ op: '+', line: l }))];
+  }
+  const dp = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1));
+  for (let i = n - 1; i >= 0; i -= 1) {
+    for (let j = m - 1; j >= 0; j -= 1) {
+      dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+    }
+  }
+  const out = [];
+  let i = 0;
+  let j = 0;
+  while (i < n && j < m) {
+    if (a[i] === b[j]) { out.push({ op: ' ', line: a[i] }); i += 1; j += 1; }
+    else if (dp[i + 1][j] >= dp[i][j + 1]) { out.push({ op: '-', line: a[i] }); i += 1; }
+    else { out.push({ op: '+', line: b[j] }); j += 1; }
+  }
+  while (i < n) { out.push({ op: '-', line: a[i] }); i += 1; }
+  while (j < m) { out.push({ op: '+', line: b[j] }); j += 1; }
+  return out;
+}
+
+function coreDiff(dir, { conv: convInput, a, b }) {
+  const state = readState(dir);
+  const conv = resolveConv(state.convs, convInput);
+  const c = state.convs.get(conv);
+  const av = toInt(a);
+  const bv = toInt(b);
+  const va = c.versions.find((v) => Number(v.ver) === av);
+  const vb = c.versions.find((v) => Number(v.ver) === bv);
+  if (!va || !vb) {
+    throw new BridgeError('E_NOT_FOUND', `版本不存在：${shortConv(conv)} ${!va ? `v${a}` : `v${b}`}`, { details: { available: c.versions.map((v) => v.ver) } });
+  }
+  const fields = ['project', 'branch', 'task', 'from', 'to', 'toDesc', 'kind', 'subject', 'priority', 'replyTo'];
+  const changes = [];
+  for (const f of fields) {
+    const x = va[f] ?? null;
+    const y = vb[f] ?? null;
+    if (JSON.stringify(x) !== JSON.stringify(y)) changes.push({ field: f, from: x, to: y });
+  }
+  const ba = va.type === 'delete' ? '' : String(va.body ?? '');
+  const bb = vb.type === 'delete' ? '' : String(vb.body ?? '');
+  return {
+    conv,
+    a: Number(va.ver),
+    b: Number(vb.ver),
+    changes,
+    bodyChanged: ba !== bb,
+    bodyDiff: ba === bb ? [] : lcsDiff(ba.split('\n'), bb.split('\n'))
+  };
+}
+
+function formatDiff(d) {
+  const lines = [`diff ${d.conv} v${d.a} → v${d.b}（字段 ${d.changes.length} 处${d.bodyChanged ? '，正文有改动' : ''}）`];
+  for (const ch of d.changes) lines.push(`~ ${ch.field}: ${JSON.stringify(ch.from)} → ${JSON.stringify(ch.to)}`);
+  if (d.bodyChanged) {
+    lines.push('~ body:');
+    for (const l of d.bodyDiff) lines.push(`  ${l.op} ${l.line}`);
+  }
+  if (!d.changes.length && !d.bodyChanged) lines.push('（两版完全一致）');
+  return lines.join('\n');
+}
+
+function coreLog(dir, opts = {}) {
+  if (normActor(opts.actor) !== 'HUMAN') {
+    throw new BridgeError('E_FORBIDDEN', 'log 仅 HUMAN 可读', { hint: 'Agent 请用 digest / search / show' });
+  }
+  const state = readState(dir);
+  let rows = [...state.events];
+  if (opts.conv) {
+    const conv = resolveConv(state.convs, opts.conv);
+    rows = rows.filter((e) => e.conv === conv);
+  }
+  if (opts.project) rows = rows.filter((e) => e.project === opts.project);
+  if (opts.branch) rows = rows.filter((e) => e.branch === opts.branch);
+  if (opts.task) rows = rows.filter((e) => e.task === opts.task);
+  rows.sort((x, y) => (Date.parse(y.ts) || 0) - (Date.parse(x.ts) || 0));
+  if (opts.limit !== undefined && opts.limit !== null && opts.limit !== '') {
+    const l = toInt(opts.limit);
+    if (!Number.isFinite(l) || l < 1) throw new BridgeError('E_USAGE', 'invalid --limit');
+    rows = rows.slice(0, l);
+  }
+  return rows;
+}
+
+function coreDecisions(dir, { all = false } = {}) {
+  const state = readState(dir);
+  const rows = [];
+  for (const c of state.convs.values()) {
+    const l = c.latest;
+    if (!l || l.kind !== 'decision_request') continue;
+    if (!addressedTo(l, 'HUMAN')) continue;
+    const acked = maxReadVer(state.reads, c.conv, 'HUMAN') >= c.latestVer;
+    if (!all && acked) continue;
+    rows.push({ ...briefOf(c, state, 'HUMAN'), acked });
+  }
+  rows.sort((a, b) => (Date.parse(b.ts) || 0) - (Date.parse(a.ts) || 0) || String(b.conv).localeCompare(String(a.conv)));
+  return rows;
+}
+
+function coreHeartbeat(dir, { agent, status, note }) {
+  const who = normCode(agent);
+  if (!who) throw new BridgeError('E_USAGE', 'missing --agent');
+  return withLock(dir, () => {
+    const doc = readAgents(dir);
+    const a = doc.agents.find((x) => x.code === who);
+    if (!a) throw new BridgeError('E_NOT_REGISTERED', `Agent 未注册：${who}`, { hint: `先 register --code ${who}` });
+    if (a.status === 'retired') throw new BridgeError('E_VALIDATION', `Agent 已停用：${who}`);
+    if (status !== undefined) {
+      if (!HEARTBEAT_STATUSES.has(status)) throw new BridgeError('E_USAGE', `invalid status: ${status} (active|idle|blocked|done)`);
+      a.status = status;
+    }
+    if (note !== undefined) a.note = note;
+    a.lastSeenAt = nowIso();
+    writeAgents(dir, doc);
+    return a;
+  });
+}
+
+function coreStatus(dir) {
+  const state = readState(dir);
+  return state.agents.map((a) => {
+    let unread = 0;
+    for (const c of state.convs.values()) {
+      if (!c.latest || c.deleted) continue;
+      if (addressedTo(c.latest, a.code) && c.latestVer > maxReadVer(state.reads, c.conv, a.code)) unread += 1;
+    }
+    return { code: a.code, name: a.name || '', role: a.role || '', status: a.status || '', manager: a.manager || '', lastSeenAt: a.lastSeenAt || '', unread };
+  });
+}
+
+function coreSnapshot(dir, { actor } = {}) {
+  const who = normActor(actor);
+  if (who !== 'HUMAN') {
+    throw new BridgeError('E_FORBIDDEN', 'export/snapshot 仅 HUMAN 可用', { hint: 'Agent 请用 digest / search / show；导出用 --as HUMAN' });
+  }
+  const state = readState(dir);
+  const conversations = [...state.convs.values()].map((c) => {
+    const acl = effectiveAcl(c, state.agents, state.perms);
+    const latest = c.latest;
+    const readBy = state.agents
+      .map((a) => a.code)
+      .filter((code) => maxReadVer(state.reads, c.conv, code) >= c.latestVer);
+    return {
+      conv: c.conv,
+      owner: c.owner,
+      project: latest?.project ?? '',
+      branch: latest?.branch ?? '',
+      task: latest?.task ?? '',
+      subject: latest?.subject ?? '',
+      from: latest?.from ?? '',
+      to: toListOf(latest),
+      toDesc: latest?.toDesc ?? null,
+      replyTo: c.replyTo,
+      kind: latest?.kind ?? '',
+      priority: latest?.priority ?? 'normal',
+      status: c.deleted ? 'deleted' : 'open',
+      latestVer: c.latestVer,
+      createdAt: c.createdAt,
+      updatedAt: c.updatedAt,
+      readBy,
+      acl,
+      versions: c.versions.map((v) => ({
+        ver: v.ver,
+        ts: v.ts,
+        type: v.type,
+        actor: v.actor || null,
+        chars: cpLen(v.body ?? ''),
+        subject: v.subject ?? null,
+        deleted: v.type === 'delete'
+      }))
+    };
+  }).sort((a, b) => (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0) || String(a.conv).localeCompare(String(b.conv)));
+  return {
+    schemaVersion: 1,
+    generatedAt: nowIso(),
+    agents: state.agents,
+    conversations,
+    reads: state.reads,
+    perms: state.perms
+  };
+}
+
+const coreExport = coreSnapshot;
+
+// ---------------------------------------------------------------------------
+// Human-readable formatting
+// ---------------------------------------------------------------------------
+
+function humanStatusTable(rows) {
+  if (rows.length === 0) return 'no registered agents';
+  const headers = ['CODE', 'NAME', 'ROLE', 'STATUS', 'MANAGER', 'LAST SEEN', 'UNREAD'];
+  const data = rows.map((r) => [r.code, r.name || '', r.role || '', r.status || '', r.manager || '', r.lastSeenAt || '', String(r.unread)]);
+  const widths = headers.map((h, i) => Math.max(h.length, ...data.map((row) => row[i].length)));
+  const formatRow = (cols) => cols.map((c, i) => c.padEnd(widths[i])).join('  ');
+  return [formatRow(headers), ...data.map(formatRow)].join('\n');
+}
+
+function usage() {
+  return [
+    'usage: bridge <command> [options] [--json] [--dir <path>]',
+    '',
+    'read:',
+    '  digest --agent X [--project P --branch B --task T] [--limit 4] [--all] [--deleted] [--unrouted]',
+    '  search --as X [--text KW] [--project P --branch B --task T] [--from A --to B --kind K]',
+    '         [--status open|deleted|all] [--since 7d] [--limit 5] [--offset N] [--all-versions]',
+    '  show <conv> [--ver N] [--next | --from N | --range A-B | --full]',
+    '  diff <conv> <verA> <verB>',
+    '  ack --agent X (--conv C [--ver N] | --all)',
+    '  decisions [--all]',
+    '  status',
+    '',
+    'write (--as <your name> required):',
+    '  register --code X [--name --runtime --model --role --scopes --manager] [--resume]',
+    '  retire --code X --as X|HUMAN',
+    '  create --as X [--from F] (--to A,B | --to-desc D) --kind K --subject S --body B',
+    '         --project P --branch BR --task T [--reply-to C] [--priority normal|high]',
+    '  revise --conv C --base-ver N --as X [--subject --body --project --branch --task --to --to-desc --kind --priority --reason]',
+    '  delete --conv C --base-ver N --as X [--reason R]',
+    '  restore --conv C --base-ver N --as X',
+    '  request-perm --conv C --scope revise|delete [--note T] --as X',
+    '  grant  --conv C --to X --scope revise|delete [--for 2h] [--note T] --as owner|HUMAN',
+    '  revoke --conv C --to X [--scope revise|delete] [--note T] --as owner|HUMAN',
+    '  heartbeat --agent X [--status active|idle|blocked|done] [--note T]',
+    '  spec [--full]',
+    '',
+    'human only:',
+    '  log --as HUMAN [--conv C --project P --branch B --task T --limit N]',
+    '  export --as HUMAN   (alias: snapshot --as HUMAN)',
+    '',
+    'other: init | watch [--agent X] [--interval ms] | mcp [--agent X] | serve (reserved) | gui (reserved)',
+    'kinds: info|question|report|task|decision_request|ack',
+    'exit: 0 ok | 1 usage/validation | 2 dir | 3 conflict | 4 not found | 5 not implemented | 6 forbidden'
+  ].join('\n');
+}
+
+// ---------------------------------------------------------------------------
+// CLI runners
+// ---------------------------------------------------------------------------
+
+function emit(io, value, json, formatter) {
+  if (json) io.stdout(`${JSON.stringify(value, null, 2)}\n`);
+  else io.stdout(`${formatter(value)}\n`);
+}
+
+function runInit(dir) {
+  const data = coreInit(dir);
+  return { data, formatter: (d) => `data ready at ${d.dir}` };
+}
+
+function runRegister(dir, options) {
+  const agent = coreRegister(dir, {
+    code: optionalStr(options, 'code'),
+    name: optionalStr(options, 'name'),
+    runtime: optionalStr(options, 'runtime'),
+    model: optionalStr(options, 'model'),
+    role: optionalStr(options, 'role'),
+    scopes: splitScopes(options.scopes),
+    manager: optionalStr(options, 'manager'),
+    resume: Boolean(options.resume)
+  });
+  return { data: agent, formatter: (a) => `registered ${a.code} (${a.name}) role=${a.role || '-'} manager=${a.manager || '-'} status=${a.status}` };
+}
+
+function runRetire(dir, options) {
+  const target = coreRetire(dir, { code: requireOption(options, 'code'), actor: requireOption(options, 'as') });
+  return { data: target, formatter: (a) => `retired ${a.code}` };
+}
+
+function runCreate(dir, options) {
+  const asName = optionalStr(options, 'as');
+  const from = optionalStr(options, 'from') || asName;
+  const toRaw = options.to !== undefined && options.to !== true ? splitCsv(String(options.to)) : [];
+  const subject = optionalStr(options, 'subject') !== undefined ? optionalStr(options, 'subject') : optionalStr(options, 'title');
+  const input = {
+    from,
+    to: toRaw,
+    toDesc: optionalStr(options, 'to-desc') ?? optionalStr(options, 'toDesc'),
+    kind: optionalStr(options, 'kind'),
+    subject,
+    body: optionalStr(options, 'body'),
+    project: optionalStr(options, 'project'),
+    branch: optionalStr(options, 'branch'),
+    task: optionalStr(options, 'task'),
+    replyTo: optionalStr(options, 'reply-to'),
+    priority: optionalStr(options, 'priority')
+  };
+  const data = withSpecDisclosure(dir, normActor(from), () => coreCreate(dir, input));
+  return { data, formatter: (m) => `created ${m.conv} v${m.ver} ${m.from}->${toText(m.to, m.toDesc)} ${m.kind} ${m.subject}` };
+}
+
+function runRevise(dir, options) {
+  const actor = requireOption(options, 'as');
+  const patch = {};
+  const pairs = [['subject', 'subject'], ['title', 'subject'], ['body', 'body'], ['project', 'project'], ['branch', 'branch'], ['task', 'task'], ['to-desc', 'toDesc'], ['toDesc', 'toDesc'], ['kind', 'kind'], ['priority', 'priority']];
+  for (const [opt, field] of pairs) {
+    const v = optionalStr(options, opt);
+    if (v !== undefined) patch[field] = v;
+  }
+  if (options.to !== undefined && options.to !== true) patch.to = splitCsv(String(options.to));
+  const data = withSpecDisclosure(dir, normActor(actor), () => coreRevise(dir, {
+    actor,
+    conv: requireOption(options, 'conv'),
+    baseVer: requireOption(options, 'base-ver'),
+    patch,
+    reason: optionalStr(options, 'reason')
+  }));
+  return { data, formatter: (ev) => `revised ${ev.conv} -> v${ev.ver}` };
+}
+
+function runDelete(dir, options) {
+  const ev = coreDelete(dir, {
+    actor: requireOption(options, 'as'),
+    conv: requireOption(options, 'conv'),
+    baseVer: requireOption(options, 'base-ver'),
+    reason: optionalStr(options, 'reason')
+  });
+  return { data: ev, formatter: (e) => `deleted ${e.conv} -> v${e.ver}（墓碑；旧版仍可读）` };
+}
+
+function runRestore(dir, options) {
+  const ev = coreRestore(dir, {
+    actor: requireOption(options, 'as'),
+    conv: requireOption(options, 'conv'),
+    baseVer: requireOption(options, 'base-ver')
+  });
+  return { data: ev, formatter: (e) => `restored ${e.conv} -> v${e.ver}` };
+}
+
+function runDigest(dir, options) {
+  const agent = optionalStr(options, 'agent') || optionalStr(options, 'as');
+  if (!agent) throw new BridgeError('E_USAGE', 'missing --agent');
+  const data = coreDigest(dir, {
+    agent,
+    project: optionalStr(options, 'project'),
+    branch: optionalStr(options, 'branch'),
+    task: optionalStr(options, 'task'),
+    limit: optionalStr(options, 'limit'),
+    all: Boolean(options.all),
+    deleted: Boolean(options.deleted),
+    unrouted: Boolean(options.unrouted)
+  });
+  return {
+    data,
+    formatter: (d) => {
+      if (!d.items.length) return d.unrouted ? 'no unrouted conversations' : 'digest empty';
+      const lines = d.items.map(formatBriefLine);
+      lines.push(d.unrouted
+        ? `未分派（toDesc）共 ${d.total} 条，已示 ${d.shown} 条`
+        : `共 ${d.totalUnread} 条未读、相关 ${d.total} 条，已示 ${d.shown} 条；其余：digest --all`);
+      return lines.join('\n');
+    }
+  };
+}
+
+function runShow(dir, options, positionals) {
+  const conv = positionals[0] || optionalStr(options, 'conv');
+  if (!conv) throw new BridgeError('E_USAGE', 'usage: bridge show <conv> [--ver N] [--next | --from N | --range A-B | --full]');
+  let mode = { kind: 'default' };
+  if (options.full) mode = { kind: 'full' };
+  else if (options.next) mode = { kind: 'next' };
+  else if (options.range !== undefined && options.range !== true) {
+    const m = /^(\d+)-(\d+)$/.exec(String(options.range).trim());
+    if (!m) throw new BridgeError('E_USAGE', 'invalid --range (需要 A-B，如 300-600)');
+    mode = { kind: 'range', a: Number(m[1]), b: Number(m[2]) };
+  } else if (options.from !== undefined && options.from !== true) {
+    const f = toInt(options.from);
+    if (!Number.isFinite(f)) throw new BridgeError('E_USAGE', 'invalid --from');
+    mode = { kind: 'from', from: f };
+  }
+  const data = coreShow(dir, { conv, ver: optionalStr(options, 'ver'), mode });
+  return { data, formatter: formatShow };
+}
+
+function runSearch(dir, options) {
+  const data = coreSearch(dir, {
+    as: optionalStr(options, 'as'),
+    text: optionalStr(options, 'text'),
+    project: optionalStr(options, 'project'),
+    branch: optionalStr(options, 'branch'),
+    task: optionalStr(options, 'task'),
+    from: optionalStr(options, 'from'),
+    to: optionalStr(options, 'to'),
+    kind: optionalStr(options, 'kind'),
+    status: optionalStr(options, 'status'),
+    since: optionalStr(options, 'since'),
+    limit: optionalStr(options, 'limit'),
+    offset: optionalStr(options, 'offset'),
+    allVersions: Boolean(options['all-versions'])
+  });
+  return {
+    data,
+    formatter: (d) => {
+      if (!d.items.length) return `没有命中（共 0 条）`;
+      const lines = d.items.map((b) => `${formatBriefLine(b)}${b.snippet ? ` ｜ ${b.snippet}` : ''}`);
+      lines.push(`命中 ${d.total} 条，示 ${d.shown} 条（offset ${d.offset}）；缩小条件或 --offset ${d.offset + d.shown} 翻页`);
+      return lines.join('\n');
+    }
+  };
+}
+
+function runAck(dir, options) {
+  const agent = optionalStr(options, 'agent') || optionalStr(options, 'as');
+  if (!agent) throw new BridgeError('E_USAGE', 'missing --agent');
+  const data = coreAck(dir, { agent, convInput: optionalStr(options, 'conv'), ver: optionalStr(options, 'ver'), all: Boolean(options.all) });
+  return {
+    data,
+    formatter: (r) => (r.acked.length ? `acked ${r.acked.map((t) => `${shortConv(t.conv)}@v${t.ver}`).join(', ')} by ${r.agent}` : `nothing unread for ${r.agent}`)
+  };
+}
+
+function runRequestPerm(dir, options) {
+  const data = coreRequestPerm(dir, {
+    actor: requireOption(options, 'as'),
+    conv: requireOption(options, 'conv'),
+    scope: optionalStr(options, 'scope'),
+    note: optionalStr(options, 'note')
+  });
+  return { data, formatter: (r) => `requested ${r.scope} on ${shortConv(r.target)} -> question ${r.request} to ${r.to.join(',')}` };
+}
+
+function runGrant(dir, options) {
+  const data = coreGrant(dir, {
+    actor: requireOption(options, 'as'),
+    conv: requireOption(options, 'conv'),
+    to: requireOption(options, 'to'),
+    scope: optionalStr(options, 'scope'),
+    for: optionalStr(options, 'for'),
+    note: optionalStr(options, 'note')
+  });
+  return { data, formatter: (r) => `granted ${r.scopes.join(',')} on ${shortConv(r.conv)} to ${r.grantee}${r.expiresAt ? ` until ${r.expiresAt}` : ''}` };
+}
+
+function runRevoke(dir, options) {
+  const data = coreRevoke(dir, {
+    actor: requireOption(options, 'as'),
+    conv: requireOption(options, 'conv'),
+    to: requireOption(options, 'to'),
+    scope: optionalStr(options, 'scope'),
+    note: optionalStr(options, 'note')
+  });
+  return { data, formatter: (r) => `revoked ${r.scopes.join(',')} on ${shortConv(r.conv)} from ${r.grantee}` };
+}
+
+function runDiff(dir, positionals) {
+  const data = coreDiff(dir, { conv: positionals[0], a: positionals[1], b: positionals[2] });
+  return { data, formatter: formatDiff };
+}
+
+function runSpec(options) {
+  const data = coreSpec(Boolean(options.full));
+  return { data, formatter: (d) => d.text };
+}
+
+function runLog(dir, options) {
+  const rows = coreLog(dir, {
+    actor: optionalStr(options, 'as'),
+    conv: optionalStr(options, 'conv'),
+    project: optionalStr(options, 'project'),
+    branch: optionalStr(options, 'branch'),
+    task: optionalStr(options, 'task'),
+    limit: optionalStr(options, 'limit')
+  });
+  const formatter = (list) => {
+    if (!list.length) return 'log empty';
+    return list.map((e) => `${formatTsShort(e.ts)} ${e.type} ${shortConv(e.conv)} v${e.ver} ${e.actor?.name || e.from || ''} ${e.subject || e.reason || ''}`).join('\n');
+  };
+  return { data: rows, formatter };
+}
+
+function runDecisions(dir, options) {
+  const rows = coreDecisions(dir, { all: Boolean(options.all) });
+  return {
+    data: rows,
+    formatter: (list) => {
+      if (!list.length) return 'no open decisions';
+      return list.map((b) => `${formatBriefLine(b)} ${b.acked ? '[acked]' : '[open]'}`).join('\n');
+    }
+  };
+}
+
+function runHeartbeat(dir, options) {
+  const agent = optionalStr(options, 'agent') || optionalStr(options, 'as');
+  if (!agent) throw new BridgeError('E_USAGE', 'missing --agent');
+  const a = coreHeartbeat(dir, { agent, status: optionalStr(options, 'status'), note: optionalStr(options, 'note') });
+  return { data: a, formatter: (x) => `heartbeat ${x.code} status=${x.status}${x.note ? ` note=${x.note}` : ''}` };
+}
+
+function runStatus(dir) {
+  const rows = coreStatus(dir);
+  return { data: rows, formatter: humanStatusTable };
+}
+
+function runSnapshot(dir, options) {
+  const snapshot = coreSnapshot(dir, { actor: optionalStr(options, 'as') });
+  return { data: snapshot, formatter: (s) => JSON.stringify(s, null, 2), forceJson: true };
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function eventLine(ev) {
+  return `${formatTsShort(ev.ts)} ${ev.type} ${shortConv(ev.conv)} v${ev.ver} ${ev.from || ev.actor?.name || ''} ${ev.subject || ev.reason || ''}`;
+}
+
+async function runWatch(dir, options, io) {
+  const agent = optionalStr(options, 'agent');
+  const intervalRaw = optionalStr(options, 'interval');
+  const json = Boolean(options.json);
+  let interval = DEFAULT_WATCH_INTERVAL_MS;
+  if (intervalRaw !== undefined) {
+    const parsed = Number.parseInt(intervalRaw, 10);
+    if (!Number.isFinite(parsed) || parsed < 1) throw new BridgeError('E_USAGE', 'invalid --interval');
+    interval = parsed;
+  }
+  const seen = new Set(readState(dir).events.map((e) => e.id));
+  io.stdout(`watching ${dir}${agent ? ` for ${agent}` : ''} (interval ${interval}ms, Ctrl+C to stop)\n`);
+  let stopped = false;
+  const stop = () => { stopped = true; };
+  process.once('SIGINT', stop);
+  process.once('SIGTERM', stop);
+  while (!stopped) {
+    // eslint-disable-next-line no-await-in-loop
+    await sleep(interval);
+    if (stopped) break;
+    const fresh = readState(dir).events.filter((e) => !seen.has(e.id));
+    for (const ev of fresh) {
+      seen.add(ev.id);
+      if (agent && ev.from !== agent && !(Array.isArray(ev.to) && (ev.to.includes(agent) || ev.to.includes('ALL')))) continue;
+      if (json) io.stdout(`${JSON.stringify(ev)}\n`);
+      else io.stdout(`${eventLine(ev)}\n`);
+    }
+  }
+  return { ok: true, code: 0 };
+}
+
+// ---------------------------------------------------------------------------
+// MCP server
+// ---------------------------------------------------------------------------
+
+function mcpToolDefinitions() {
+  return [
+    {
+      name: 'bridge_digest',
+      description: 'Default brief view for an agent: unread addressed to me + conversations I sent, one line each. Sorted: addressed-unread first, then project/branch/task match, then time.',
+      inputSchema: { type: 'object', properties: { agent: { type: 'string' }, project: { type: 'string' }, branch: { type: 'string' }, task: { type: 'string' }, limit: { type: 'number' }, all: { type: 'boolean' }, deleted: { type: 'boolean' }, unrouted: { type: 'boolean' } } }
+    },
+    {
+      name: 'bridge_show',
+      description: 'Read a conversation window: default 0-300 codepoints; mode next = 280-600; range "A-B"; full = whole body; ver = older version.',
+      inputSchema: { type: 'object', properties: { conv: { type: 'string' }, ver: { type: ['number', 'string'] }, mode: { type: 'string', enum: ['default', 'next', 'full'] }, range: { type: 'string' } }, required: ['conv'] }
+    },
+    {
+      name: 'bridge_create',
+      description: 'Start a new conversation (or reply with replyTo). subject <= 30 chars; body first line = conclusion/request.',
+      inputSchema: { type: 'object', properties: { from: { type: 'string' }, to: { type: 'array', items: { type: 'string' } }, toDesc: { type: 'string' }, kind: { type: 'string', enum: [...KINDS] }, subject: { type: 'string' }, body: { type: 'string' }, project: { type: 'string' }, branch: { type: 'string' }, task: { type: 'string' }, replyTo: { type: 'string' }, priority: { type: 'string', enum: [...PRIORITIES] } }, required: ['kind', 'subject', 'body', 'project', 'branch', 'task'] }
+    },
+    {
+      name: 'bridge_revise',
+      description: 'Write a new version of a conversation. Requires actor (owner/manager/HUMAN/grant) and baseVer = current latest version.',
+      inputSchema: { type: 'object', properties: { actor: { type: 'string' }, conv: { type: 'string' }, baseVer: { type: ['number', 'string'] }, subject: { type: 'string' }, body: { type: 'string' }, project: { type: 'string' }, branch: { type: 'string' }, task: { type: 'string' }, to: { type: 'array', items: { type: 'string' } }, toDesc: { type: 'string' }, kind: { type: 'string', enum: [...KINDS] }, priority: { type: 'string', enum: [...PRIORITIES] }, reason: { type: 'string' } }, required: ['conv', 'baseVer'] }
+    },
+    {
+      name: 'bridge_ack',
+      description: 'Write a read receipt for a conversation version (or all unread with all=true).',
+      inputSchema: { type: 'object', properties: { agent: { type: 'string' }, conv: { type: 'string' }, ver: { type: ['number', 'string'] }, all: { type: 'boolean' } } }
+    },
+    {
+      name: 'bridge_search',
+      description: 'Search all conversations (any registered agent may search everything). Returns brief lines + snippet only, never full body. At least one criterion required.',
+      inputSchema: { type: 'object', properties: { as: { type: 'string' }, text: { type: 'string' }, project: { type: 'string' }, branch: { type: 'string' }, task: { type: 'string' }, from: { type: 'string' }, to: { type: 'string' }, kind: { type: 'string', enum: [...KINDS] }, status: { type: 'string', enum: ['open', 'deleted', 'all'] }, since: { type: 'string' }, limit: { type: 'number' }, offset: { type: 'number' }, allVersions: { type: 'boolean' } } }
+    },
+    {
+      name: 'bridge_status',
+      description: 'Table of registered agents: role, status, manager, last seen, unread count.',
+      inputSchema: { type: 'object', properties: {} }
+    },
+    {
+      name: 'bridge_escalate',
+      description: 'Send a decision_request to HUMAN. Sugar over create.',
+      inputSchema: { type: 'object', properties: { from: { type: 'string' }, subject: { type: 'string' }, body: { type: 'string' }, project: { type: 'string' }, branch: { type: 'string' }, task: { type: 'string' } }, required: ['subject', 'body', 'project', 'branch', 'task'] }
+    },
+    {
+      name: 'bridge_request_perm',
+      description: 'Ask owner and HUMAN for permission to revise/delete a conversation. Sends a question automatically.',
+      inputSchema: { type: 'object', properties: { actor: { type: 'string' }, conv: { type: 'string' }, scope: { type: 'string', enum: ['revise', 'delete'] }, note: { type: 'string' } }, required: ['conv'] }
+    },
+    {
+      name: 'bridge_grant',
+      description: 'Grant revise/delete on a conversation to a registered agent (owner or HUMAN only).',
+      inputSchema: { type: 'object', properties: { actor: { type: 'string' }, conv: { type: 'string' }, to: { type: 'string' }, scope: { type: 'string' }, for: { type: 'string' }, note: { type: 'string' } }, required: ['conv', 'to'] }
+    },
+    {
+      name: 'bridge_revoke',
+      description: 'Revoke granted revise/delete on a conversation (owner or HUMAN only).',
+      inputSchema: { type: 'object', properties: { actor: { type: 'string' }, conv: { type: 'string' }, to: { type: 'string' }, scope: { type: 'string' }, note: { type: 'string' } }, required: ['conv', 'to'] }
+    }
+  ];
+}
+
+function mcpActor(args, fixedAgent) {
+  return args?.actor || args?.as || args?.agent || args?.from || fixedAgent || undefined;
+}
+
+function callMcpTool(dir, name, rawArgs, fixedAgent) {
+  const a = rawArgs || {};
+  switch (name) {
+    case 'bridge_digest':
+      return coreDigest(dir, {
+        agent: a.agent || fixedAgent,
+        project: a.project, branch: a.branch, task: a.task, limit: a.limit,
+        all: Boolean(a.all), deleted: Boolean(a.deleted), unrouted: Boolean(a.unrouted)
+      });
+    case 'bridge_show': {
+      let mode = { kind: 'default' };
+      if (a.mode === 'full') mode = { kind: 'full' };
+      else if (a.mode === 'next') mode = { kind: 'next' };
+      else if (a.range) {
+        const m = /^(\d+)-(\d+)$/.exec(String(a.range).trim());
+        if (!m) throw new BridgeError('E_USAGE', 'invalid range (A-B)');
+        mode = { kind: 'range', a: Number(m[1]), b: Number(m[2]) };
+      }
+      return coreShow(dir, { conv: a.conv, ver: a.ver, mode });
+    }
+    case 'bridge_create':
+      return coreCreate(dir, {
+        from: mcpActor(a, fixedAgent), to: Array.isArray(a.to) ? a.to : (a.to ? splitCsv(a.to) : []),
+        toDesc: a.toDesc, kind: a.kind, subject: a.subject, body: a.body,
+        project: a.project, branch: a.branch, task: a.task, replyTo: a.replyTo, priority: a.priority
+      });
+    case 'bridge_revise': {
+      const patch = {};
+      for (const k of ['subject', 'body', 'project', 'branch', 'task', 'to', 'toDesc', 'kind', 'priority']) {
+        if (a[k] !== undefined) patch[k] = a[k];
+      }
+      return coreRevise(dir, { actor: mcpActor(a, fixedAgent), conv: a.conv, baseVer: a.baseVer, patch, reason: a.reason });
+    }
+    case 'bridge_ack':
+      return coreAck(dir, { agent: a.agent || fixedAgent, convInput: a.conv, ver: a.ver, all: Boolean(a.all) });
+    case 'bridge_search':
+      return coreSearch(dir, {
+        as: a.as || a.actor || fixedAgent, text: a.text, project: a.project, branch: a.branch, task: a.task,
+        from: a.from, to: a.to, kind: a.kind, status: a.status, since: a.since, limit: a.limit, offset: a.offset,
+        allVersions: Boolean(a.allVersions)
+      });
+    case 'bridge_status':
+      return coreStatus(dir);
+    case 'bridge_escalate':
+      return coreCreate(dir, { from: mcpActor(a, fixedAgent), to: ['HUMAN'], kind: 'decision_request', subject: a.subject, body: a.body, project: a.project, branch: a.branch, task: a.task });
+    case 'bridge_request_perm':
+      return coreRequestPerm(dir, { actor: mcpActor(a, fixedAgent), conv: a.conv, scope: a.scope, note: a.note });
+    case 'bridge_grant':
+      return coreGrant(dir, { actor: mcpActor(a, fixedAgent), conv: a.conv, to: a.to, scope: a.scope, for: a.for, note: a.note });
+    case 'bridge_revoke':
+      return coreRevoke(dir, { actor: mcpActor(a, fixedAgent), conv: a.conv, to: a.to, scope: a.scope, note: a.note });
+    default:
+      throw new BridgeError('E_USAGE', `unknown tool: ${name}`);
+  }
+}
+
+function negotiateProtocolVersion(requested) {
+  if (typeof requested === 'string' && MCP_KNOWN_OLDER_PROTOCOL_VERSIONS.has(requested)) return requested;
+  return MCP_PROTOCOL_VERSION;
+}
+
+async function runMcpServer(dir, options) {
+  const fixedAgent = optionalStr(options, 'agent');
+  const version = readPackageVersion();
+  const rl = readline.createInterface({ input: process.stdin, terminal: false });
+  const send = (obj) => { process.stdout.write(`${JSON.stringify(obj)}\n`); };
+  const rpcError = (id, code, message) => send({ jsonrpc: '2.0', id: id ?? null, error: { code, message } });
+  const rpcResult = (id, result) => send({ jsonrpc: '2.0', id, result });
+  rl.on('line', (line) => {
+    const trimmed = line.trim();
+    if (!trimmed) return;
+    let request;
+    try { request = JSON.parse(trimmed); } catch { rpcError(null, -32700, 'parse error'); return; }
+    const { id, method, params } = request;
+    const isNotification = id === undefined;
+    try {
+      switch (method) {
+        case 'initialize': {
+          const result = {
+            protocolVersion: negotiateProtocolVersion(params && params.protocolVersion),
+            capabilities: { tools: {} },
+            serverInfo: { name: 'agent-bridge', version }
+          };
+          if (!isNotification) rpcResult(id, result);
+          return;
+        }
+        case 'notifications/initialized':
+          return;
+        case 'ping':
+          if (!isNotification) rpcResult(id, {});
+          return;
+        case 'tools/list':
+          if (!isNotification) rpcResult(id, { tools: mcpToolDefinitions() });
+          return;
+        case 'tools/call': {
+          const toolName = params && params.name;
+          const args = params && params.arguments;
+          try {
+            const data = callMcpTool(dir, toolName, args, fixedAgent);
+            if (!isNotification) rpcResult(id, { content: [{ type: 'text', text: JSON.stringify(data, null, 2) }], isError: false });
+          } catch (toolError) {
+            const message = toolError instanceof Error ? toolError.message : String(toolError);
+            if (!isNotification) rpcResult(id, { content: [{ type: 'text', text: message }], isError: true });
+          }
+          return;
+        }
+        default:
+          if (!isNotification) rpcError(id, -32601, `method not found: ${method}`);
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (!isNotification) rpcError(id, -32603, message);
+    }
+  });
+  await new Promise((resolve) => { rl.on('close', resolve); });
+}
+
+// ---------------------------------------------------------------------------
+// Main
+// ---------------------------------------------------------------------------
+
+export async function run(argv = process.argv.slice(2), opts = {}) {
+  const { command, options, positionals } = parseArgv(argv);
+  const json = Boolean(options.json);
+  const io = {
+    stdout: opts.stdout || ((text) => process.stdout.write(text)),
+    stderr: opts.stderr || ((text) => process.stderr.write(text))
+  };
+
+  if (!command || command === 'help' || options.help) {
+    io.stdout(`${usage()}\n`);
+    return { ok: true, code: 0 };
+  }
+
+  try {
+    if (positionals.length > 0) {
+      if (command === 'show') {
+        if (positionals.length > 1) throw new BridgeError('E_USAGE', `unexpected positional argument: ${positionals[1]}`);
+      } else if (command === 'diff') {
+        if (positionals.length !== 3) throw new BridgeError('E_USAGE', 'usage: bridge diff <conv> <verA> <verB>');
+      } else {
+        throw new BridgeError('E_USAGE', `unexpected positional argument: ${positionals[0]}`);
+      }
+    }
+
+    if (command === 'serve' || command === 'gui') {
+      throw new BridgeError('E_NOT_IMPLEMENTED', `command "${command}" 只在契约里预留，尚未实现`, { hint: '接口见 docs/user-view-api.md；现在可用 CLI 或 --json' });
+    }
+
+    if (command === 'mcp') {
+      const dir = resolveDataDir(options);
+      if (!fs.existsSync(dir)) throw new BridgeError('E_DIR', `数据目录不存在：${dir}`, { hint: `先运行 bridge init --dir ${dir}` });
+      ensureDataFiles(dir);
+      await runMcpServer(dir, options);
+      return { ok: true, code: 0 };
+    }
+
+    if (command === 'watch') {
+      const dir = resolveDataDir(options);
+      if (!fs.existsSync(dir)) throw new BridgeError('E_DIR', `数据目录不存在：${dir}`, { hint: `先运行 bridge init --dir ${dir}` });
+      ensureDataFiles(dir);
+      return runWatch(dir, options, io);
+    }
+
+    const dir = resolveDataDir(options);
+    if (command === 'init') {
+      fs.mkdirSync(dir, { recursive: true });
+      ensureDataFiles(dir);
+    } else if (!fs.existsSync(dir)) {
+      throw new BridgeError('E_DIR', `数据目录不存在：${dir}`, { hint: `先运行 bridge init --dir ${dir}` });
+    } else {
+      ensureDataFiles(dir);
+    }
+
+    let outcome;
+    switch (command) {
+      case 'init': outcome = runInit(dir); break;
+      case 'register': outcome = runRegister(dir, options); break;
+      case 'retire': outcome = runRetire(dir, options); break;
+      case 'create':
+      case 'send': outcome = runCreate(dir, options); break;
+      case 'revise': outcome = runRevise(dir, options); break;
+      case 'delete': outcome = runDelete(dir, options); break;
+      case 'restore': outcome = runRestore(dir, options); break;
+      case 'digest':
+      case 'inbox': outcome = runDigest(dir, options); break;
+      case 'show': outcome = runShow(dir, options, positionals); break;
+      case 'search': outcome = runSearch(dir, options); break;
+      case 'ack': outcome = runAck(dir, options); break;
+      case 'request-perm': outcome = runRequestPerm(dir, options); break;
+      case 'grant': outcome = runGrant(dir, options); break;
+      case 'revoke': outcome = runRevoke(dir, options); break;
+      case 'diff': outcome = runDiff(dir, positionals); break;
+      case 'spec': outcome = runSpec(options); break;
+      case 'log': outcome = runLog(dir, options); break;
+      case 'decisions': outcome = runDecisions(dir, options); break;
+      case 'heartbeat': outcome = runHeartbeat(dir, options); break;
+      case 'status': outcome = runStatus(dir); break;
+      case 'export':
+      case 'snapshot': outcome = runSnapshot(dir, options); break;
+      default: throw new BridgeError('E_USAGE', `unknown command: ${command}`);
+    }
+    emit(io, outcome.data, json || Boolean(outcome.forceJson), outcome.formatter);
+    return { ok: true, code: 0, data: outcome.data };
+  } catch (error) {
+    const be = error instanceof BridgeError ? error : new BridgeError('E_INTERNAL', String((error && error.message) || error), {});
+    const code = be.exitCode ?? EXIT_CODES[be.code] ?? 1;
+    const errObj = { code: be.code, message: be.message };
+    if (be.hint) errObj.hint = be.hint;
+    if (be.details !== undefined) errObj.details = be.details;
+    if (be.specFailCount) errObj.specFailCount = be.specFailCount;
+    if (be.specText) errObj.spec = be.specText;
+    if (json) {
+      io.stdout(`${JSON.stringify({ error: errObj }, null, 2)}\n`);
+    } else {
+      io.stderr(`error [${be.code}]: ${be.message}\n`);
+      if (be.hint) io.stderr(`hint: ${be.hint}\n`);
+      if (Array.isArray(be.details)) {
+        for (const d of be.details) io.stderr(`  - ${d.field || ''}: ${d.message || JSON.stringify(d)}\n`);
+      } else if (be.details && typeof be.details === 'object') {
+        io.stderr(`  details: ${JSON.stringify(be.details)}\n`);
+      }
+      if (be.specFailCount) {
+        io.stderr(`\n（连续第 ${be.specFailCount} 次写入校验失败${be.specText ? '，以下为完整规范：' : '；再次失败将显示完整规范'}）\n`);
+        if (be.specText) io.stderr(`${be.specText}\n`);
+      }
+    }
+    return { ok: false, code, error: be.message, errorCode: be.code };
+  }
+}
+
+export const core = {
+  coreInit, coreRegister, coreRetire, coreCreate, coreRevise, coreDelete, coreRestore,
+  coreDigest, coreShow, coreSearch, coreAck, coreDiff, coreSpec,
+  coreRequestPerm, coreGrant, coreRevoke, coreLog, coreDecisions,
+  coreHeartbeat, coreStatus, coreSnapshot, coreExport
+};
+export { FIELD_SCHEMA, SPEC_SHORT, SPEC_FULL };
+
+const isMain = (() => {
+  try {
+    return path.resolve(process.argv[1] || '') === path.resolve(scriptPath);
+  } catch {
+    return false;
+  }
+})();
+
+if (isMain) {
+  run().then((result) => {
+    if (!result.ok) process.exitCode = result.code;
+  });
+}
