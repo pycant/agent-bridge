@@ -1,0 +1,528 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>agent-bridge · Agent 输入 / 输出实录</title>
+<script>
+  (function () {
+    try {
+      var t = localStorage.getItem('ab-demo-theme');
+      if (!t) t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      document.documentElement.setAttribute('data-theme', t);
+    } catch (e) {
+      document.documentElement.setAttribute('data-theme', 'light');
+    }
+  })();
+</script>
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #f6f5f1;
+    --panel: #fffdf8;
+    --ink: #1d1c1a;
+    --muted: #6b6862;
+    --line: #e3dfd6;
+    --accent: #2f5bd3;
+    --accent-soft: #e9eefc;
+    --code-bg: #14161a;
+    --code-fg: #e8e6e1;
+    --code-dim: #8b919c;
+    --ok: #1e7f4f;
+    --ok-bg: #e3f3ea;
+    --warn: #8a5a00;
+    --warn-bg: #fbefd5;
+    --conflict: #a84a06;
+    --conflict-bg: #fdebd8;
+    --bad: #b42318;
+    --bad-bg: #fbe6e3;
+    --shadow: 0 1px 2px rgba(20, 20, 20, .04), 0 10px 24px rgba(20, 20, 20, .05);
+    --mono: "Cascadia Mono", "JetBrains Mono", Consolas, "SFMono-Regular", Menlo, "Courier New", monospace;
+    --sans: ui-sans-serif, -apple-system, "Segoe UI", "Microsoft YaHei", "PingFang SC", "Noto Sans SC", sans-serif;
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #141517;
+    --panel: #1c1e22;
+    --ink: #e9e7e2;
+    --muted: #9a978f;
+    --line: #2d3036;
+    --accent: #8fb0ff;
+    --accent-soft: #1d2740;
+    --code-bg: #0e1013;
+    --code-fg: #e6e4dd;
+    --code-dim: #7d8491;
+    --ok: #5fd39a;
+    --ok-bg: #12291f;
+    --warn: #f0c36a;
+    --warn-bg: #2c2413;
+    --conflict: #ffb070;
+    --conflict-bg: #33220f;
+    --bad: #ff8f85;
+    --bad-bg: #331817;
+    --shadow: none;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 15px/1.6 var(--sans);
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: var(--accent); }
+
+  header.top {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: var(--bg);
+    border-bottom: 1px solid var(--line);
+  }
+  .top-inner {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 14px 24px;
+    display: flex;
+    gap: 16px 24px;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+  }
+  .brand { display: flex; gap: 12px; align-items: center; min-width: 0; }
+  .logo {
+    width: 36px; height: 36px; flex: 0 0 36px;
+    border-radius: 10px;
+    background: var(--accent);
+    color: #fff;
+    display: grid; place-items: center;
+    font: 700 13px/1 var(--mono);
+    letter-spacing: -.5px;
+  }
+  h1 { margin: 0; font-size: 17px; font-weight: 650; letter-spacing: -.01em; }
+  .sub { margin: 1px 0 0; font-size: 12.5px; color: var(--muted); }
+  .controls { display: flex; gap: 8px 10px; align-items: center; flex-wrap: wrap; }
+  input[type="search"] {
+    width: 250px;
+    max-width: 100%;
+    padding: 8px 12px;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    background: var(--panel);
+    color: var(--ink);
+    font: 13px/1.4 var(--sans);
+    outline: none;
+  }
+  input[type="search"]:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .chk {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 7px 11px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--panel);
+    font-size: 12.5px;
+    color: var(--muted);
+    cursor: pointer;
+    user-select: none;
+  }
+  .chk input { accent-color: var(--accent); margin: 0; }
+  button.ghost {
+    padding: 7px 12px;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    background: var(--panel);
+    color: var(--ink);
+    font: 12.5px/1.4 var(--sans);
+    cursor: pointer;
+  }
+  button.ghost:hover { border-color: var(--accent); color: var(--accent); }
+
+  .wrap {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 24px 24px 8px;
+    display: grid;
+    grid-template-columns: 246px minmax(0, 1fr);
+    gap: 28px;
+    align-items: start;
+  }
+
+  nav.toc { position: sticky; top: 84px; max-height: calc(100vh - 104px); overflow: auto; padding: 2px 2px 10px 0; }
+  .toc-label { margin: 0 0 8px 10px; font-size: 11px; letter-spacing: .1em; color: var(--muted); }
+  nav.toc a {
+    display: flex; gap: 9px; align-items: baseline;
+    padding: 7px 10px;
+    border-radius: 8px;
+    color: var(--muted);
+    text-decoration: none;
+    font-size: 13.5px;
+    line-height: 1.35;
+  }
+  nav.toc a:hover { background: var(--accent-soft); color: var(--ink); }
+  nav.toc a.active { background: var(--accent-soft); color: var(--ink); font-weight: 600; }
+  nav.toc a.dim { opacity: .35; }
+  .toc-num { font: 600 11.5px/1.4 var(--mono); color: var(--accent); min-width: 18px; }
+
+  main { min-width: 0; }
+  .hero {
+    display: flex; gap: 16px 28px; flex-wrap: wrap;
+    align-items: center; justify-content: space-between;
+    padding: 16px 20px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--panel);
+    box-shadow: var(--shadow);
+  }
+  .stats { display: flex; gap: 22px; flex-wrap: wrap; }
+  .stat b { display: block; font: 600 20px/1.25 var(--mono); letter-spacing: -.02em; }
+  .stat span { font-size: 12px; color: var(--muted); }
+  .legend { font-size: 12px; color: var(--muted); line-height: 1.75; }
+  .legend b { font-weight: 600; color: var(--ink); }
+
+  section.sec { margin: 28px 0 0; scroll-margin-top: 90px; }
+  .sec-head { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; flex-wrap: wrap; }
+  .sec-num {
+    font: 600 12px/1 var(--mono);
+    color: var(--accent);
+    background: var(--accent-soft);
+    padding: 4px 8px;
+    border-radius: 6px;
+  }
+  .sec-head h2 { margin: 0; font-size: 17px; font-weight: 650; letter-spacing: -.01em; }
+  .sec-count { font-size: 12px; color: var(--muted); }
+
+  .step {
+    margin: 0 0 14px;
+    padding: 14px 16px 12px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--panel);
+    box-shadow: var(--shadow);
+  }
+  .step-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 0 0 6px; }
+  .badges { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .tag { font: 600 11px/1 var(--sans); letter-spacing: .08em; color: var(--muted); }
+  .badge {
+    font: 600 11.5px/1.2 var(--mono);
+    padding: 3px 8px;
+    border-radius: 999px;
+    border: 1px solid transparent;
+    white-space: nowrap;
+  }
+  .badge.ok { color: var(--ok); background: var(--ok-bg); }
+  .badge.warn { color: var(--warn); background: var(--warn-bg); }
+  .badge.conflict { color: var(--conflict); background: var(--conflict-bg); }
+  .badge.bad { color: var(--bad); background: var(--bad-bg); }
+  .badge.neutral { color: var(--muted); border-color: var(--line); }
+  button.copy {
+    border: 1px solid var(--line);
+    background: transparent;
+    color: var(--muted);
+    font: 12px/1 var(--sans);
+    padding: 5px 9px;
+    border-radius: 8px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  button.copy:hover { color: var(--ink); border-color: var(--accent); }
+  pre {
+    margin: 0;
+    font: 12.5px/1.65 var(--mono);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    tab-size: 2;
+  }
+  pre.cmd {
+    background: var(--code-bg);
+    color: var(--code-fg);
+    padding: 10px 13px;
+    border-radius: 10px;
+    margin: 0 0 12px;
+  }
+  .prompt { color: #7dd3a8; margin-right: 2px; user-select: none; }
+  .dim { color: var(--code-dim); }
+  pre.out {
+    background: var(--code-bg);
+    color: var(--code-fg);
+    padding: 12px 14px;
+    border-radius: 10px;
+    border-left: 3px solid var(--ok);
+  }
+  pre.out.err { border-left-color: var(--bad); }
+  pre.out.json { border-left-color: #8fb0ff; }
+  .note {
+    margin: 11px 0 2px;
+    padding: 8px 12px;
+    border-left: 3px solid var(--accent);
+    background: var(--accent-soft);
+    border-radius: 0 8px 8px 0;
+    font-size: 13.5px;
+    color: var(--ink);
+  }
+  .note b {
+    display: inline-block;
+    margin-right: 8px;
+    font: 600 11px/1 var(--sans);
+    letter-spacing: .1em;
+    color: var(--accent);
+  }
+  .note code, .legend code, .foot code, .empty code { font-family: var(--mono); font-size: .92em; }
+  .empty { display: none; text-align: center; padding: 46px 12px; color: var(--muted); }
+
+  .foot {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 6px 24px 44px 24px;
+    color: var(--muted);
+    font-size: 12.5px;
+    line-height: 1.85;
+  }
+  .foot code { font-family: var(--mono); font-size: 12px; }
+
+  @media (max-width: 880px) {
+    .wrap { grid-template-columns: 1fr; padding: 16px; gap: 14px; }
+    nav.toc { position: static; max-height: none; display: flex; gap: 4px; overflow-x: auto; padding: 0 0 6px; }
+    .toc-label { display: none; }
+    nav.toc a { white-space: nowrap; padding: 6px 9px; }
+    .top-inner { padding: 12px 16px; }
+    input[type="search"] { width: 180px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="top-inner">
+    <div class="brand">
+      <div class="logo" aria-hidden="true">ab</div>
+      <div>
+        <h1>agent-bridge · Agent 输入 / 输出实录</h1>
+        <p class="sub">真实执行 · 每个场景含：命令（输入）→ 原始输出与退出码 → 一句观察</p>
+      </div>
+    </div>
+    <div class="controls">
+      <input id="q" type="search" placeholder="筛选：权限 / 冲突 / search / 300" aria-label="筛选记录">
+      <label class="chk"><input type="checkbox" id="errOnly"> 只看失败（退出码 ≠ 0）</label>
+      <button class="ghost" id="themeBtn" type="button" aria-label="切换深浅色">深色</button>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+  <nav class="toc" id="toc" aria-label="场景导航">
+    <p class="toc-label">场景导航</p>
+  </nav>
+
+  <main id="main">
+    <div class="hero">
+      <div class="stats">
+        <div class="stat"><b id="statSec">0</b><span>个场景</span></div>
+        <div class="stat"><b id="statSteps">0</b><span>条记录（输入 + 输出）</span></div>
+        <div class="stat"><b id="statFails">0</b><span>条非 0 退出（失败样例）</span></div>
+        <div class="stat"><b id="visCount">0 / 0</b><span>当前显示 / 全部</span></div>
+      </div>
+      <div class="legend">
+        退出码：<b>0</b> 成功 · <b>1</b> 校验 / 用法 · <b>3</b> 版本冲突 · <b>6</b> 权限不足<br>
+        生成于 <span id="genAt"></span> · Node <span id="nodeVer"></span> · 演示数据在临时目录，不碰真实 <code>data/</code>
+      </div>
+    </div>
+
+    <p class="empty" id="empty">没有匹配的记录。换个关键词，或取消"只看失败"。</p>
+  </main>
+</div>
+
+<div class="foot">
+  单文件离线网页（无外部依赖），由 <code>demo/build-demo.mjs</code> 生成 · 数据在 <code>transcript.json</code> · 文字版在 <code>crewmail/docs/03-agent-bridge-demo.md</code> · 读法：错误的文本输出走 stderr，退出码见每张卡片左上角；<code>--json</code> 步展示机器可读形态。
+</div>
+
+<script id="data" type="application/json">{"title":"agent-bridge · Agent 输入 / 输出实录","generatedAt":"2026-12-21T13:55:38.282Z","node":"v22.23.4","sections":[{"id":"s1","title":"1. 注册：首次、重名、续用","steps":[{"cmd":"init","code":0,"json":false,"out":"data ready at <tmp>\\agent-bridge-demo-data","lines":1,"truncated":false,"comment":"建 `data/` 四件套（agents/mail/reads/perms），可重复执行。"},{"cmd":"register --code main --name \"Main Agent\" --role lead","code":0,"json":false,"out":"registered main (Main Agent) role=lead manager=- status=active","lines":1,"truncated":false,"comment":"注册主 Agent `main`。"},{"cmd":"register --code studio-dev --name \"Studio Dev\" --runtime codex --role builder --scopes studio --manager main","code":0,"json":false,"out":"registered studio-dev (Studio Dev) role=builder manager=main status=active","lines":1,"truncated":false,"comment":"注册 `studio-dev`，并声明直属上级 `--manager main`（只给 main 对 studio-dev 对话的 revise 权）。"},{"cmd":"register --code studio-review --name \"Studio Review\" --runtime claude-code --role reviewer --scopes studio","code":0,"json":false,"out":"registered studio-review (Studio Review) role=reviewer manager=- status=active","lines":1,"truncated":false,"comment":"注册 `studio-review`（不在 manager 关系里，改别人的对话需要授权）。"},{"cmd":"register --code studio-dev","code":1,"json":false,"out":"error [E_DUPLICATE_NAME]: 名字已被注册：studio-dev\nhint: 若这是你本人续用：加 --resume；否则换一个名字\n  details: {\"code\":\"studio-dev\",\"registeredAt\":\"2026-12-21T13:55:38.756Z\",\"role\":\"builder\"}","lines":3,"truncated":false,"comment":"重名且没加 `--resume` → 报 `E_DUPLICATE_NAME`，退出码 1；hint 直接告诉 Agent 怎么续用。"},{"cmd":"register --code studio-dev --resume","code":0,"json":false,"out":"registered studio-dev (Studio Dev) role=builder manager=main status=active","lines":1,"truncated":false,"comment":"同名本人续用加 `--resume` → 通过。"}]},{"id":"s2","title":"2. 开工：发一条对话，另一侧看默认视图","steps":[{"cmd":"create --as main --to studio-dev --kind task --project studio --branch ep/demo-31s --task p0-env --subject \"补 README 双入口\" --body \"\u003c800 字正文，完整内容见 §3>\"","code":0,"json":false,"out":"created c-1797861339513-23b7 v1 main->studio-dev task 补 README 双入口","lines":1,"truncated":false,"comment":"创建成功：输出给 Agent 一行确认（conv id、版本 v1、谁发给谁、标题）。正文共 800 个字。"},{"cmd":"digest --agent studio-dev --project studio --branch ep/demo-31s --task p0-env","code":0,"json":false,"out":"[未读] 23b7 · 12-21 21:55 · studio/ep/demo-31s · p0-env · main→studio-dev · task · 补 README 双入口 · v1\n共 1 条未读、相关 1 条，已示 1 条；其余：digest --all","lines":2,"truncated":false,"comment":"`studio-dev` 开工只跑这一条：默认池 = 发给它的未读 + 它发的；排序 = 收件对象（发给我的未读最前）→ 项目/分支/任务匹配 → 时间；默认 4 条，一行一条，约 60 字，不打印正文。"}]},{"id":"s3","title":"3. 读正文：300 字 → 280–600 → 全文","steps":[{"cmd":"show c-1797861339513-23b7","code":0,"json":false,"out":"c-1797861339513-23b7（v1/1 版 · 补 README 双入口 · 正文 800 字 · 显示 0–300）\n结论：先把 studio 的双入口文档补齐——README.md 给用户看，AGENTS.md 给 Agent 看；所有数字只指向 studio.config.json。\n细节：\n1. 第 1 条细节：把编号 1 的信息写进对应文件，并在验收清单里核对。\n2. 第 2 条细节：把编号 2 的信息写进对应文件，并在验收清单里核对。\n3. 第 3 条细节：把编号 3 的信息写进对应文件，并在验收清单里核对。\n4. 第 4 条细节：把编号 4 的信息写进对应文件，并在验收清单里核对。\n5. 第 5 条细节：把编号 5 的信息写进对应文件，并在验收清单里核对。\n6. 第 6 条细节：把编号 6 的信息\n── 后续 500 字：bridge show c-1797861339513-23b7 --range 300-600（或 --next） ｜ --full","lines":10,"truncated":false,"comment":"默认窗口 0–300 个码点；尾部直接告诉 Agent\"后续多少字、下一段命令是什么、怎么看旧版\"。"},{"cmd":"show c-1797861339513-23b7 --next","code":0,"json":false,"out":"c-1797861339513-23b7（v1/1 版 · 补 README 双入口 · 正文 800 字 · 显示 280–600 · 重叠 20 字）\n6. 第 6 条细节：把编号 6 的信息写进对应文件，并在验收清单里核对。\n7. 第 7 条细节：把编号 7 的信息写进对应文件，并在验收清单里核对。\n8. 第 8 条细节：把编号 8 的信息写进对应文件，并在验收清单里核对。\n9. 第 9 条细节：把编号 9 的信息写进对应文件，并在验收清单里核对。\n10. 第 10 条细节：把编号 10 的信息写进对应文件，并在验收清单里核对。\n11. 第 11 条细节：把编号 11 的信息写进对应文件，并在验收清单里核对。\n12. 第 12 条细节：把编号 12 的信息写进对应文件，并在验收清单里核对。\n13. 第 13 条细节：把编号 13 的信息写进对应文件，并在验收清单里核对。\n14. \n── 后续 200 字：bridge show c-1797861339513-23b7 --range 600-800 ｜ --full","lines":11,"truncated":false,"comment":"`--next` 等价从 300 继续：显示 280–600（前 20 字重叠用于衔接），标出\"重叠 20 字\"。"},{"cmd":"show c-1797861339513-23b7 --range 600-900","code":0,"json":false,"out":"c-1797861339513-23b7（v1/1 版 · 补 README 双入口 · 正文 800 字 · 显示 580–800 · 重叠 20 字）\n对应文件，并在验收清单里核对。\n14. 第 14 条细节：把编号 14 的信息写进对应文件，并在验收清单里核对。\n15. 第 15 条细节：把编号 15 的信息写进对应文件，并在验收清单里核对。\n16. 第 16 条细节：把编号 16 的信息写进对应文件，并在验收清单里核对。\n17. 第 17 条细节：把编号 17 的信息写进对应文件，并在验收清单里核对。\n18. 第 18 条细节：把编号 18 的信息写进对应文件，并在验收清单里核对。\n── 已示到末尾（共 800 字）","lines":8,"truncated":false,"comment":"任意区间用 `--range A-B`；这里请求 600–900，但正文总长只有 800，所以实际显示 580–800（含 20 字重叠），末尾提示\"已到末尾\"。"},{"cmd":"show c-1797861339513-23b7 --full","code":0,"json":false,"out":"c-1797861339513-23b7（v1/1 版 · 补 README 双入口 · 正文 800 字 · 显示 0–800）\n结论：先把 studio 的双入口文档补齐——README.md 给用户看，AGENTS.md 给 Agent 看；所有数字只指向 studio.config.json。\n细节：\n1. 第 1 条细节：把编号 1 的信息写进对应文件，并在验收清单里核对。\n2. 第 2 条细节：把编号 2 的信息写进对应文件，并在验收清单里核对。\n3. 第 3 条细节：把编号 3 的信息写进对应文件，并在验收清单里核对。\n4. 第 4 条细节：把编号 4 的信息写进对应文件，并在验收清单里核对。\n5. 第 5 条细节：把编号 5 的信息写进对应文件，并在验收清单里核对。\n6. 第 6 条细节：把编号 6 的信息写进对应文件，并在验收清单里核对。\n7. 第 7 条细节：把编号 7 的信息写进对应文件，并在验收清单里核对。\n8. 第 8 条细节：把编号 8 的信息写进对应文件，并在验收清单里核对。\n9. 第 9 条细节：把编号 9 的信息写进对应文件，并在验收清单里核对。\n10. 第 10 条细节：把编号 10 的信息写进对应文件，并在验收清单里核对。\n11. 第 11 条细节：把编号 11 的信息写进对应文件，并在验收清单里核对。\n12. 第 12 条细节：把编号 12 的信息写进对应文件，并在验收清单里核对。\n13. 第 13 条细节：把编号 13 的信息写进对应文件，并在验收清单里核对。\n14. 第 14 条细节：把编号 14 的信息写进对应文件，并在验收清单里核对。\n15. 第 15 条细节：把编号 15 的信息写进对应文件，并在验收清单里核对。\n16. 第 16 条细节：把编号 16 的信息写进对应文件，并在验收清单里核对。\n17. 第 17 条细节：把编号 17 的信息写进对应文件，并在验收清单里核对。\n18. 第 18 条细节：把编号 18 的信息写进对应文件，并在验收清单里核对。\n── 已示到末尾（共 800 字）","lines":22,"truncated":false,"comment":"全文一次给完（800 字）。"}]},{"id":"s4","title":"4. 回执：读完确认，未读归零","steps":[{"cmd":"ack --agent studio-dev --conv c-1797861339513-23b7","code":0,"json":false,"out":"acked 23b7@v1 by studio-dev","lines":1,"truncated":false,"comment":"回执写到 `reads.jsonl`（不改消息本身），记的是 `(conv, ver=1, agent)`。"},{"cmd":"digest --agent studio-dev","code":0,"json":false,"out":"digest empty","lines":1,"truncated":false,"comment":"已读且未参与 → 不再出现在默认视图里。"}]},{"id":"s5","title":"5. 修改 = 新版本；拿旧版本号写会被拒","steps":[{"cmd":"revise --conv c-1797861339513-23b7 --base-ver 1 --as main --subject \"补 README 双入口（v2）\" --body \"结论：v2 修订版——把\\\"补 README 双入口\\\"拆成三小步。\\n细节：其余条目沿用 v1；旧版仍可用 --ver 1 读。\"","code":0,"json":false,"out":"revised c-1797861339513-23b7 -> v2","lines":1,"truncated":false,"comment":"owner 是 main，可以改；写新版本 v2，旧版 v1 永久保留。"},{"cmd":"digest --agent studio-dev","code":0,"json":false,"out":"[未读] 23b7 · 12-21 21:55 · studio/ep/demo-31s · p0-env · main→studio-dev · task · 补 README 双入口（v2） · v2\n共 1 条未读、相关 1 条，已示 1 条；其余：digest --all","lines":2,"truncated":false,"comment":"dev 只回过执到 v1，v2 出来后自动重新变成未读（版本号变了）。"},{"cmd":"revise --conv c-1797861339513-23b7 --base-ver 1 --as main --body 结论：拿旧版本号写的尝试","code":3,"json":false,"out":"error [E_CONFLICT]: 版本冲突：对话 23b7 当前已是 v2\nhint: 先重读（bridge show c-1797861339513-23b7）再写；--base-ver 用 2\n  details: {\"conv\":\"c-1797861339513-23b7\",\"currentVer\":2,\"currentActor\":\"main\",\"currentTs\":\"2026-12-21T13:55:40.837Z\"}","lines":3,"truncated":false,"comment":"拿旧 `--base-ver 1` 写 → `E_CONFLICT`、退出码 3；hint 直接给出\"重读 + 用 2\"；日志一行都没加。"},{"cmd":"revise --conv c-1797861339513-23b7 --base-ver 1 --as main --body 结论：拿旧版本号写的尝试","code":3,"json":true,"out":"{\n  \"error\": {\n    \"code\": \"E_CONFLICT\",\n    \"message\": \"版本冲突：对话 23b7 当前已是 v2\",\n    \"hint\": \"先重读（bridge show c-1797861339513-23b7）再写；--base-ver 用 2\",\n    \"details\": {\n      \"conv\": \"c-1797861339513-23b7\",\n      \"currentVer\": 2,\n      \"currentActor\": \"main\",\n      \"currentTs\": \"2026-12-21T13:55:40.837Z\"\n    }\n  }\n}","lines":13,"truncated":false,"comment":"同一次冲突的 `--json` 机器可读形态（Agent 走程序/MCP 时看到的）：错误对象带 code / hint / details（currentVer、currentActor、currentTs）。"}]},{"id":"s6","title":"6. 权限：非 owner 改不动 → 申请 → 授权 → 再改","steps":[{"cmd":"revise --conv c-1797861339513-23b7 --base-ver 2 --as studio-review --body \"结论：reviewer 想直接改\"","code":6,"json":false,"out":"error [E_FORBIDDEN]: studio-review 无权 revise 23b7\nhint: 只有 owner（main）、直属 manager（无）或 HUMAN 可改；申请：bridge request-perm --conv c-1797861339513-23b7 --scope revise --as studio-review --note \"原因\"；或由 owner/HUMAN 执行：bridge grant --conv c-1797861339513-23b7 --to studio-review --scope revise --as \u003cowner|HUMAN>\n  details: {\"conv\":\"c-1797861339513-23b7\",\"owner\":\"main\",\"manager\":null,\"actor\":\"studio-review\"}","lines":3,"truncated":false,"comment":"`studio-review` 不是 owner、不是 manager、没有 grant → `E_FORBIDDEN`、退出码 6；hint 里直接给出申请命令和授权命令，Agent 不用猜。"},{"cmd":"request-perm --conv c-1797861339513-23b7 --scope revise --as studio-review --note 校对错别字","code":0,"json":false,"out":"requested revise on 23b7 -> question c-1797861341738-1514 to main,HUMAN","lines":1,"truncated":false,"comment":"申请 = 自动给 owner(main) 和 HUMAN 各发一条 question（带 `perm` 字段与 `replyTo`）。输出告诉申请者：发给谁、生成的是哪条 question。"},{"cmd":"digest --agent main --project studio --branch ep/demo-31s --task p0-env","code":0,"json":false,"out":"[未读] 1514 · 12-21 21:55 · studio/ep/demo-31s · p0-env · studio-review→main,HUMAN · question · 申请 23b7 revise 权限 · v1\n[已读] 23b7 · 12-21 21:55 · studio/ep/demo-31s · p0-env · main→studio-dev · task · 补 README 双入口（v2） · v2\n共 1 条未读、相关 2 条，已示 2 条；其余：digest --all","lines":3,"truncated":false,"comment":"main 的默认视图：最上面就是发给它未读的\"申请 revise 权限\"（收件对象优先）；自己发的消息也列出但标 `[已读]`。"},{"cmd":"grant --conv c-1797861339513-23b7 --to studio-review --scope revise --as main --note 校对","code":0,"json":false,"out":"granted revise on 23b7 to studio-review","lines":1,"truncated":false,"comment":"owner 授权：写 `perms.jsonl`；文本输出只有一行确认，`--json` 的 data 里还会带授权后的 acl（revise / delete 名单）。"},{"cmd":"revise --conv c-1797861339513-23b7 --base-ver 2 --as studio-review --body \"结论：reviewer 校对后的 v3。\\n细节：只改了措辞。\"","code":0,"json":false,"out":"revised c-1797861339513-23b7 -> v3","lines":1,"truncated":false,"comment":"拿到 grant 后放行，成为 v3；actor 记录为 studio-review，owner 仍是 main。"}]},{"id":"s7","title":"7. manager：直属上级可改下属的对话，但仅限 revise","steps":[{"cmd":"create --as studio-dev --to main --kind report --project studio --branch ep/demo-31s --task p0-env --subject 渲染参数备忘 --body \"结论：1080p 导出统一加 18M 码率上限。\\n细节：参数写在 studio.config.json，不在消息里重复。\"","code":0,"json":false,"out":"created c-1797861342459-7622 v1 studio-dev->main report 渲染参数备忘","lines":1,"truncated":false,"comment":"`studio-dev` 自己发的一条记录（owner = studio-dev）。"},{"cmd":"revise --conv c-1797861342459-7622 --base-ver 1 --as main --subject \"渲染参数备忘（main 修订）\" --body \"结论：1080p 统一 18M 码率上限；4K 用 40M。\\n细节：由 manager 补充了 4K 一行。\"","code":0,"json":false,"out":"revised c-1797861342459-7622 -> v2","lines":1,"truncated":false,"comment":"`studio-dev` 注册时写了 `--manager main`，所以 main 能直接修订 → 成为 v2，actor=main，owner 仍是 studio-dev。"},{"cmd":"delete --conv c-1797861342459-7622 --base-ver 2 --as main","code":6,"json":false,"out":"error [E_FORBIDDEN]: main 无权 delete 7622\nhint: 只有 owner（studio-dev）或 HUMAN 可删除/恢复；申请：bridge request-perm --conv c-1797861342459-7622 --scope delete --as main --note \"原因\"；或由 owner/HUMAN 执行：bridge grant --conv c-1797861342459-7622 --to main --scope delete --as \u003cowner|HUMAN>\n  details: {\"conv\":\"c-1797861342459-7622\",\"owner\":\"studio-dev\",\"manager\":\"main\",\"actor\":\"main\"}","lines":3,"truncated":false,"comment":"manager 不能 delete（只给了 revise）→ `E_FORBIDDEN`、退出码 6；hint 指向 owner / HUMAN / grant(delete)。"}]},{"id":"s8","title":"8. 删除 = 墓碑版本，可恢复","steps":[{"cmd":"delete --conv c-1797861342459-7622 --base-ver 2 --as studio-dev --reason 演示墓碑","code":0,"json":false,"out":"deleted c-1797861342459-7622 -> v3（墓碑；旧版仍可读）","lines":1,"truncated":false,"comment":"owner 删除 → 追加 v3（type=delete）；不物理删任何一行。"},{"cmd":"digest --agent studio-dev --deleted","code":0,"json":false,"out":"[未读] 23b7 · 12-21 21:55 · studio/ep/demo-31s · p0-env · main→studio-dev · task · 补 README 双入口（v2） · v3\n[已删] 7622 · 12-21 21:55 · studio/ep/demo-31s · p0-env · studio-dev→main · report · 渲染参数备忘（main 修订） · v3\n共 1 条未读、相关 2 条，已示 2 条；其余：digest --all","lines":3,"truncated":false,"comment":"默认视图隐藏已删；加 `--deleted` 才看到 `[已删]` 行。"},{"cmd":"restore --conv c-1797861342459-7622 --base-ver 3 --as studio-dev","code":0,"json":false,"out":"restored c-1797861342459-7622 -> v4","lines":1,"truncated":false,"comment":"恢复 → 追加 v4（type=restore），内容取最近一个非删除版本（v2）。"}]},{"id":"s9","title":"9. 查询：digest 里没有时，任何一个已注册 Agent 都能搜全部","steps":[{"cmd":"search --as studio-review --text 码率","code":0,"json":false,"out":"[已读] 7622 · 12-21 21:55 · studio/ep/demo-31s · p0-env · studio-dev→main · report · 渲染参数备忘（main 修订） · v4 ｜ 结论：1080p 统一 18M 【码率】上限；4K 用 40M。\n细节：由 ma…\n命中 1 条，示 1 条（offset 0）；缩小条件或 --offset 1 翻页","lines":3,"truncated":false,"comment":"返回仍与 digest 相同的一行摘要 + 正文命中 ≤60 字片段（【】标出命中），不返回正文；尾部给命中数与翻页提示。这里显示 `[已读]` 只表示\"相对调用者不是未读\"。"},{"cmd":"search --as studio-review","code":1,"json":false,"out":"error [E_USAGE]: 至少给一个查询条件：--text / --project / --branch / --task / --from / --to / --kind / --since\nhint: 看列表用 digest；看全部用 digest --all","lines":2,"truncated":false,"comment":"一个条件都不给 → `E_USAGE`，hint 指向 digest；防止一次倾倒全部。"}]},{"id":"s10","title":"10. 写入规范：第一次错给精简报错，连续第二次错才附完整规范","steps":[{"cmd":"create --as studio-dev --to main --kind report --project studio --branch ep/demo-31s --task p0-env --subject 一一一一一一一一一一一一一一一一一一一一一一一一一一一一一一一 --body 结论：标题超长了。","code":1,"json":false,"out":"error [E_VALIDATION]: 写入校验失败：subject\nhint: 按 details 修正；运行 bridge spec 看精简规范；再次失败将给完整规范\n  - subject: 标题最长 30 字符（当前 31）\n\n（连续第 1 次写入校验失败；再次失败将显示完整规范）","lines":5,"truncated":false,"comment":"标题 31 字 → 校验失败：结构化错误（字段/规则/期望/当前/提示）+ \"再次失败将显示完整规范\"；这是第 1 次。"},{"cmd":"create --as studio-dev --to main --kind report --project studio --branch ep/demo-31s --task p0-env --subject 一一一一一一一一一一一一一一一一一一一一一一一一一一一一一一一 --body 结论：标题超长了。","code":1,"json":false,"out":"error [E_VALIDATION]: 写入校验失败：subject\nhint: 按 details 修正；运行 bridge spec 看精简规范；再次失败将给完整规范\n  - subject: 标题最长 30 字符（当前 31）\n\n（连续第 2 次写入校验失败，以下为完整规范：）\nagent-bridge 写入规范（详细版）\n\n一、为什么这样写\n- 默认视图只显示一行摘要（项目/分支/任务、发件→收件、类型、标题、版本）；标题决定别人要不要打开，正文第一行决定他看完 300 字知不知道你要什么。\n- 上下文有限：一条对话只讲一件事；长文/表格/方案放项目仓库，消息里只给结论、验收与路径。\n\n二、字段语义与边界\n……（节选，完整输出共 41 行；后面是完整规范）","lines":41,"truncated":true,"comment":"同一 Agent 连续第 2 次校验失败 → 在错误后附上完整规范（这次输出共 41 行）。这里只节选前 12 行，全文可由 `bridge spec --full` 看。"},{"cmd":"create --as studio-dev --to main --kind report --project studio --branch ep/demo-31s --task p0-env --subject 记录：一条合规的写入 --body \"结论：按规范写就通过了。\\n细节：标题 10 字，正文两行。\"","code":0,"json":false,"out":"created c-1797861344260-b360 v1 studio-dev->main report 记录：一条合规的写入","lines":1,"truncated":false,"comment":"修好后写入成功；连续失败计数清零（下一次再错又从第 1 次开始算）。"}]},{"id":"s11","title":"11. 给 HUMAN 的拍板队列，以及\"不知道收件人是谁\"的消息","steps":[{"cmd":"create --as studio-dev --to HUMAN --kind decision_request --project studio --branch ep/demo-31s --task p0-env --subject \"要不要 4K 母版\" --body \"结论：需要你拍板。\\n选项：A 4K 母版（慢） / B 1080p。\"","code":0,"json":false,"out":"created c-1797861344456-d6d6 v1 studio-dev->HUMAN decision_request 要不要 4K 母版","lines":1,"truncated":false,"comment":"Agent 需要人拍板 → 发到保留收件人 `HUMAN`。"},{"cmd":"decisions","code":0,"json":false,"out":"[未读] d6d6 · 12-21 21:55 · studio/ep/demo-31s · p0-env · studio-dev→HUMAN · decision_request · 要不要 4K 母版 · v1 [open]","lines":1,"truncated":false,"comment":"`decisions` 列出未处理的拍板请求（给 HUMAN 看；尾部 `[open]`）。"},{"cmd":"ack --agent HUMAN --conv \u003cc-1797861344456-d6d6>","code":0,"json":false,"out":"acked d6d6@v1 by HUMAN","lines":1,"truncated":false,"comment":"HUMAN 处理完 → 记回执（`reads.jsonl` 里 agent=HUMAN）。"},{"cmd":"decisions","code":0,"json":false,"out":"no open decisions","lines":1,"truncated":false,"comment":"已处理 → 列表清空（加 `--all` 才包含已回执的）。"},{"cmd":"create --as main --to-desc \"负责渲染的 Agent\" --kind info --project studio --branch ep/demo-31s --task p0-env --subject 找不到对象的消息 --body 结论：不知道谁会看，先放进未分派。","code":0,"json":false,"out":"created c-1797861345135-ca4c v1 main->(负责渲染的 Agent) info 找不到对象的消息","lines":1,"truncated":false,"comment":"不知道收件人是谁 → 用 `--to-desc`，不填 `--to`。"},{"cmd":"digest --agent main --unrouted","code":0,"json":false,"out":"[已读] ca4c · 12-21 21:55 · studio/ep/demo-31s · p0-env · main→(负责渲染的 Agent) · info · 找不到对象的消息 · v1\n未分派（toDesc）共 1 条，已示 1 条","lines":2,"truncated":false,"comment":"`--unrouted` 兜底列出 toDesc 且没有已注册收件人的对话；这类消息不进任何人的默认未读。"}]},{"id":"s12","title":"12. 只有 HUMAN 能导出全量","steps":[{"cmd":"export --as studio-dev","code":6,"json":false,"out":"error [E_FORBIDDEN]: export/snapshot 仅 HUMAN 可用\nhint: Agent 请用 digest / search / show；导出用 --as HUMAN","lines":2,"truncated":false,"comment":"Agent 调 `export` → `E_FORBIDDEN`、退出码 6；hint：Agent 用 digest/search/show，导出加 `--as HUMAN`。"}]}]}</script>
+<script>
+(function () {
+  var data = JSON.parse(document.getElementById('data').textContent);
+  var main = document.getElementById('main');
+  var toc = document.getElementById('toc');
+  var hero = main.querySelector('.hero');
+  var empty = document.getElementById('empty');
+
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+  function pad(n) { return n < 10 ? '0' + n : String(n); }
+  function badgeClass(code) {
+    if (code === 0) return 'ok';
+    if (code === 1) return 'warn';
+    if (code === 3) return 'conflict';
+    if (code === 6) return 'bad';
+    return 'neutral';
+  }
+
+  var totalSteps = 0;
+  var fails = 0;
+  data.sections.forEach(function (s) {
+    totalSteps += s.steps.length;
+    s.steps.forEach(function (st) { if (st.code !== 0) fails += 1; });
+  });
+  document.getElementById('statSec').textContent = String(data.sections.length);
+  document.getElementById('statSteps').textContent = String(totalSteps);
+  document.getElementById('statFails').textContent = String(fails);
+  document.getElementById('nodeVer').textContent = data.node || '';
+  try {
+    document.getElementById('genAt').textContent = new Date(data.generatedAt).toLocaleString('zh-CN', { hour12: false });
+  } catch (e) { document.getElementById('genAt').textContent = data.generatedAt || ''; }
+
+  data.sections.forEach(function (s, i) {
+    var a = document.createElement('a');
+    a.href = '#' + s.id;
+    a.appendChild(el('span', 'toc-num', pad(i + 1)));
+    a.appendChild(el('span', '', s.title.replace(/^\d+\.\s*/, '').split('：')[0]));
+    toc.appendChild(a);
+  });
+
+  data.sections.forEach(function (s, i) {
+    var sec = document.createElement('section');
+    sec.className = 'sec';
+    sec.id = s.id;
+
+    var head = el('div', 'sec-head');
+    head.appendChild(el('span', 'sec-num', pad(i + 1)));
+    head.appendChild(el('h2', '', s.title));
+    head.appendChild(el('span', 'sec-count', s.steps.length + ' 步'));
+    sec.appendChild(head);
+
+    s.steps.forEach(function (st) {
+      var art = el('article', 'step');
+      art.dataset.code = String(st.code);
+      art.dataset.search = (s.title + ' ' + st.cmd + ' ' + st.out + ' ' + (st.comment || '')).toLowerCase();
+
+      var head1 = el('div', 'step-head');
+      var badges1 = el('div', 'badges');
+      badges1.appendChild(el('span', 'tag', '输入'));
+      badges1.appendChild(el('span', 'badge ' + badgeClass(st.code), 'exit ' + st.code));
+      if (st.json) badges1.appendChild(el('span', 'badge neutral', '--json'));
+      head1.appendChild(badges1);
+      var copyCmd = el('button', 'copy', '复制命令');
+      copyCmd.type = 'button';
+      copyCmd.dataset.copy = 'cmd';
+      head1.appendChild(copyCmd);
+      art.appendChild(head1);
+
+      var cmdText = 'node bin/bridge.mjs ' + st.cmd + ' --dir <demo>' + (st.json ? ' --json' : '');
+      var preCmd = el('pre', 'cmd');
+      preCmd.appendChild(el('span', 'prompt', '$'));
+      preCmd.appendChild(document.createTextNode(' ' + cmdText));
+      art.appendChild(preCmd);
+      art.dataset.cmdText = cmdText;
+
+      var head2 = el('div', 'step-head');
+      head2.appendChild(el('span', 'tag', '输出'));
+      var copyOut = el('button', 'copy', '复制输出');
+      copyOut.type = 'button';
+      copyOut.dataset.copy = 'out';
+      head2.appendChild(copyOut);
+      art.appendChild(head2);
+
+      var outCls = 'out ' + (st.code === 0 ? 'ok' : 'err') + (st.json ? ' json' : '');
+      art.appendChild(el('pre', outCls, st.out));
+      art.dataset.outText = st.out;
+
+      if (st.comment) {
+        var note = el('p', 'note');
+        note.appendChild(el('b', '', '观察'));
+        note.appendChild(document.createTextNode(st.comment));
+        art.appendChild(note);
+      }
+      sec.appendChild(art);
+    });
+
+    main.insertBefore(sec, empty);
+  });
+
+  function fallbackCopy(text) {
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.top = '-1000px';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    var ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+    document.body.removeChild(ta);
+    return ok;
+  }
+  function copyText(text) {
+    if (navigator.clipboard && window.isSecureContext) {
+      return navigator.clipboard.writeText(text).then(function () { return true; }).catch(function () { return fallbackCopy(text); });
+    }
+    return Promise.resolve(fallbackCopy(text));
+  }
+  main.addEventListener('click', function (e) {
+    var btn = e.target.closest ? e.target.closest('button.copy') : null;
+    if (!btn) return;
+    var art = btn.closest('.step');
+    if (!art) return;
+    var text = btn.dataset.copy === 'cmd' ? art.dataset.cmdText : art.dataset.outText;
+    copyText(text).then(function (ok) {
+      var old = btn.textContent;
+      btn.textContent = ok ? '已复制' : '复制失败';
+      setTimeout(function () { btn.textContent = old; }, 1200);
+    });
+  });
+
+  var root = document.documentElement;
+  var themeBtn = document.getElementById('themeBtn');
+  function syncThemeLabel() { themeBtn.textContent = root.getAttribute('data-theme') === 'dark' ? '浅色' : '深色'; }
+  themeBtn.addEventListener('click', function () {
+    var next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    root.setAttribute('data-theme', next);
+    try { localStorage.setItem('ab-demo-theme', next); } catch (e) {}
+    syncThemeLabel();
+  });
+  syncThemeLabel();
+
+  var q = document.getElementById('q');
+  var errOnly = document.getElementById('errOnly');
+  function applyFilter() {
+    var term = q.value.trim().toLowerCase();
+    var only = errOnly.checked;
+    var visible = 0;
+    data.sections.forEach(function (s) {
+      var sec = document.getElementById(s.id);
+      var n = 0;
+      var steps = sec.querySelectorAll('.step');
+      Array.prototype.forEach.call(steps, function (art) {
+        var ok = (!term || art.dataset.search.indexOf(term) !== -1) && (!only || Number(art.dataset.code) !== 0);
+        art.style.display = ok ? '' : 'none';
+        if (ok) { n += 1; visible += 1; }
+      });
+      sec.style.display = n ? '' : 'none';
+      var link = toc.querySelector('a[href="#' + s.id + '"]');
+      if (link) link.classList.toggle('dim', !n);
+    });
+    document.getElementById('visCount').textContent = visible + ' / ' + totalSteps;
+    empty.style.display = visible ? 'none' : 'block';
+  }
+  q.addEventListener('input', applyFilter);
+  errOnly.addEventListener('change', applyFilter);
+  applyFilter();
+
+  var links = Array.prototype.slice.call(toc.querySelectorAll('a'));
+  if ('IntersectionObserver' in window) {
+    var obs = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (!en.isIntersecting) return;
+        links.forEach(function (a) { a.classList.toggle('active', a.getAttribute('href') === '#' + en.target.id); });
+      });
+    }, { rootMargin: '-92px 0px -68% 0px', threshold: 0 });
+    data.sections.forEach(function (s) { var node = document.getElementById(s.id); if (node) obs.observe(node); });
+  }
+})();
+</script>
+</body>
+</html>

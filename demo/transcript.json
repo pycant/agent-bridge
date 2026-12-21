@@ -1,0 +1,448 @@
+{
+  "title": "agent-bridge · Agent 输入 / 输出实录",
+  "generatedAt": "2026-12-21T13:55:38.282Z",
+  "node": "v22.23.4",
+  "sections": [
+    {
+      "id": "s1",
+      "title": "1. 注册：首次、重名、续用",
+      "steps": [
+        {
+          "cmd": "init",
+          "code": 0,
+          "json": false,
+          "out": "data ready at <tmp>\\agent-bridge-demo-data",
+          "lines": 1,
+          "truncated": false,
+          "comment": "建 `data/` 四件套（agents/mail/reads/perms），可重复执行。"
+        },
+        {
+          "cmd": "register --code main --name \"Main Agent\" --role lead",
+          "code": 0,
+          "json": false,
+          "out": "registered main (Main Agent) role=lead manager=- status=active",
+          "lines": 1,
+          "truncated": false,
+          "comment": "注册主 Agent `main`。"
+        },
+        {
+          "cmd": "register --code studio-dev --name \"Studio Dev\" --runtime codex --role builder --scopes studio --manager main",
+          "code": 0,
+          "json": false,
+          "out": "registered studio-dev (Studio Dev) role=builder manager=main status=active",
+          "lines": 1,
+          "truncated": false,
+          "comment": "注册 `studio-dev`，并声明直属上级 `--manager main`（只给 main 对 studio-dev 对话的 revise 权）。"
+        },
+        {
+          "cmd": "register --code studio-review --name \"Studio Review\" --runtime claude-code --role reviewer --scopes studio",
+          "code": 0,
+          "json": false,
+          "out": "registered studio-review (Studio Review) role=reviewer manager=- status=active",
+          "lines": 1,
+          "truncated": false,
+          "comment": "注册 `studio-review`（不在 manager 关系里，改别人的对话需要授权）。"
+        },
+        {
+          "cmd": "register --code studio-dev",
+          "code": 1,
+          "json": false,
+          "out": "error [E_DUPLICATE_NAME]: 名字已被注册：studio-dev\nhint: 若这是你本人续用：加 --resume；否则换一个名字\n  details: {\"code\":\"studio-dev\",\"registeredAt\":\"2026-12-21T13:55:38.756Z\",\"role\":\"builder\"}",
+          "lines": 3,
+          "truncated": false,
+          "comment": "重名且没加 `--resume` → 报 `E_DUPLICATE_NAME`，退出码 1；hint 直接告诉 Agent 怎么续用。"
+        },
+        {
+          "cmd": "register --code studio-dev --resume",
+          "code": 0,
+          "json": false,
+          "out": "registered studio-dev (Studio Dev) role=builder manager=main status=active",
+          "lines": 1,
+          "truncated": false,
+          "comment": "同名本人续用加 `--resume` → 通过。"
+        }
+      ]
+    },
+    {
+      "id": "s2",
+      "title": "2. 开工：发一条对话，另一侧看默认视图",
+      "steps": [
+        {
+          "cmd": "create --as main --to studio-dev --kind task --project studio --branch ep/demo-31s --task p0-env --subject \"补 README 双入口\" --body \"<800 字正文，完整内容见 §3>\"",
+          "code": 0,
+          "json": false,
+          "out": "created c-1797861339513-23b7 v1 main->studio-dev task 补 README 双入口",
+          "lines": 1,
+          "truncated": false,
+          "comment": "创建成功：输出给 Agent 一行确认（conv id、版本 v1、谁发给谁、标题）。正文共 800 个字。"
+        },
+        {
+          "cmd": "digest --agent studio-dev --project studio --branch ep/demo-31s --task p0-env",
+          "code": 0,
+          "json": false,
+          "out": "[未读] 23b7 · 12-21 21:55 · studio/ep/demo-31s · p0-env · main→studio-dev · task · 补 README 双入口 · v1\n共 1 条未读、相关 1 条，已示 1 条；其余：digest --all",
+          "lines": 2,
+          "truncated": false,
+          "comment": "`studio-dev` 开工只跑这一条：默认池 = 发给它的未读 + 它发的；排序 = 收件对象（发给我的未读最前）→ 项目/分支/任务匹配 → 时间；默认 4 条，一行一条，约 60 字，不打印正文。"
+        }
+      ]
+    },
+    {
+      "id": "s3",
+      "title": "3. 读正文：300 字 → 280–600 → 全文",
+      "steps": [
+        {
+          "cmd": "show c-1797861339513-23b7",
+          "code": 0,
+          "json": false,
+          "out": "c-1797861339513-23b7（v1/1 版 · 补 README 双入口 · 正文 800 字 · 显示 0–300）\n结论：先把 studio 的双入口文档补齐——README.md 给用户看，AGENTS.md 给 Agent 看；所有数字只指向 studio.config.json。\n细节：\n1. 第 1 条细节：把编号 1 的信息写进对应文件，并在验收清单里核对。\n2. 第 2 条细节：把编号 2 的信息写进对应文件，并在验收清单里核对。\n3. 第 3 条细节：把编号 3 的信息写进对应文件，并在验收清单里核对。\n4. 第 4 条细节：把编号 4 的信息写进对应文件，并在验收清单里核对。\n5. 第 5 条细节：把编号 5 的信息写进对应文件，并在验收清单里核对。\n6. 第 6 条细节：把编号 6 的信息\n── 后续 500 字：bridge show c-1797861339513-23b7 --range 300-600（或 --next） ｜ --full",
+          "lines": 10,
+          "truncated": false,
+          "comment": "默认窗口 0–300 个码点；尾部直接告诉 Agent\"后续多少字、下一段命令是什么、怎么看旧版\"。"
+        },
+        {
+          "cmd": "show c-1797861339513-23b7 --next",
+          "code": 0,
+          "json": false,
+          "out": "c-1797861339513-23b7（v1/1 版 · 补 README 双入口 · 正文 800 字 · 显示 280–600 · 重叠 20 字）\n6. 第 6 条细节：把编号 6 的信息写进对应文件，并在验收清单里核对。\n7. 第 7 条细节：把编号 7 的信息写进对应文件，并在验收清单里核对。\n8. 第 8 条细节：把编号 8 的信息写进对应文件，并在验收清单里核对。\n9. 第 9 条细节：把编号 9 的信息写进对应文件，并在验收清单里核对。\n10. 第 10 条细节：把编号 10 的信息写进对应文件，并在验收清单里核对。\n11. 第 11 条细节：把编号 11 的信息写进对应文件，并在验收清单里核对。\n12. 第 12 条细节：把编号 12 的信息写进对应文件，并在验收清单里核对。\n13. 第 13 条细节：把编号 13 的信息写进对应文件，并在验收清单里核对。\n14. \n── 后续 200 字：bridge show c-1797861339513-23b7 --range 600-800 ｜ --full",
+          "lines": 11,
+          "truncated": false,
+          "comment": "`--next` 等价从 300 继续：显示 280–600（前 20 字重叠用于衔接），标出\"重叠 20 字\"。"
+        },
+        {
+          "cmd": "show c-1797861339513-23b7 --range 600-900",
+          "code": 0,
+          "json": false,
+          "out": "c-1797861339513-23b7（v1/1 版 · 补 README 双入口 · 正文 800 字 · 显示 580–800 · 重叠 20 字）\n对应文件，并在验收清单里核对。\n14. 第 14 条细节：把编号 14 的信息写进对应文件，并在验收清单里核对。\n15. 第 15 条细节：把编号 15 的信息写进对应文件，并在验收清单里核对。\n16. 第 16 条细节：把编号 16 的信息写进对应文件，并在验收清单里核对。\n17. 第 17 条细节：把编号 17 的信息写进对应文件，并在验收清单里核对。\n18. 第 18 条细节：把编号 18 的信息写进对应文件，并在验收清单里核对。\n── 已示到末尾（共 800 字）",
+          "lines": 8,
+          "truncated": false,
+          "comment": "任意区间用 `--range A-B`；这里请求 600–900，但正文总长只有 800，所以实际显示 580–800（含 20 字重叠），末尾提示\"已到末尾\"。"
+        },
+        {
+          "cmd": "show c-1797861339513-23b7 --full",
+          "code": 0,
+          "json": false,
+          "out": "c-1797861339513-23b7（v1/1 版 · 补 README 双入口 · 正文 800 字 · 显示 0–800）\n结论：先把 studio 的双入口文档补齐——README.md 给用户看，AGENTS.md 给 Agent 看；所有数字只指向 studio.config.json。\n细节：\n1. 第 1 条细节：把编号 1 的信息写进对应文件，并在验收清单里核对。\n2. 第 2 条细节：把编号 2 的信息写进对应文件，并在验收清单里核对。\n3. 第 3 条细节：把编号 3 的信息写进对应文件，并在验收清单里核对。\n4. 第 4 条细节：把编号 4 的信息写进对应文件，并在验收清单里核对。\n5. 第 5 条细节：把编号 5 的信息写进对应文件，并在验收清单里核对。\n6. 第 6 条细节：把编号 6 的信息写进对应文件，并在验收清单里核对。\n7. 第 7 条细节：把编号 7 的信息写进对应文件，并在验收清单里核对。\n8. 第 8 条细节：把编号 8 的信息写进对应文件，并在验收清单里核对。\n9. 第 9 条细节：把编号 9 的信息写进对应文件，并在验收清单里核对。\n10. 第 10 条细节：把编号 10 的信息写进对应文件，并在验收清单里核对。\n11. 第 11 条细节：把编号 11 的信息写进对应文件，并在验收清单里核对。\n12. 第 12 条细节：把编号 12 的信息写进对应文件，并在验收清单里核对。\n13. 第 13 条细节：把编号 13 的信息写进对应文件，并在验收清单里核对。\n14. 第 14 条细节：把编号 14 的信息写进对应文件，并在验收清单里核对。\n15. 第 15 条细节：把编号 15 的信息写进对应文件，并在验收清单里核对。\n16. 第 16 条细节：把编号 16 的信息写进对应文件，并在验收清单里核对。\n17. 第 17 条细节：把编号 17 的信息写进对应文件，并在验收清单里核对。\n18. 第 18 条细节：把编号 18 的信息写进对应文件，并在验收清单里核对。\n── 已示到末尾（共 800 字）",
+          "lines": 22,
+          "truncated": false,
+          "comment": "全文一次给完（800 字）。"
+        }
+      ]
+    },
+    {
+      "id": "s4",
+      "title": "4. 回执：读完确认，未读归零",
+      "steps": [
+        {
+          "cmd": "ack --agent studio-dev --conv c-1797861339513-23b7",
+          "code": 0,
+          "json": false,
+          "out": "acked 23b7@v1 by studio-dev",
+          "lines": 1,
+          "truncated": false,
+          "comment": "回执写到 `reads.jsonl`（不改消息本身），记的是 `(conv, ver=1, agent)`。"
+        },
+        {
+          "cmd": "digest --agent studio-dev",
+          "code": 0,
+          "json": false,
+          "out": "digest empty",
+          "lines": 1,
+          "truncated": false,
+          "comment": "已读且未参与 → 不再出现在默认视图里。"
+        }
+      ]
+    },
+    {
+      "id": "s5",
+      "title": "5. 修改 = 新版本；拿旧版本号写会被拒",
+      "steps": [
+        {
+          "cmd": "revise --conv c-1797861339513-23b7 --base-ver 1 --as main --subject \"补 README 双入口（v2）\" --body \"结论：v2 修订版——把\\\"补 README 双入口\\\"拆成三小步。\\n细节：其余条目沿用 v1；旧版仍可用 --ver 1 读。\"",
+          "code": 0,
+          "json": false,
+          "out": "revised c-1797861339513-23b7 -> v2",
+          "lines": 1,
+          "truncated": false,
+          "comment": "owner 是 main，可以改；写新版本 v2，旧版 v1 永久保留。"
+        },
+        {
+          "cmd": "digest --agent studio-dev",
+          "code": 0,
+          "json": false,
+          "out": "[未读] 23b7 · 12-21 21:55 · studio/ep/demo-31s · p0-env · main→studio-dev · task · 补 README 双入口（v2） · v2\n共 1 条未读、相关 1 条，已示 1 条；其余：digest --all",
+          "lines": 2,
+          "truncated": false,
+          "comment": "dev 只回过执到 v1，v2 出来后自动重新变成未读（版本号变了）。"
+        },
+        {
+          "cmd": "revise --conv c-1797861339513-23b7 --base-ver 1 --as main --body 结论：拿旧版本号写的尝试",
+          "code": 3,
+          "json": false,
+          "out": "error [E_CONFLICT]: 版本冲突：对话 23b7 当前已是 v2\nhint: 先重读（bridge show c-1797861339513-23b7）再写；--base-ver 用 2\n  details: {\"conv\":\"c-1797861339513-23b7\",\"currentVer\":2,\"currentActor\":\"main\",\"currentTs\":\"2026-12-21T13:55:40.837Z\"}",
+          "lines": 3,
+          "truncated": false,
+          "comment": "拿旧 `--base-ver 1` 写 → `E_CONFLICT`、退出码 3；hint 直接给出\"重读 + 用 2\"；日志一行都没加。"
+        },
+        {
+          "cmd": "revise --conv c-1797861339513-23b7 --base-ver 1 --as main --body 结论：拿旧版本号写的尝试",
+          "code": 3,
+          "json": true,
+          "out": "{\n  \"error\": {\n    \"code\": \"E_CONFLICT\",\n    \"message\": \"版本冲突：对话 23b7 当前已是 v2\",\n    \"hint\": \"先重读（bridge show c-1797861339513-23b7）再写；--base-ver 用 2\",\n    \"details\": {\n      \"conv\": \"c-1797861339513-23b7\",\n      \"currentVer\": 2,\n      \"currentActor\": \"main\",\n      \"currentTs\": \"2026-12-21T13:55:40.837Z\"\n    }\n  }\n}",
+          "lines": 13,
+          "truncated": false,
+          "comment": "同一次冲突的 `--json` 机器可读形态（Agent 走程序/MCP 时看到的）：错误对象带 code / hint / details（currentVer、currentActor、currentTs）。"
+        }
+      ]
+    },
+    {
+      "id": "s6",
+      "title": "6. 权限：非 owner 改不动 → 申请 → 授权 → 再改",
+      "steps": [
+        {
+          "cmd": "revise --conv c-1797861339513-23b7 --base-ver 2 --as studio-review --body \"结论：reviewer 想直接改\"",
+          "code": 6,
+          "json": false,
+          "out": "error [E_FORBIDDEN]: studio-review 无权 revise 23b7\nhint: 只有 owner（main）、直属 manager（无）或 HUMAN 可改；申请：bridge request-perm --conv c-1797861339513-23b7 --scope revise --as studio-review --note \"原因\"；或由 owner/HUMAN 执行：bridge grant --conv c-1797861339513-23b7 --to studio-review --scope revise --as <owner|HUMAN>\n  details: {\"conv\":\"c-1797861339513-23b7\",\"owner\":\"main\",\"manager\":null,\"actor\":\"studio-review\"}",
+          "lines": 3,
+          "truncated": false,
+          "comment": "`studio-review` 不是 owner、不是 manager、没有 grant → `E_FORBIDDEN`、退出码 6；hint 里直接给出申请命令和授权命令，Agent 不用猜。"
+        },
+        {
+          "cmd": "request-perm --conv c-1797861339513-23b7 --scope revise --as studio-review --note 校对错别字",
+          "code": 0,
+          "json": false,
+          "out": "requested revise on 23b7 -> question c-1797861341738-1514 to main,HUMAN",
+          "lines": 1,
+          "truncated": false,
+          "comment": "申请 = 自动给 owner(main) 和 HUMAN 各发一条 question（带 `perm` 字段与 `replyTo`）。输出告诉申请者：发给谁、生成的是哪条 question。"
+        },
+        {
+          "cmd": "digest --agent main --project studio --branch ep/demo-31s --task p0-env",
+          "code": 0,
+          "json": false,
+          "out": "[未读] 1514 · 12-21 21:55 · studio/ep/demo-31s · p0-env · studio-review→main,HUMAN · question · 申请 23b7 revise 权限 · v1\n[已读] 23b7 · 12-21 21:55 · studio/ep/demo-31s · p0-env · main→studio-dev · task · 补 README 双入口（v2） · v2\n共 1 条未读、相关 2 条，已示 2 条；其余：digest --all",
+          "lines": 3,
+          "truncated": false,
+          "comment": "main 的默认视图：最上面就是发给它未读的\"申请 revise 权限\"（收件对象优先）；自己发的消息也列出但标 `[已读]`。"
+        },
+        {
+          "cmd": "grant --conv c-1797861339513-23b7 --to studio-review --scope revise --as main --note 校对",
+          "code": 0,
+          "json": false,
+          "out": "granted revise on 23b7 to studio-review",
+          "lines": 1,
+          "truncated": false,
+          "comment": "owner 授权：写 `perms.jsonl`；文本输出只有一行确认，`--json` 的 data 里还会带授权后的 acl（revise / delete 名单）。"
+        },
+        {
+          "cmd": "revise --conv c-1797861339513-23b7 --base-ver 2 --as studio-review --body \"结论：reviewer 校对后的 v3。\\n细节：只改了措辞。\"",
+          "code": 0,
+          "json": false,
+          "out": "revised c-1797861339513-23b7 -> v3",
+          "lines": 1,
+          "truncated": false,
+          "comment": "拿到 grant 后放行，成为 v3；actor 记录为 studio-review，owner 仍是 main。"
+        }
+      ]
+    },
+    {
+      "id": "s7",
+      "title": "7. manager：直属上级可改下属的对话，但仅限 revise",
+      "steps": [
+        {
+          "cmd": "create --as studio-dev --to main --kind report --project studio --branch ep/demo-31s --task p0-env --subject 渲染参数备忘 --body \"结论：1080p 导出统一加 18M 码率上限。\\n细节：参数写在 studio.config.json，不在消息里重复。\"",
+          "code": 0,
+          "json": false,
+          "out": "created c-1797861342459-7622 v1 studio-dev->main report 渲染参数备忘",
+          "lines": 1,
+          "truncated": false,
+          "comment": "`studio-dev` 自己发的一条记录（owner = studio-dev）。"
+        },
+        {
+          "cmd": "revise --conv c-1797861342459-7622 --base-ver 1 --as main --subject \"渲染参数备忘（main 修订）\" --body \"结论：1080p 统一 18M 码率上限；4K 用 40M。\\n细节：由 manager 补充了 4K 一行。\"",
+          "code": 0,
+          "json": false,
+          "out": "revised c-1797861342459-7622 -> v2",
+          "lines": 1,
+          "truncated": false,
+          "comment": "`studio-dev` 注册时写了 `--manager main`，所以 main 能直接修订 → 成为 v2，actor=main，owner 仍是 studio-dev。"
+        },
+        {
+          "cmd": "delete --conv c-1797861342459-7622 --base-ver 2 --as main",
+          "code": 6,
+          "json": false,
+          "out": "error [E_FORBIDDEN]: main 无权 delete 7622\nhint: 只有 owner（studio-dev）或 HUMAN 可删除/恢复；申请：bridge request-perm --conv c-1797861342459-7622 --scope delete --as main --note \"原因\"；或由 owner/HUMAN 执行：bridge grant --conv c-1797861342459-7622 --to main --scope delete --as <owner|HUMAN>\n  details: {\"conv\":\"c-1797861342459-7622\",\"owner\":\"studio-dev\",\"manager\":\"main\",\"actor\":\"main\"}",
+          "lines": 3,
+          "truncated": false,
+          "comment": "manager 不能 delete（只给了 revise）→ `E_FORBIDDEN`、退出码 6；hint 指向 owner / HUMAN / grant(delete)。"
+        }
+      ]
+    },
+    {
+      "id": "s8",
+      "title": "8. 删除 = 墓碑版本，可恢复",
+      "steps": [
+        {
+          "cmd": "delete --conv c-1797861342459-7622 --base-ver 2 --as studio-dev --reason 演示墓碑",
+          "code": 0,
+          "json": false,
+          "out": "deleted c-1797861342459-7622 -> v3（墓碑；旧版仍可读）",
+          "lines": 1,
+          "truncated": false,
+          "comment": "owner 删除 → 追加 v3（type=delete）；不物理删任何一行。"
+        },
+        {
+          "cmd": "digest --agent studio-dev --deleted",
+          "code": 0,
+          "json": false,
+          "out": "[未读] 23b7 · 12-21 21:55 · studio/ep/demo-31s · p0-env · main→studio-dev · task · 补 README 双入口（v2） · v3\n[已删] 7622 · 12-21 21:55 · studio/ep/demo-31s · p0-env · studio-dev→main · report · 渲染参数备忘（main 修订） · v3\n共 1 条未读、相关 2 条，已示 2 条；其余：digest --all",
+          "lines": 3,
+          "truncated": false,
+          "comment": "默认视图隐藏已删；加 `--deleted` 才看到 `[已删]` 行。"
+        },
+        {
+          "cmd": "restore --conv c-1797861342459-7622 --base-ver 3 --as studio-dev",
+          "code": 0,
+          "json": false,
+          "out": "restored c-1797861342459-7622 -> v4",
+          "lines": 1,
+          "truncated": false,
+          "comment": "恢复 → 追加 v4（type=restore），内容取最近一个非删除版本（v2）。"
+        }
+      ]
+    },
+    {
+      "id": "s9",
+      "title": "9. 查询：digest 里没有时，任何一个已注册 Agent 都能搜全部",
+      "steps": [
+        {
+          "cmd": "search --as studio-review --text 码率",
+          "code": 0,
+          "json": false,
+          "out": "[已读] 7622 · 12-21 21:55 · studio/ep/demo-31s · p0-env · studio-dev→main · report · 渲染参数备忘（main 修订） · v4 ｜ 结论：1080p 统一 18M 【码率】上限；4K 用 40M。\n细节：由 ma…\n命中 1 条，示 1 条（offset 0）；缩小条件或 --offset 1 翻页",
+          "lines": 3,
+          "truncated": false,
+          "comment": "返回仍与 digest 相同的一行摘要 + 正文命中 ≤60 字片段（【】标出命中），不返回正文；尾部给命中数与翻页提示。这里显示 `[已读]` 只表示\"相对调用者不是未读\"。"
+        },
+        {
+          "cmd": "search --as studio-review",
+          "code": 1,
+          "json": false,
+          "out": "error [E_USAGE]: 至少给一个查询条件：--text / --project / --branch / --task / --from / --to / --kind / --since\nhint: 看列表用 digest；看全部用 digest --all",
+          "lines": 2,
+          "truncated": false,
+          "comment": "一个条件都不给 → `E_USAGE`，hint 指向 digest；防止一次倾倒全部。"
+        }
+      ]
+    },
+    {
+      "id": "s10",
+      "title": "10. 写入规范：第一次错给精简报错，连续第二次错才附完整规范",
+      "steps": [
+        {
+          "cmd": "create --as studio-dev --to main --kind report --project studio --branch ep/demo-31s --task p0-env --subject 一一一一一一一一一一一一一一一一一一一一一一一一一一一一一一一 --body 结论：标题超长了。",
+          "code": 1,
+          "json": false,
+          "out": "error [E_VALIDATION]: 写入校验失败：subject\nhint: 按 details 修正；运行 bridge spec 看精简规范；再次失败将给完整规范\n  - subject: 标题最长 30 字符（当前 31）\n\n（连续第 1 次写入校验失败；再次失败将显示完整规范）",
+          "lines": 5,
+          "truncated": false,
+          "comment": "标题 31 字 → 校验失败：结构化错误（字段/规则/期望/当前/提示）+ \"再次失败将显示完整规范\"；这是第 1 次。"
+        },
+        {
+          "cmd": "create --as studio-dev --to main --kind report --project studio --branch ep/demo-31s --task p0-env --subject 一一一一一一一一一一一一一一一一一一一一一一一一一一一一一一一 --body 结论：标题超长了。",
+          "code": 1,
+          "json": false,
+          "out": "error [E_VALIDATION]: 写入校验失败：subject\nhint: 按 details 修正；运行 bridge spec 看精简规范；再次失败将给完整规范\n  - subject: 标题最长 30 字符（当前 31）\n\n（连续第 2 次写入校验失败，以下为完整规范：）\nagent-bridge 写入规范（详细版）\n\n一、为什么这样写\n- 默认视图只显示一行摘要（项目/分支/任务、发件→收件、类型、标题、版本）；标题决定别人要不要打开，正文第一行决定他看完 300 字知不知道你要什么。\n- 上下文有限：一条对话只讲一件事；长文/表格/方案放项目仓库，消息里只给结论、验收与路径。\n\n二、字段语义与边界\n……（节选，完整输出共 41 行；后面是完整规范）",
+          "lines": 41,
+          "truncated": true,
+          "comment": "同一 Agent 连续第 2 次校验失败 → 在错误后附上完整规范（这次输出共 41 行）。这里只节选前 12 行，全文可由 `bridge spec --full` 看。"
+        },
+        {
+          "cmd": "create --as studio-dev --to main --kind report --project studio --branch ep/demo-31s --task p0-env --subject 记录：一条合规的写入 --body \"结论：按规范写就通过了。\\n细节：标题 10 字，正文两行。\"",
+          "code": 0,
+          "json": false,
+          "out": "created c-1797861344260-b360 v1 studio-dev->main report 记录：一条合规的写入",
+          "lines": 1,
+          "truncated": false,
+          "comment": "修好后写入成功；连续失败计数清零（下一次再错又从第 1 次开始算）。"
+        }
+      ]
+    },
+    {
+      "id": "s11",
+      "title": "11. 给 HUMAN 的拍板队列，以及\"不知道收件人是谁\"的消息",
+      "steps": [
+        {
+          "cmd": "create --as studio-dev --to HUMAN --kind decision_request --project studio --branch ep/demo-31s --task p0-env --subject \"要不要 4K 母版\" --body \"结论：需要你拍板。\\n选项：A 4K 母版（慢） / B 1080p。\"",
+          "code": 0,
+          "json": false,
+          "out": "created c-1797861344456-d6d6 v1 studio-dev->HUMAN decision_request 要不要 4K 母版",
+          "lines": 1,
+          "truncated": false,
+          "comment": "Agent 需要人拍板 → 发到保留收件人 `HUMAN`。"
+        },
+        {
+          "cmd": "decisions",
+          "code": 0,
+          "json": false,
+          "out": "[未读] d6d6 · 12-21 21:55 · studio/ep/demo-31s · p0-env · studio-dev→HUMAN · decision_request · 要不要 4K 母版 · v1 [open]",
+          "lines": 1,
+          "truncated": false,
+          "comment": "`decisions` 列出未处理的拍板请求（给 HUMAN 看；尾部 `[open]`）。"
+        },
+        {
+          "cmd": "ack --agent HUMAN --conv <c-1797861344456-d6d6>",
+          "code": 0,
+          "json": false,
+          "out": "acked d6d6@v1 by HUMAN",
+          "lines": 1,
+          "truncated": false,
+          "comment": "HUMAN 处理完 → 记回执（`reads.jsonl` 里 agent=HUMAN）。"
+        },
+        {
+          "cmd": "decisions",
+          "code": 0,
+          "json": false,
+          "out": "no open decisions",
+          "lines": 1,
+          "truncated": false,
+          "comment": "已处理 → 列表清空（加 `--all` 才包含已回执的）。"
+        },
+        {
+          "cmd": "create --as main --to-desc \"负责渲染的 Agent\" --kind info --project studio --branch ep/demo-31s --task p0-env --subject 找不到对象的消息 --body 结论：不知道谁会看，先放进未分派。",
+          "code": 0,
+          "json": false,
+          "out": "created c-1797861345135-ca4c v1 main->(负责渲染的 Agent) info 找不到对象的消息",
+          "lines": 1,
+          "truncated": false,
+          "comment": "不知道收件人是谁 → 用 `--to-desc`，不填 `--to`。"
+        },
+        {
+          "cmd": "digest --agent main --unrouted",
+          "code": 0,
+          "json": false,
+          "out": "[已读] ca4c · 12-21 21:55 · studio/ep/demo-31s · p0-env · main→(负责渲染的 Agent) · info · 找不到对象的消息 · v1\n未分派（toDesc）共 1 条，已示 1 条",
+          "lines": 2,
+          "truncated": false,
+          "comment": "`--unrouted` 兜底列出 toDesc 且没有已注册收件人的对话；这类消息不进任何人的默认未读。"
+        }
+      ]
+    },
+    {
+      "id": "s12",
+      "title": "12. 只有 HUMAN 能导出全量",
+      "steps": [
+        {
+          "cmd": "export --as studio-dev",
+          "code": 6,
+          "json": false,
+          "out": "error [E_FORBIDDEN]: export/snapshot 仅 HUMAN 可用\nhint: Agent 请用 digest / search / show；导出用 --as HUMAN",
+          "lines": 2,
+          "truncated": false,
+          "comment": "Agent 调 `export` → `E_FORBIDDEN`、退出码 6；hint：Agent 用 digest/search/show，导出加 `--as HUMAN`。"
+        }
+      ]
+    }
+  ]
+}

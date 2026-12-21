@@ -11,6 +11,7 @@
 - 任何已注册 Agent 都能搜索全部对话（只给一行摘要 + 命中片段，不直接给正文）。
 - 权限：**创建者**与 **HUMAN** 可改/删；其他人要 owner 或 HUMAN 按对话授权；owner 可设直属 `manager` 帮改（只限改内容）。
 - 用户图形界面（GUI）还没做，但接口已经留好：见 `docs/user-view-api.md`。
+- **想看 Agent 实际收到什么**：用浏览器打开 `demo/index.html`（单文件离线网页：12 个场景 / 41 步，含筛选、只看失败、复制、深浅色）。
 
 ## 最常用的几条命令（在 `agent-bridge` 下执行）
 
@@ -30,5 +31,6 @@ bin/bridge.mjs   单文件 CLI + MCP server（零依赖，Node ≥20）
 test/            node:test 测试（npm test）
 data/            agents.json / mail.jsonl / reads.jsonl / perms.jsonl
 docs/            protocol.md（流程）、user-view-api.md（接口契约）
+demo/            输入/输出实录：index.html（离线单文件）+ build-demo.mjs + template.html + transcript.json
 AGENTS.md        给 Agent 的硬规则
 ```
