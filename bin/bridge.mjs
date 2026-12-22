@@ -25,6 +25,12 @@ const RESERVED_CODES = new Set(['ALL', 'HUMAN', 'SYSTEM', 'BRIDGE']);
 const CODE_RE = /^[a-z0-9][a-z0-9-]{1,23}$/;
 const WINDOW_SIZE = 300;
 const WINDOW_OVERLAP = 20;
+// Candidate recall ranking (continuous): score = 0.60*context + 0.25*mention + 0.15*recency
+const CANDIDATE_LIMIT_DEFAULT = 3;
+const CANDIDATE_FLOOR = 0.30;
+const SCORE_W = { context: 0.60, mention: 0.25, recency: 0.15 };
+const RECENCY_HALF_LIFE_H = 72;
+const MENTION_STOP_TOKENS = new Set(['agent', 'agents', 'assistant', 'the', 'and', 'for', 'bot']);
 const DEFAULT_WATCH_INTERVAL_MS = 2000;
 const MCP_PROTOCOL_VERSION = '2025-06-18';
 const MCP_KNOWN_OLDER_PROTOCOL_VERSIONS = new Set(['2024-11-05', '2025-03-26']);
@@ -466,7 +472,13 @@ function toText(to, toDesc) {
 
 function formatBriefLine(b) {
   const flag = b.deleted ? '[deleted]' : (b.candidate ? '[candidate]' : (b.addressed && b.unread ? '[unread]' : '[read]'));
-  return `${flag} ${shortConv(b.conv)} · ${formatTsShort(b.ts)} · ${b.project}/${b.branch} · ${b.task} · ${b.from}→${toText(b.to, b.toDesc)} · ${b.kind} · ${b.subject} · v${b.version}`;
+  let extra = '';
+  if (b.candidate && b.rank) {
+    const m = b.rank.match || {};
+    const letters = `${m.project ? 'P' : ''}${m.branch ? 'B' : ''}${m.task ? 'T' : ''}${m.mention ? '@me' : ''}` || '-';
+    extra = ` · ${Number(b.score).toFixed(2)} ${letters}`;
+  }
+  return `${flag} ${shortConv(b.conv)} · ${formatTsShort(b.ts)} · ${b.project}/${b.branch} · ${b.task} · ${b.from}→${toText(b.to, b.toDesc)} · ${b.kind} · ${b.subject} · v${b.version}${extra}`;
 }
 
 function resolveConvMaybe(convs, q) {
@@ -952,6 +964,86 @@ function coreRestore(dir, { actor, conv: convInput, baseVer }) {
   });
 }
 
+function round3(x) {
+  return Math.round(x * 1000) / 1000;
+}
+
+function bigramsOf(s) {
+  const cps = Array.from(String(s ?? '').toLowerCase());
+  const out = [];
+  for (let i = 0; i < cps.length - 1; i += 1) out.push(cps[i] + cps[i + 1]);
+  return out;
+}
+
+function bigramDice(a, b) {
+  const ga = bigramsOf(a);
+  const gb = bigramsOf(b);
+  if (!ga.length || !gb.length) return 0;
+  const counts = new Map();
+  for (const g of ga) counts.set(g, (counts.get(g) || 0) + 1);
+  let common = 0;
+  for (const g of gb) {
+    const c = counts.get(g) || 0;
+    if (c > 0) { common += 1; counts.set(g, c - 1); }
+  }
+  return (2 * common) / (ga.length + gb.length);
+}
+
+function containsTerm(hay, term) {
+  if (!term) return false;
+  if (/^[a-z0-9_-]+$/.test(term)) {
+    const esc = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(`(^|[^a-z0-9])${esc}($|[^a-z0-9])`).test(hay);
+  }
+  return hay.includes(term);
+}
+
+function tokensOf(term) {
+  return String(term ?? '').toLowerCase().split(/[^a-z0-9]+/).filter((t) => t.length >= 3 && !MENTION_STOP_TOKENS.has(t));
+}
+
+// Continuous mention score 0..1: exact code/name/role hit = 1, token hit = 0.6, else 0.8 * bigram Dice.
+function mentionScore(toDesc, agent) {
+  const d = String(toDesc ?? '').toLowerCase();
+  if (!d) return 0;
+  const terms = [];
+  for (const v of [agent.code, agent.name, agent.role]) {
+    const s = String(v ?? '').trim().toLowerCase();
+    if (s.length >= 2) terms.push(s);
+  }
+  let best = 0;
+  for (const t of terms) {
+    if (containsTerm(d, t)) { best = 1; continue; }
+    best = Math.max(best, 0.8 * bigramDice(d, t));
+    for (const tok of tokensOf(t)) {
+      if (containsTerm(d, tok)) best = Math.max(best, 0.6);
+    }
+  }
+  return Math.min(1, round3(best));
+}
+
+// Continuous recency 0..1 with a 72h half-life: 0h=1, 24h=0.79, 3d=0.5, 7d=0.20, 14d=0.04.
+function recencyScore(ts, nowMs = Date.now()) {
+  const t = Date.parse(ts);
+  if (!Number.isFinite(t)) return 0;
+  const ageH = Math.max(0, (nowMs - t) / 3600000);
+  return round3(0.5 ** (ageH / RECENCY_HALF_LIFE_H));
+}
+
+// Context match 0..1: weights task=3 > branch=2 > project=1 over the fields the caller provided.
+function contextScoreOf(latest, ctx) {
+  const w = { project: 1, branch: 2, task: 3 };
+  let possible = 0;
+  let earned = 0;
+  const match = { project: false, branch: false, task: false };
+  for (const f of ['project', 'branch', 'task']) {
+    if (!ctx[f]) continue;
+    possible += w[f];
+    if ((latest[f] ?? '') === ctx[f]) { earned += w[f]; match[f] = true; }
+  }
+  return { score: possible ? earned / possible : 0, possible, match };
+}
+
 function coreDigest(dir, { agent, project, branch, task, limit, candidates, all = false, deleted = false, unrouted = false } = {}) {
   const state = readState(dir);
   const who = normActor(agent);
@@ -964,7 +1056,7 @@ function coreDigest(dir, { agent, project, branch, task, limit, candidates, all 
     lim = Number.parseInt(limit, 10);
     if (!Number.isFinite(lim) || lim < 1) throw new BridgeError('E_USAGE', 'invalid --limit');
   }
-  let candLim = 2;
+  let candLim = CANDIDATE_LIMIT_DEFAULT;
   if (candidates !== undefined && candidates !== null && candidates !== '') {
     candLim = Number.parseInt(candidates, 10);
     if (!Number.isFinite(candLim) || candLim < 0) throw new BridgeError('E_USAGE', 'invalid --candidates');
@@ -1008,26 +1100,39 @@ function coreDigest(dir, { agent, project, branch, task, limit, candidates, all 
   });
   const items = pool.slice(0, lim);
 
-  // Candidate area: toDesc-only conversations matching the caller's context fields.
-  // Pull-only: not unread, never counted in totalUnread, never touched by ack --all.
+  // Candidate area: toDesc-only, pull-only. Continuous score = 0.60*context + 0.25*mention + 0.15*recency.
+  // Not unread, never counted in totalUnread, never touched by ack --all.
   const candPool = [];
-  if (!unrouted && candLim > 0 && (project || branch || task)) {
+  if (!unrouted && candLim > 0) {
+    const meAgent = state.agents.find((a) => a.code === who) || { code: who, name: '', role: '' };
+    const nowMs = Date.now();
     for (const c of state.convs.values()) {
       const l = c.latest;
       if (!l || c.deleted) continue;
       if (toListOf(l).length > 0) continue;
       if (l.toDesc === null || l.toDesc === undefined || String(l.toDesc).trim() === '') continue;
-      if (project && l.project !== project) continue;
-      if (branch && l.branch !== branch) continue;
-      if (task && l.task !== task) continue;
       if (c.latestVer <= maxReadVer(state.reads, c.conv, who)) continue;
+      const cs = contextScoreOf(l, ctx);
+      const ms = mentionScore(l.toDesc, meAgent);
+      const rs = recencyScore(l.ts, nowMs);
+      const total = SCORE_W.context * cs.score + SCORE_W.mention * ms + SCORE_W.recency * rs;
+      if (total < CANDIDATE_FLOOR) continue;
       const b = briefOf(c, state, who, false, false);
       b.candidate = true;
+      b.score = round3(total);
+      b.rank = {
+        context: round3(cs.score),
+        mention: round3(ms),
+        recency: round3(rs),
+        match: { project: cs.match.project, branch: cs.match.branch, task: cs.match.task, mention: ms > 0 }
+      };
+      b._sort = total;
+      b._ctx = cs.score;
       candPool.push(b);
     }
-    candPool.sort((a, b) => (Date.parse(b.ts) || 0) - (Date.parse(a.ts) || 0) || String(b.conv).localeCompare(String(a.conv)));
+    candPool.sort((a, b) => (b._sort - a._sort) || (b._ctx - a._ctx) || (Date.parse(b.ts) || 0) - (Date.parse(a.ts) || 0) || String(a.conv).localeCompare(String(b.conv)));
   }
-  const candidatesOut = candPool.slice(0, candLim);
+  const candidatesOut = candPool.slice(0, candLim).map(({ _sort, _ctx, ...rest }) => rest);
   return {
     agent: who,
     items,
@@ -1567,7 +1672,7 @@ function usage() {
     'usage: bridge <command> [options] [--json] [--dir <path>]',
     '',
     'read:',
-    '  digest --agent X [--project P --branch B --task T] [--limit 4] [--candidates 2] [--all] [--deleted] [--unrouted]',
+    '  digest --agent X [--project P --branch B --task T] [--limit 4] [--candidates 3] [--all] [--deleted] [--unrouted]',
     '  search --as X [--text KW] [--project P --branch B --task T] [--from A --to B --kind K]',
     '         [--status open|deleted|all] [--since 7d] [--limit 5] [--offset N] [--all-versions]',
     '  show <conv> [--ver N] [--next | --from N | --range A-B | --full]',
@@ -1724,7 +1829,7 @@ function runDigest(dir, options) {
       }
       if (cands.length) {
         lines.push(...cands.map(formatBriefLine));
-        lines.push(`candidates ${cands.length}/${d.candidatesTotal} (toDesc matching your context; not unread; ack --conv <id> to dismiss)`);
+        lines.push(`candidates ${cands.length}/${d.candidatesTotal} (by score; not unread; ack --conv <id> to dismiss; more: --candidates N)`);
       }
       return lines.join('\n');
     }
@@ -1921,7 +2026,7 @@ function mcpToolDefinitions() {
   return [
     {
       name: 'bridge_digest',
-      description: 'Default brief view for an agent: unread addressed to me + conversations I sent, one line each. Sorted: addressed-unread first, then project/branch/task match, then time. With context fields (project/branch/task), also returns candidates: toDesc-only conversations matching that context (pull-only, not unread).',
+      description: 'Default brief view for an agent: unread addressed to me + conversations I sent, one line each. Sorted: addressed-unread first, then project/branch/task match, then time. Also returns candidates: toDesc-only conversations ranked by continuous score = 0.60*context + 0.25*mention + 0.15*recency (floor 0.30, half-life 72h); pull-only, not unread.',
       inputSchema: { type: 'object', properties: { agent: { type: 'string' }, project: { type: 'string' }, branch: { type: 'string' }, task: { type: 'string' }, limit: { type: 'number' }, candidates: { type: 'number' }, all: { type: 'boolean' }, deleted: { type: 'boolean' }, unrouted: { type: 'boolean' } } }
     },
     {

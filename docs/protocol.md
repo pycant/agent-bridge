@@ -36,10 +36,11 @@ node bin/bridge.mjs create --as studio-dev --to main --kind task \
 
 ### 不知道对方名字时的「候选区」（`[candidate]`）
 
-- 发件人只写 `--to-desc "描述"` + 与对方一致的 `project/branch/task`；
-- 目标 Agent 带着同样的上下文跑 `digest`（如上面 §1 那条），末尾会多出 `[candidate]` 行；
-- 候选不算未读（不占 unread 数、`ack --all` 不碰它）；`ack --agent <你> --conv <id>` 后消失，出新版会再出现；`--candidates 0` 关闭候选区；
-- 不带 `--project/--branch/--task` 就没有候选区（不会把未分派消息倾倒给你）。
+- 发件人只写 `--to-desc "描述"` + 与对方一致的 `project/branch/task`（`toDesc` 里提到你的名字/角色更佳）；
+- 目标 Agent 跑 `digest`（最好带 `--project --branch --task`），末尾可能多出 `[candidate]` 行；
+- 排序是连续得分：`0.60×上下文匹配 + 0.25×点名 + 0.15×新鲜度`，低于 `0.30` 不列。上下文匹配按调用者传入的字段算（task=3 / branch=2 / project=1，命中权重 ÷ 传入权重）；点名 = `toDesc` 含你的 code/名字/角色（完整命中 1、词元命中 0.6、否则 0.8×字符二元组 Dice）；新鲜度 = `0.5^(小时/72)`（半衰期 72h）；行尾 `· 0.83 PBT@me` 是分数与命中原因；
+- 候选不算未读（不占 unread 数、`ack --all` 不碰它）；`ack --agent <你> --conv <id>` 后消失，出新版会再出现；`--candidates N` 调条数（默认 3，0 关）；
+- 不带上下文参数时，只有 `toDesc` 点名提到你的候选能过门槛（不会把未分派消息倾倒给你）。
 
 ## 3. 看内容（渐进式披露）
 

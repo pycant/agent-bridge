@@ -628,14 +628,20 @@ test('digest candidates: toDesc messages matching context show as [candidate], n
   assert.equal(r.data.candidates[0].unread, false);
   assert.ok(!r.data.candidates.some((b) => b.conv === direct.conv));
 
+  const fullScore = r.data.candidates[0].score;
   const text = cli(d, ['digest', '--agent', 'dev', '--project', 'studio', '--branch', 'ep/x', '--task', 't1'], { json: false });
   assert.match(text.out, /\[unread\] .* direct one/);
-  assert.match(text.out, /\[candidate\] .* context only/);
-  assert.match(text.out, /candidates 1\/1 \(toDesc matching your context; not unread; ack --conv <id> to dismiss\)/);
+  assert.match(text.out, /\[candidate\] .* context only · v1 · 0\.\d\d PBT/);
+  assert.match(text.out, /candidates 1\/1 \(by score; not unread; ack --conv <id> to dismiss; more: --candidates N\)/);
+  assert.ok(fullScore > 0.7 && fullScore < 0.76, `full match score ~0.75, got ${fullScore}`);
 
-  // every provided context field must match
+  // continuous scoring: a project-only partial match still qualifies but with a lower score
   r = cli(d, ['digest', '--agent', 'dev', '--project', 'studio', '--branch', 'ep/other']);
-  assert.equal(r.data.candidates.length, 0);
+  assert.equal(r.data.candidates.length, 1);
+  assert.equal(r.data.candidates[0].rank.match.branch, false);
+  assert.equal(r.data.candidates[0].rank.match.project, true);
+  assert.ok(r.data.candidates[0].score < fullScore);
+  assert.ok(Math.abs(r.data.candidates[0].score - 0.35) < 0.02, `project-only score ~0.35, got ${r.data.candidates[0].score}`);
   r = cli(d, ['digest', '--agent', 'dev', '--project', 'studio', '--task', 't1']);
   assert.equal(r.data.candidates.length, 1);
 
@@ -675,4 +681,75 @@ test('digest candidates: toDesc messages matching context show as [candidate], n
   r = cli(d, ['digest', '--agent', 'other', '--project', 'studio', '--branch', 'ep/x', '--task', 't1']);
   assert.equal(r.data.items.length, 0);
   assert.equal(r.data.candidates.length, 0);
+});
+
+test('candidate ranking is continuous: 0.60*context + 0.25*mention + 0.15*recency (half-life 72h, floor 0.30)', () => {
+  const d = basic();
+
+  // A: full context match, but 30 days old
+  const a = mk(d, { as: 'main', to: null, toDesc: 'for whoever handles studio/ep/x t1', subject: 'old full match', project: 'studio', branch: 'ep/x', task: 't1' });
+  {
+    const mailPath = path.join(d, 'mail.jsonl');
+    const oldTs = new Date(Date.now() - 30 * 86400000).toISOString();
+    const rewritten = fs.readFileSync(mailPath, 'utf8').split('\n').map((line) => {
+      if (!line.trim()) return line;
+      const ev = JSON.parse(line);
+      if (ev.conv === a.conv) ev.ts = oldTs;
+      return JSON.stringify(ev);
+    });
+    fs.writeFileSync(mailPath, rewritten.join('\n'), 'utf8');
+  }
+
+  // B: project + branch match, task differs, fresh, no mention
+  const b = mk(d, { as: 'main', to: null, toDesc: 'the owner of x', subject: 'fresh branch match', project: 'studio', branch: 'ep/x', task: 't999' });
+
+  // C: no context match, but toDesc names dev exactly -> qualifies by mention alone (even without context flags)
+  const c = mk(d, { as: 'main', to: null, toDesc: 'ask dev please', subject: 'mention only', project: 'thesis', branch: 'main', task: 'zzz' });
+
+  // D: project-only match with full context given, fresh, no mention -> 0.10 + 0.15 < 0.30, below floor
+  const dd = mk(d, { as: 'main', to: null, toDesc: 'unknown helper', subject: 'project only', project: 'studio', branch: 'ep/zzz', task: 't888' });
+
+  const r = cli(d, ['digest', '--agent', 'dev', '--project', 'studio', '--branch', 'ep/x', '--task', 't1']);
+  assert.equal(r.code, 0, r.out + r.err);
+  const order = r.data.candidates.map((x) => x.conv);
+  assert.deepEqual(order, [a.conv, b.conv, c.conv]); // old full 0.60 > fresh branch 0.45 > fresh mention 0.40
+  assert.ok(!order.includes(dd.conv)); // project-only ~0.25 < floor
+  assert.equal(r.data.candidatesTotal, 3);
+  const [ca, cb, cc] = r.data.candidates;
+  assert.ok(ca.score > cb.score && cb.score > cc.score);
+  assert.ok(Math.abs(ca.score - 0.6) < 0.02, `old full ~0.60, got ${ca.score}`);
+  assert.ok(Math.abs(cb.score - 0.45) < 0.02, `branch match fresh ~0.45, got ${cb.score}`);
+  assert.ok(Math.abs(cc.score - 0.4) < 0.02, `mention only fresh ~0.40, got ${cc.score}`);
+  assert.equal(cb.rank.context, 0.5);
+  assert.equal(cb.rank.match.project, true);
+  assert.equal(cb.rank.match.branch, true);
+  assert.equal(cb.rank.match.task, false);
+  assert.equal(cb.rank.match.mention, false);
+  assert.equal(cc.rank.match.mention, true);
+  assert.equal(cc.rank.match.project, false);
+  assert.ok(ca.rank.recency < 0.01, `30d recency must be tiny, got ${ca.rank.recency}`);
+  assert.ok(cc.rank.recency > 0.99, `fresh recency must be ~1, got ${cc.rank.recency}`);
+
+  // plain digest without context flags: only the exact-mention candidate survives the floor
+  const plain = cli(d, ['digest', '--agent', 'dev']);
+  assert.deepEqual(plain.data.candidates.map((x) => x.conv), [c.conv]);
+
+  // partial mention: token hit scores 0.6 (not 1.0); with a context match it ranks high
+  reg(d, 'render-ops', ['--name', 'Render Ops', '--role', 'builder']);
+  const e = mk(d, { as: 'main', to: null, toDesc: 'the ops person for rendering', subject: 'token mention', project: 'studio', branch: 'ep/x', task: 't1' });
+  const r2 = cli(d, ['digest', '--agent', 'render-ops', '--project', 'studio', '--branch', 'ep/x', '--task', 't1']);
+  const ce = r2.data.candidates.find((x) => x.conv === e.conv);
+  assert.ok(ce, 'token mention candidate should qualify');
+  assert.ok(Math.abs(ce.rank.mention - 0.6) < 0.001, `token mention should be 0.6, got ${ce.rank.mention}`);
+  assert.equal(ce.rank.match.mention, true);
+  assert.ok(ce.score > 0.85, `full context (1.0) + token mention should be > 0.85, got ${ce.score}`);
+
+  // exact mention scores 1.0 and outranks a plain full-context match
+  const f = mk(d, { as: 'main', to: null, toDesc: 'render ops please check', subject: 'exact mention', project: 'studio', branch: 'ep/x', task: 't1' });
+  const r3 = cli(d, ['digest', '--agent', 'render-ops', '--project', 'studio', '--branch', 'ep/x', '--task', 't1']);
+  const cf = r3.data.candidates.find((x) => x.conv === f.conv);
+  assert.ok(cf);
+  assert.equal(cf.rank.mention, 1);
+  assert.ok(cf.score > 0.99, `exact mention + full context should be ~1.0, got ${cf.score}`);
+  assert.ok(cf.score > ce.score);
 });

@@ -22,7 +22,7 @@ node bin/bridge.mjs <command> ... --as <你的名字>
 - **只能改自己创建的对话（owner）**。改别人的必须先拿授权：owner 或 HUMAN 执行 `grant`；或发 `request-perm --conv <C> --scope revise --as <你> --note "原因"`。直属 `manager` 可改下属的对话，但不能删、不能授权。
 - **修改不是原地改**：`revise --conv <C> --base-ver <最新版本号> --as <你> ...`。`base-ver` 必须是当前最新版，否则报 `E_CONFLICT`（退出码 3）——按提示 `show` 重读后再写。
 - **回复别人 = 新对话 + `--reply-to <原 conv>`**，不要 revise 别人的对话。
-- **不知道收件人是谁**用 `--to-desc "描述"`，不要乱填 `--to`；`--to` 必须是已注册名字（或 `ALL` / `HUMAN`）。对方不知道名字也能找到：带 `--project --branch --task` 跑 `digest` 时，末尾可能多出 `[candidate]` 行——它们是 `toDesc` 且上下文全匹配的未分派消息；不算未读，`ack --conv <id>` 可消掉，`--candidates 0` 可关。
+- **不知道收件人是谁**用 `--to-desc "描述"`，不要乱填 `--to`；`--to` 必须是已注册名字（或 `ALL` / `HUMAN`）。对方不知道名字也能找到：`digest` 末尾的 `[candidate]` 候选区按得分 `0.60×上下文 + 0.25×点名 + 0.15×新鲜度` 排序（门槛 0.30）——带 `--project --branch --task` 时按字段匹配（task 3 / branch 2 / project 1），`toDesc` 里提到你的名字/角色也算点名；行尾 `· 0.83 PBT@me` 是分数与命中原因；不算未读，`ack --conv <id>` 可消掉，`--candidates 0` 可关（默认 3 条）。
 - **删除只做墓碑**：`delete --conv <C> --base-ver N --as <你>`；恢复用 `restore`。不物理删除。
 - **正文**：第一行写结论/请求，细节在后；标题 ≤30 个字符；不要把长文抄进消息（放项目仓库，给路径）。
 - **不发密钥/密码/私钥**；校验会直接拒绝。
