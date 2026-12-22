@@ -6,6 +6,7 @@
  */
 
 import { useLocale } from '../../i18n/i18n';
+import { Select } from '../../ui/Select';
 import {
   APPEARANCE_RANGES,
   resetSettings,
@@ -35,27 +36,29 @@ export function AppearanceSection({ onOpenTheme }: AppearanceSectionProps) {
 
       <div className="set-field">
         <span>{t('appearance.density')}</span>
-        <select
-          aria-label={t('appearance.density')}
+        <Select
+          ariaLabel={t('appearance.density')}
           value={a.density}
-          onChange={(e) => patch({ density: e.target.value as Density })}
-        >
-          <option value="comfortable">{t('appearance.density.comfortable')}</option>
-          <option value="compact">{t('appearance.density.compact')}</option>
-        </select>
+          onChange={(v) => patch({ density: v as Density })}
+          options={[
+            { value: 'comfortable', label: t('appearance.density.comfortable') },
+            { value: 'compact', label: t('appearance.density.compact') },
+          ]}
+        />
       </div>
 
       <div className="set-field">
         <span>{t('appearance.uiFont')}</span>
-        <select
-          aria-label={t('appearance.uiFont')}
+        <Select
+          ariaLabel={t('appearance.uiFont')}
           value={a.uiFont}
-          onChange={(e) => patch({ uiFont: e.target.value as UiFont })}
-        >
-          <option value="inter">{t('appearance.uiFont.inter')}</option>
-          <option value="segoe">{t('appearance.uiFont.segoe')}</option>
-          <option value="system">{t('appearance.uiFont.system')}</option>
-        </select>
+          onChange={(v) => patch({ uiFont: v as UiFont })}
+          options={[
+            { value: 'inter', label: t('appearance.uiFont.inter') },
+            { value: 'segoe', label: t('appearance.uiFont.segoe') },
+            { value: 'system', label: t('appearance.uiFont.system') },
+          ]}
+        />
       </div>
 
       <div className="set-field">
@@ -76,14 +79,15 @@ export function AppearanceSection({ onOpenTheme }: AppearanceSectionProps) {
 
       <div className="set-field">
         <span>{t('appearance.bodyFont')}</span>
-        <select
-          aria-label={t('appearance.bodyFont')}
+        <Select
+          ariaLabel={t('appearance.bodyFont')}
           value={a.bodyFont}
-          onChange={(e) => patch({ bodyFont: e.target.value as BodyFont })}
-        >
-          <option value="mono">{t('appearance.bodyFont.mono')}</option>
-          <option value="sans">{t('appearance.bodyFont.sans')}</option>
-        </select>
+          onChange={(v) => patch({ bodyFont: v as BodyFont })}
+          options={[
+            { value: 'mono', label: t('appearance.bodyFont.mono') },
+            { value: 'sans', label: t('appearance.bodyFont.sans') },
+          ]}
+        />
       </div>
 
       <div className="set-field">
@@ -120,14 +124,15 @@ export function AppearanceSection({ onOpenTheme }: AppearanceSectionProps) {
 
       <div className="set-field">
         <span>{t('appearance.reduceMotion')}</span>
-        <select
-          aria-label={t('appearance.reduceMotion')}
+        <Select
+          ariaLabel={t('appearance.reduceMotion')}
           value={a.reduceMotion}
-          onChange={(e) => patch({ reduceMotion: e.target.value as ReduceMotion })}
-        >
-          <option value="system">{t('appearance.reduceMotion.system')}</option>
-          <option value="always">{t('appearance.reduceMotion.always')}</option>
-        </select>
+          onChange={(v) => patch({ reduceMotion: v as ReduceMotion })}
+          options={[
+            { value: 'system', label: t('appearance.reduceMotion.system') },
+            { value: 'always', label: t('appearance.reduceMotion.always') },
+          ]}
+        />
       </div>
 
       <div className="set-actions">

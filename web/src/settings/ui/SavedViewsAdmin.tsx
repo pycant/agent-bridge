@@ -19,6 +19,7 @@ import {
   useSavedViews,
 } from '../../core/savedViews';
 import type { TranslateParams } from '../../i18n/i18n';
+import { Select } from '../../ui/Select';
 import { ViewIcon } from '../../workbench/icons';
 import { GROUP_BY_VALUES, SORT_BY_VALUES, type Settings } from '../settingsStore';
 
@@ -161,11 +162,14 @@ export function SavedViewsAdmin({ t, settings }: SavedViewsAdminProps) {
             </label>
             <label>
               {t('pluginsSettings.savedViews.icon')}
-              <select className="select" data-sv-icon="1" value={icon} onChange={(e) => setIcon(e.target.value as IconName)}>
-                {SAVED_VIEW_ICONS.map((i) => (
-                  <option key={i} value={i}>{i}</option>
-                ))}
-              </select>
+              <Select
+                className="select"
+                dataAttrs={{ 'data-sv-icon': '1' }}
+                ariaLabel={t('pluginsSettings.savedViews.icon')}
+                value={icon}
+                onChange={(v) => setIcon(v as IconName)}
+                options={SAVED_VIEW_ICONS.map((i) => ({ value: i, label: i }))}
+              />
             </label>
             <label>
               {t('field.project.label')}
@@ -181,12 +185,17 @@ export function SavedViewsAdmin({ t, settings }: SavedViewsAdminProps) {
             </label>
             <label>
               {t('field.kind.label')}
-              <select className="select" data-sv-kind="1" value={kind} onChange={(e) => setKind(e.target.value)}>
-                <option value="">{t('sidebar.filter.allKinds')}</option>
-                {KINDS.map((k) => (
-                  <option key={k} value={k}>{k}</option>
-                ))}
-              </select>
+              <Select
+                className="select"
+                dataAttrs={{ 'data-sv-kind': '1' }}
+                ariaLabel={t('field.kind.label')}
+                value={kind}
+                onChange={setKind}
+                options={[
+                  { value: '', label: t('sidebar.filter.allKinds') },
+                  ...KINDS.map((k) => ({ value: k, label: k })),
+                ]}
+              />
             </label>
             <label>
               {t('pluginsSettings.savedViews.keyword')}
@@ -194,19 +203,25 @@ export function SavedViewsAdmin({ t, settings }: SavedViewsAdminProps) {
             </label>
             <label>
               {t('inbox.group.label')}
-              <select className="select" data-sv-group="1" value={group} onChange={(e) => setGroup(e.target.value)}>
-                {GROUP_BY_VALUES.map((g) => (
-                  <option key={g} value={g}>{t(`inbox.group.${g}`)}</option>
-                ))}
-              </select>
+              <Select
+                className="select"
+                dataAttrs={{ 'data-sv-group': '1' }}
+                ariaLabel={t('inbox.group.label')}
+                value={group}
+                onChange={setGroup}
+                options={GROUP_BY_VALUES.map((g) => ({ value: g, label: t(`inbox.group.${g}`) }))}
+              />
             </label>
             <label>
               {t('inbox.sort.label')}
-              <select className="select" data-sv-sort="1" value={sort} onChange={(e) => setSort(e.target.value)}>
-                {SORT_BY_VALUES.map((s) => (
-                  <option key={s} value={s}>{t(`inbox.sort.${s}`)}</option>
-                ))}
-              </select>
+              <Select
+                className="select"
+                dataAttrs={{ 'data-sv-sort': '1' }}
+                ariaLabel={t('inbox.sort.label')}
+                value={sort}
+                onChange={setSort}
+                options={SORT_BY_VALUES.map((s) => ({ value: s, label: t(`inbox.sort.${s}`) }))}
+              />
             </label>
             <label className="sv-check">
               <input type="checkbox" data-sv-unread="1" checked={unreadOnly} onChange={(e) => setUnreadOnly(e.target.checked)} />

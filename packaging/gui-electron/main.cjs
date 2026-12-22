@@ -256,7 +256,10 @@ function createWindow() {
   win.on('closed', () => { if (mainWindow === win) mainWindow = null; });
   attachGuards(win);
 
-  win.loadFile(path.join(__dirname, 'splash.html'));
+  // Keep the splash navigation promise: start() waits for it (bounded) before
+  // loading the app URL — superseding an in-flight navigation rejects with
+  // ERR_ABORTED and would otherwise surface as a startup failure.
+  win.__splashDone = win.loadFile(path.join(__dirname, 'splash.html')).catch(() => {});
   return win;
 }
 
@@ -269,7 +272,7 @@ function createWizardWindow() {
     minWidth: 800,
     minHeight: 600,
     show: false,
-    backgroundColor: '#0d0d0c',
+    backgroundColor: '#151514',
     title: '安装 Agent Bridge',
     icon: fs.existsSync(iconPath) ? iconPath : undefined,
     autoHideMenuBar: true,
@@ -311,28 +314,53 @@ function notifyInstallerQuit() {
   } catch { /* ignore */ }
 }
 
+function showStartupError(msg) {
+  logLine('startup failed: ' + msg.replace(/\s+/g, ' '));
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  mainWindow.loadFile(path.join(__dirname, 'error.html'), {
+    query: { title: '无法启动 Agent Bridge', message: msg, log: logFile || '—' },
+  }).catch(() => {});
+}
+
 async function start() {
   initLog();
   logLine(`desktop shell ${app.getVersion()} (electron ${process.versions.electron})`);
   const runtime = resolveRuntime();
   mainWindow = createWindow();
+  let svc;
   try {
-    const svc = await ensureService(runtime);
-    servicePort = svc.port;
-    if (!mainWindow || mainWindow.isDestroyed()) return;
-    startupDone = true;
-    await mainWindow.loadURL(`http://127.0.0.1:${svc.port}/`);
-    if (DEVTOOLS) {
-      try { mainWindow.webContents.openDevTools({ mode: 'detach' }); } catch { /* ignore */ }
-    }
+    svc = await ensureService(runtime);
   } catch (e) {
-    const msg = String((e && e.message) || e);
-    logLine('startup failed: ' + msg.replace(/\s+/g, ' '));
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.loadFile(path.join(__dirname, 'error.html'), {
-        query: { title: '无法启动 Agent Bridge', message: msg, log: logFile || '—' },
-      });
+    showStartupError(String((e && e.message) || e));
+    return;
+  }
+  servicePort = svc.port;
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  // Let the splash finish loading before navigating away (avoids ERR_ABORTED
+  // races on a freshly installed, still-being-scanned disk).
+  try { await Promise.race([mainWindow.__splashDone || Promise.resolve(), sleep(1500)]); } catch { /* ignore */ }
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  const url = `http://127.0.0.1:${svc.port}/`;
+  let lastErr = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      await mainWindow.loadURL(url);
+      lastErr = null;
+      break;
+    } catch (e) {
+      lastErr = e;
+      logLine(`loadURL attempt ${attempt + 1} failed: ${String((e && e.message) || e)}`);
+      await sleep(400);
+      if (!mainWindow || mainWindow.isDestroyed()) return;
     }
+  }
+  if (lastErr) {
+    showStartupError(String((lastErr && lastErr.message) || lastErr));
+    return;
+  }
+  startupDone = true;
+  if (DEVTOOLS) {
+    try { mainWindow.webContents.openDevTools({ mode: 'detach' }); } catch { /* ignore */ }
   }
 }
 
@@ -383,3 +411,11 @@ if (!gotLock) {
     }
   });
 }
+
+// Last line of defence: never leave the `bridge.exe serve` child behind if the
+// main process exits through an unexpected path.
+process.on('exit', () => {
+  if (serviceChild) {
+    try { serviceChild.kill(); } catch { /* ignore */ }
+  }
+});

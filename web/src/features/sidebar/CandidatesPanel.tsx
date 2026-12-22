@@ -21,6 +21,7 @@ import { formatScore, type RankedCandidate } from '../../core/candidates';
 import { useSettings } from '../../settings/settingsStore';
 import { useLocale, type Locale, type TranslateFn } from '../../i18n/i18n';
 import { useCandidateRanking } from './candidatesStore';
+import { Select } from '../../ui/Select';
 import {
   candidateCardMeta,
   candidateCardStatusLabel,
@@ -131,16 +132,15 @@ export function CandidatesPanel() {
       <p className="sv-sub">{t('candidates.subtitle')}</p>
       <div className="persp-row">
         <span>{t('candidates.viewingAs')}</span>
-        <select
+        <Select
           className="persp-select"
           title={t('candidates.viewingAsTitle')}
-          aria-label={t('candidates.viewingAs')}
-          data-testid="cand-persp-select"
+          ariaLabel={t('candidates.viewingAs')}
+          testId="cand-persp-select"
           value={perspective}
-          onChange={(e) => actions.setPerspective(e.target.value)}
-        >
-          {options.map((o) => <option key={o.code} value={o.code}>{o.label}</option>)}
-        </select>
+          onChange={(v) => actions.setPerspective(v)}
+          options={options.map((o) => ({ value: o.code, label: o.label }))}
+        />
       </div>
       <div className="sv-scroll" data-testid="cand-scroll">
         {!snapshot ? (

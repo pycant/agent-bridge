@@ -75,6 +75,21 @@ async function typeInto(el: Element | null, value: string): Promise<void> {
   await flush();
 }
 
+/** Open a custom <Select> trigger and pick the option with the given value. */
+async function choose(el: Element | null, value: string): Promise<void> {
+  if (!el) throw new Error('select trigger not found');
+  await act(async () => {
+    (el as HTMLElement).click();
+  });
+  await flush();
+  const opt = document.querySelector(`.sel-menu [data-value="${value}"]`) as HTMLElement | null;
+  if (!opt) throw new Error(`option not found: ${value}`);
+  await act(async () => {
+    opt.click();
+  });
+  await flush();
+}
+
 function registerStubs(): void {
   const stub = (text: string) => () => <div data-test={text}>{text} body</div>;
   registerView('graph', { key: 'graph', title: 'Graph', icon: 'graph', render: stub('graph-view') });
@@ -341,8 +356,8 @@ describe('SettingsModal', () => {
 
   it('applies appearance & typography changes live and resets them', async () => {
     await mount(<SettingsModal initialSection="appearance" onSectionChange={() => {}} onClose={() => {}} onOpenTheme={() => {}} health={null} />);
-    const selects = qa('[data-panel-inner="appearance"] select');
-    await typeInto(selects[0], 'compact');
+    const selects = qa('[data-panel-inner="appearance"] .sel');
+    await choose(selects[0], 'compact');
     expect(getSettings().appearance.density).toBe('compact');
     expect(document.body.classList.contains('density-compact')).toBe(true);
 
@@ -360,18 +375,18 @@ describe('SettingsModal', () => {
 
   it('switches the interface language and persists it', async () => {
     await mount(<SettingsModal initialSection="language" onSectionChange={() => {}} onClose={() => {}} onOpenTheme={() => {}} health={null} />);
-    const sel = q('[data-panel-inner="language"] select');
-    await typeInto(sel, 'zh-CN');
+    const sel = q('[data-panel-inner="language"] .sel');
+    await choose(sel, 'zh-CN');
     expect(getSettings().language.locale).toBe('zh-CN');
     expect(document.documentElement.lang).toBe('zh-CN');
-    await typeInto(q('[data-panel-inner="language"] select'), 'en');
+    await choose(q('[data-panel-inner="language"] .sel'), 'en');
     expect(getSettings().language.locale).toBe('en');
     expect(document.documentElement.lang).toBe('en');
   });
 
   it('edits the candidate ranking (expression validation, weights, preview, save, reset)', async () => {
     await mount(<SettingsModal initialSection="candidates" onSectionChange={() => {}} onClose={() => {}} onOpenTheme={() => {}} health={null} />);
-    expect((q('[data-cand-target]') as HTMLSelectElement).value).toBe('HUMAN');
+    expect(q('[data-cand-target]')?.textContent).toBe('HUMAN');
     // 3 preview rows + header
     expect(qa('.cand-preview .cp-row')).toHaveLength(4);
     expect(q('.expr-err')?.classList.contains('valid')).toBe(true);
@@ -398,7 +413,7 @@ describe('SettingsModal', () => {
     expect(getSettings().candidates.profiles.HUMAN).toBeUndefined();
 
     // global defaults target
-    await typeInto(q('[data-cand-target]'), 'defaults');
+    await choose(q('[data-cand-target]'), 'defaults');
     await typeInto(q('[data-cand-expr]'), '0.5 * context + 0.5 * mention');
     await click(q('[data-cand-save]'));
     expect(getSettings().candidates.defaults.expr).toBe('0.5 * context + 0.5 * mention');
@@ -440,7 +455,7 @@ describe('SettingsModal', () => {
     await click(q('[data-sv-new]'));
     expect(q('[data-sv-form]')).not.toBeNull();
     await typeInto(q('[data-sv-title]'), 'Unread tasks');
-    await typeInto(q('[data-sv-kind]'), 'task');
+    await choose(q('[data-sv-kind]'), 'task');
     await click(q('[data-sv-create]'));
     const views = listViews();
     expect(views).toHaveLength(1);
@@ -456,12 +471,12 @@ describe('SettingsModal', () => {
   it('persists workspace prefs and resets the layout (closing the modal)', async () => {
     const onClose = vi.fn();
     await mount(<SettingsModal initialSection="workspace" onSectionChange={() => {}} onClose={onClose} onOpenTheme={() => {}} health={null} />);
-    const selects = qa('[data-panel-inner="workspace"] select');
-    await typeInto(selects[0], 'Explore');
+    const selects = qa('[data-panel-inner="workspace"] .sel');
+    await choose(selects[0], 'Explore');
     expect(getSettings().workspace.defaultPreset).toBe('Explore');
-    await typeInto(selects[3], 'subject');
+    await choose(selects[3], 'subject');
     expect(getSettings().workspace.defaultSort).toBe('subject');
-    await typeInto(selects[5], '2000');
+    await choose(selects[5], '2000');
     expect(getSettings().workspace.refreshInterval).toBe(2000);
 
     await click(q('[data-reset-layout]'));

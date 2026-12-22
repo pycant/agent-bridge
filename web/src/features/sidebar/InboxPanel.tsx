@@ -53,6 +53,7 @@ import {
   useSidebarFilter,
 } from './filterStore';
 import { CheckIcon, ChevronIcon } from './icons';
+import { Select } from '../../ui/Select';
 
 /* ------------------------------------------------------------------ */
 /* Session-persistent group/sort (kept while the app is open)          */
@@ -440,71 +441,56 @@ export function InboxPanel() {
           onChange={(e) => { setQDraft(e.target.value); setQuery(e.target.value); }}
           onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); listRef.current?.focus(); } }}
         />
-        <label className="select-like" title={t('sidebar.filters')}>
+        <div className="select-like" title={t('sidebar.filters')}>
           <span>{t('field.project.label')}</span>
-          <select
-            aria-label={t('field.project.label')}
-            data-testid="inbox-filter-project"
+          <Select
+            ariaLabel={t('field.project.label')}
+            testId="inbox-filter-project"
             value={filter.project ?? ''}
-            onChange={(e) => setFilter({ project: e.target.value || undefined })}
-          >
-            <option value="">{t('projects.all')}</option>
-            {projectOptions.map((p) => <option key={p} value={p}>{p}</option>)}
-          </select>
-          <ChevronIcon />
-        </label>
-        <label className="select-like">
+            onChange={(v) => setFilter({ project: v || undefined })}
+            options={[{ value: '', label: t('projects.all') }, ...projectOptions.map((p) => ({ value: p, label: p }))]}
+          />
+        </div>
+        <div className="select-like">
           <span>{t('field.branch.label')}</span>
-          <select
-            aria-label={t('field.branch.label')}
-            data-testid="inbox-filter-branch"
+          <Select
+            ariaLabel={t('field.branch.label')}
+            testId="inbox-filter-branch"
             value={filter.branch ?? ''}
-            onChange={(e) => setFilter({ branch: e.target.value || undefined, task: undefined })}
-          >
-            <option value="">{t('common.all')}</option>
-            {branchOptions.map((b) => <option key={b} value={b}>{b}</option>)}
-          </select>
-          <ChevronIcon />
-        </label>
-        <label className="select-like">
+            onChange={(v) => setFilter({ branch: v || undefined, task: undefined })}
+            options={[{ value: '', label: t('common.all') }, ...branchOptions.map((b) => ({ value: b, label: b }))]}
+          />
+        </div>
+        <div className="select-like">
           <span>{t('field.task.label')}</span>
-          <select
-            aria-label={t('field.task.label')}
-            data-testid="inbox-filter-task"
+          <Select
+            ariaLabel={t('field.task.label')}
+            testId="inbox-filter-task"
             value={filter.task ?? ''}
-            onChange={(e) => setFilter({ task: e.target.value || undefined })}
-          >
-            <option value="">{t('common.all')}</option>
-            {taskOptions.map((tk) => <option key={tk} value={tk}>{tk}</option>)}
-          </select>
-          <ChevronIcon />
-        </label>
-        <label className="select-like">
+            onChange={(v) => setFilter({ task: v || undefined })}
+            options={[{ value: '', label: t('common.all') }, ...taskOptions.map((tk) => ({ value: tk, label: tk }))]}
+          />
+        </div>
+        <div className="select-like">
           <span>{t('sidebar.agents')}</span>
-          <select
-            aria-label={t('sidebar.agents')}
-            data-testid="inbox-filter-agent"
+          <Select
+            ariaLabel={t('sidebar.agents')}
+            testId="inbox-filter-agent"
             value={filter.agent ?? ''}
-            onChange={(e) => setAgentFilter(e.target.value || null)}
-          >
-            <option value="">{t('sidebar.filter.allAgents')}</option>
-            {agentOptions.map((a) => <option key={a} value={a}>{a}</option>)}
-          </select>
-          <ChevronIcon />
-        </label>
-        <label className="select-like">
+            onChange={(v) => setAgentFilter(v || null)}
+            options={[{ value: '', label: t('sidebar.filter.allAgents') }, ...agentOptions.map((a) => ({ value: a, label: a }))]}
+          />
+        </div>
+        <div className="select-like">
           <span>{t('field.kind.label')}</span>
-          <select
-            aria-label={t('field.kind.label')}
-            data-testid="inbox-filter-kind"
+          <Select
+            ariaLabel={t('field.kind.label')}
+            testId="inbox-filter-kind"
             value={filter.kind ?? ''}
-            onChange={(e) => setKindFilter(e.target.value || null)}
-          >
-            <option value="">{t('sidebar.filter.allKinds')}</option>
-            {KINDS.map((k: Kind) => <option key={k} value={k}>{k}</option>)}
-          </select>
-          <ChevronIcon />
-        </label>
+            onChange={(v) => setKindFilter(v || null)}
+            options={[{ value: '', label: t('sidebar.filter.allKinds') }, ...KINDS.map((k: Kind) => ({ value: k, label: k }))]}
+          />
+        </div>
         <button
           type="button"
           className={`chip${filter.unreadOnly ? ' on' : ''}`}
@@ -535,30 +521,26 @@ export function InboxPanel() {
         >
           {selState === 'some' ? <span className="dash" /> : <CheckIcon />}
         </button>
-        <label className="select-like" title={t('inbox.group.label')}>
+        <div className="select-like" title={t('inbox.group.label')}>
           <span>{t('inbox.group.label')}</span>
-          <select
-            aria-label={t('inbox.group.label')}
-            data-testid="inbox-group-by"
+          <Select
+            ariaLabel={t('inbox.group.label')}
+            testId="inbox-group-by"
             value={groupBy}
-            onChange={(e) => setGroupBy(e.target.value as GroupBy)}
-          >
-            {GROUP_BY_VALUES.map((g) => <option key={g} value={g}>{t(`inbox.group.${g}`)}</option>)}
-          </select>
-          <ChevronIcon />
-        </label>
-        <label className="select-like" title={t('inbox.sort.label')}>
+            onChange={(v) => setGroupBy(v as GroupBy)}
+            options={GROUP_BY_VALUES.map((g) => ({ value: g, label: t(`inbox.group.${g}`) }))}
+          />
+        </div>
+        <div className="select-like" title={t('inbox.sort.label')}>
           <span>{t('inbox.sort.label')}</span>
-          <select
-            aria-label={t('inbox.sort.label')}
-            data-testid="inbox-sort-by"
+          <Select
+            ariaLabel={t('inbox.sort.label')}
+            testId="inbox-sort-by"
             value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as SortBy)}
-          >
-            {SORT_BY_VALUES.map((s) => <option key={s} value={s}>{t(`inbox.sort.${s}`)}</option>)}
-          </select>
-          <ChevronIcon />
-        </label>
+            onChange={(v) => setSortBy(v as SortBy)}
+            options={SORT_BY_VALUES.map((s) => ({ value: s, label: t(`inbox.sort.${s}`) }))}
+          />
+        </div>
       </div>
 
       {selected.size > 0 ? (

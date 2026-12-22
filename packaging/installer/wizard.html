@@ -115,11 +115,21 @@
   .code b { color: var(--ink); font-weight: 400; }
   .warnlist { margin: 8px 0 0; padding: 0 0 0 16px; color: var(--warn); font-size: 11px; line-height: 1.6; }
   .hidden { display: none !important; }
+  /* Hosted in the native Electron setup window (bridgeDesktop preload): the window IS the
+     wizard — fill it edge to edge instead of drawing a rounded card inside another frame. */
+  html.embedded, html.embedded body { height: 100%; }
+  html.embedded body { display: block; padding: 0; background: var(--win); background-image: none; }
+  html.embedded .win {
+    width: 100%; max-width: none; height: 100vh; min-height: 0;
+    border: 0; border-radius: 0; box-shadow: none;
+  }
+  html.embedded .topline { height: 44px; }
   @media (max-width: 760px) {
     .win { grid-template-columns: 1fr; }
     .rail { display: none; }
   }
 </style>
+<script>if (window.bridgeDesktop && window.bridgeDesktop.isDesktop) document.documentElement.classList.add('embedded');</script>
 </head>
 <body>
 <div class="win">

@@ -18,6 +18,7 @@ import { api, toBridgeApiError } from '../../api/client';
 import { actions, getAppState } from '../../core/appStore';
 import { useSavedViews } from '../../core/savedViews';
 import { useLocale, type TranslateParams } from '../../i18n/i18n';
+import { Select } from '../../ui/Select';
 import {
   bumpPluginReload,
   loadPluginSettings,
@@ -364,17 +365,15 @@ function PluginSettingsForm({ plugin: p, t }: PluginSettingsFormProps) {
         <div className="pf-row" key={key} data-field={key}>
           <label className="pf-label" htmlFor={inputId}>{label}</label>
           <div className="pf-ctl">
-            <select
+            <Select
               id={inputId}
               className="select"
-              data-field-select={key}
+              dataAttrs={{ 'data-field-select': key }}
+              ariaLabel={label}
               value={val === undefined || val === null ? '' : String(val)}
-              onChange={(e) => setVal(key, e.target.value)}
-            >
-              {opts.map((o) => (
-                <option key={o.value} value={o.value}>{o.label}</option>
-              ))}
-            </select>
+              onChange={(v) => setVal(key, v)}
+              options={opts.map((o) => ({ value: o.value, label: o.label }))}
+            />
             {help}
             {errEl}
           </div>

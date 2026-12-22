@@ -16,6 +16,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { actions, useAppStore } from '../../core/appStore';
+import { Select } from '../../ui/Select';
 import {
   DEFAULT_PROFILE,
   DEFAULT_WEIGHTS,
@@ -157,17 +158,16 @@ export function CandidatesSection() {
 
       <div className="cand-editor-head">
         <span className="tiny">{t('candidatesSettings.editingFor')}</span>
-        <select
-          data-cand-target="1"
-          aria-label={t('candidatesSettings.editingFor')}
+        <Select
+          dataAttrs={{ 'data-cand-target': '1' }}
+          ariaLabel={t('candidatesSettings.editingFor')}
           value={effectiveTarget}
-          onChange={(e) => setTarget(e.target.value)}
-        >
-          <option value="defaults">{t('candidatesSettings.editingForDefaults')}</option>
-          {perspectiveOptions.map((code) => (
-            <option key={code} value={code}>{code}</option>
-          ))}
-        </select>
+          onChange={(v) => setTarget(v)}
+          options={[
+            { value: 'defaults', label: t('candidatesSettings.editingForDefaults') },
+            ...perspectiveOptions.map((code) => ({ value: code, label: code })),
+          ]}
+        />
         <span className="tiny">{t('candidatesSettings.editingForHint')}</span>
       </div>
 

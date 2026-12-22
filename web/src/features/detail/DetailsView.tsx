@@ -13,6 +13,7 @@ import { useSettings } from '../../settings/settingsStore';
 import { formatDateTime, useLocale } from '../../i18n/i18n';
 import type { Conversation } from '../../api/types';
 import type { ViewProps } from '../../core/registry';
+import { Select } from '../../ui/Select';
 import {
   grantCandidates,
   mapApiError,
@@ -714,29 +715,31 @@ export function DetailsView({ viewKey }: ViewProps) {
                         <i aria-hidden="true"> *</i>
                       </span>
                     </label>
-                    <select id="grant-to" data-testid="grant-to" value={grantTo} onChange={(e) => setGrantTo(e.target.value)}>
-                      <option value="">—</option>
-                      {grantOptions.map((x) => (
-                        <option key={x} value={x}>
-                          {x}
-                        </option>
-                      ))}
-                    </select>
+                    <Select
+                      id="grant-to"
+                      testId="grant-to"
+                      ariaLabel={t('details.grantTo')}
+                      value={grantTo}
+                      onChange={setGrantTo}
+                      options={[{ value: '', label: '—' }, ...grantOptions.map((x) => ({ value: x, label: x }))]}
+                    />
                   </div>
                   <div className="two">
                     <div className="field">
                       <label className="lbl" htmlFor="grant-scope">
                         <span>{t('details.grantScope')}</span>
                       </label>
-                      <select
+                      <Select
                         id="grant-scope"
-                        data-testid="grant-scope"
+                        testId="grant-scope"
+                        ariaLabel={t('details.grantScope')}
                         value={grantScope}
-                        onChange={(e) => setGrantScope(e.target.value === 'delete' ? 'delete' : 'revise')}
-                      >
-                        <option value="revise">revise</option>
-                        <option value="delete">delete</option>
-                      </select>
+                        onChange={(v) => setGrantScope(v === 'delete' ? 'delete' : 'revise')}
+                        options={[
+                          { value: 'revise', label: 'revise' },
+                          { value: 'delete', label: 'delete' },
+                        ]}
+                      />
                     </div>
                     <div className="field">
                       <label className="lbl" htmlFor="grant-for">
@@ -797,33 +800,32 @@ export function DetailsView({ viewKey }: ViewProps) {
                         <i aria-hidden="true"> *</i>
                       </span>
                     </label>
-                    <select id="revoke-to" data-testid="revoke-to" value={revokeTo} onChange={(e) => setRevokeTo(e.target.value)}>
-                      <option value="">—</option>
-                      {revokeOptions.map((x) => (
-                        <option key={x} value={x}>
-                          {x}
-                        </option>
-                      ))}
-                    </select>
+                    <Select
+                      id="revoke-to"
+                      testId="revoke-to"
+                      ariaLabel={t('details.grantTo')}
+                      value={revokeTo}
+                      onChange={setRevokeTo}
+                      options={[{ value: '', label: '—' }, ...revokeOptions.map((x) => ({ value: x, label: x }))]}
+                    />
                     {revokeOptions.length === 0 && <div className="hint">{t('common.none')}</div>}
                   </div>
                   <div className="field">
                     <label className="lbl" htmlFor="revoke-scope">
                       <span>{t('details.grantScope')}</span>
                     </label>
-                    <select
+                    <Select
                       id="revoke-scope"
-                      data-testid="revoke-scope"
+                      testId="revoke-scope"
+                      ariaLabel={t('details.grantScope')}
                       value={revokeScope}
-                      onChange={(e) => {
-                        const v = e.target.value;
-                        setRevokeScope(v === 'revise' || v === 'delete' ? v : '');
-                      }}
-                    >
-                      <option value="">{t('common.all')}</option>
-                      <option value="revise">revise</option>
-                      <option value="delete">delete</option>
-                    </select>
+                      onChange={(v) => setRevokeScope(v === 'revise' || v === 'delete' ? v : '')}
+                      options={[
+                        { value: '', label: t('common.all') },
+                        { value: 'revise', label: 'revise' },
+                        { value: 'delete', label: 'delete' },
+                      ]}
+                    />
                   </div>
                   {dialogError && (
                     <div className="dlg-err field-error" role="alert" data-testid="revoke-error">

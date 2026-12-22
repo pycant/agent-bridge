@@ -7,6 +7,7 @@
 
 import type { TranslateParams } from '../../i18n/i18n';
 import { useLocale } from '../../i18n/i18n';
+import { Select } from '../../ui/Select';
 import { actions } from '../../core/appStore';
 import {
   GROUP_BY_VALUES,
@@ -54,74 +55,106 @@ export function WorkspaceSection({ onClose }: WorkspaceSectionProps) {
 
       <div className="set-field">
         <span>{t('workspaceSettings.defaultPreset')}</span>
-        <select aria-label={t('workspaceSettings.defaultPreset')} value={w.defaultPreset} onChange={(e) => patch({ defaultPreset: e.target.value as PresetName })}>
-          <option value="Triage">Triage</option>
-          <option value="Explore">Explore</option>
-          <option value="Review">Review</option>
-        </select>
+        <Select
+          ariaLabel={t('workspaceSettings.defaultPreset')}
+          value={w.defaultPreset}
+          onChange={(v) => patch({ defaultPreset: v as PresetName })}
+          options={[
+            { value: 'Triage', label: 'Triage' },
+            { value: 'Explore', label: 'Explore' },
+            { value: 'Review', label: 'Review' },
+          ]}
+        />
       </div>
 
       <div className="set-field">
         <span>{t('workspaceSettings.restoreTabs')}</span>
-        <select aria-label={t('workspaceSettings.restoreTabs')} value={w.restoreTabs} onChange={(e) => patch({ restoreTabs: e.target.value as RestoreTabs })}>
-          <option value="always">{t('workspaceSettings.restoreTabs.always')}</option>
-          <option value="last">{t('workspaceSettings.restoreTabs.last')}</option>
-          <option value="never">{t('workspaceSettings.restoreTabs.never')}</option>
-        </select>
+        <Select
+          ariaLabel={t('workspaceSettings.restoreTabs')}
+          value={w.restoreTabs}
+          onChange={(v) => patch({ restoreTabs: v as RestoreTabs })}
+          options={[
+            { value: 'always', label: t('workspaceSettings.restoreTabs.always') },
+            { value: 'last', label: t('workspaceSettings.restoreTabs.last') },
+            { value: 'never', label: t('workspaceSettings.restoreTabs.never') },
+          ]}
+        />
       </div>
 
       <div className="set-field">
         <span>{t('workspaceSettings.defaultGroupBy')}</span>
-        <select aria-label={t('workspaceSettings.defaultGroupBy')} value={w.defaultGroupBy} onChange={(e) => patch({ defaultGroupBy: e.target.value as GroupBy })}>
-          {GROUP_BY_VALUES.map((g) => (
-            <option key={g} value={g}>{t(`inbox.group.${g}`)}</option>
-          ))}
-        </select>
+        <Select
+          ariaLabel={t('workspaceSettings.defaultGroupBy')}
+          value={w.defaultGroupBy}
+          onChange={(v) => patch({ defaultGroupBy: v as GroupBy })}
+          options={GROUP_BY_VALUES.map((g) => ({ value: g, label: t(`inbox.group.${g}`) }))}
+        />
       </div>
 
       <div className="set-field">
         <span>{t('workspaceSettings.defaultSort')}</span>
-        <select aria-label={t('workspaceSettings.defaultSort')} value={w.defaultSort} onChange={(e) => patch({ defaultSort: e.target.value as SortBy })}>
-          {SORT_BY_VALUES.map((s) => (
-            <option key={s} value={s}>{t(`inbox.sort.${s}` as 'inbox.sort.newest')}</option>
-          ))}
-        </select>
+        <Select
+          ariaLabel={t('workspaceSettings.defaultSort')}
+          value={w.defaultSort}
+          onChange={(v) => patch({ defaultSort: v as SortBy })}
+          options={SORT_BY_VALUES.map((s) => ({ value: s, label: t(`inbox.sort.${s}` as 'inbox.sort.newest') }))}
+        />
       </div>
 
       <div className="set-field">
         <span>{t('workspaceSettings.digestLimit')}</span>
-        <select aria-label={t('workspaceSettings.digestLimit')} value={w.digestLimit} onChange={(e) => patch({ digestLimit: Number(e.target.value) as WorkspaceSettings['digestLimit'] })}>
-          <option value={4}>4</option>
-          <option value={8}>8</option>
-          <option value={12}>12</option>
-        </select>
+        <Select
+          ariaLabel={t('workspaceSettings.digestLimit')}
+          value={String(w.digestLimit)}
+          onChange={(v) => patch({ digestLimit: Number(v) as WorkspaceSettings['digestLimit'] })}
+          options={[
+            { value: '4', label: '4' },
+            { value: '8', label: '8' },
+            { value: '12', label: '12' },
+          ]}
+        />
       </div>
 
       <div className="set-field">
         <span>{t('workspaceSettings.refreshInterval')}</span>
-        <select aria-label={t('workspaceSettings.refreshInterval')} value={w.refreshInterval} onChange={(e) => setRefresh(Number(e.target.value) as RefreshInterval)}>
-          <option value={5000}>{t('workspaceSettings.refreshInterval.sec', { n: 5 })}</option>
-          <option value={2000}>{t('workspaceSettings.refreshInterval.sec', { n: 2 })}</option>
-          <option value={10000}>{t('workspaceSettings.refreshInterval.sec', { n: 10 })}</option>
-          <option value={0}>{t('workspaceSettings.refreshInterval.manual')}</option>
-        </select>
+        <Select
+          ariaLabel={t('workspaceSettings.refreshInterval')}
+          value={String(w.refreshInterval)}
+          onChange={(v) => setRefresh(Number(v) as RefreshInterval)}
+          options={[
+            { value: '5000', label: t('workspaceSettings.refreshInterval.sec', { n: 5 }) },
+            { value: '2000', label: t('workspaceSettings.refreshInterval.sec', { n: 2 }) },
+            { value: '10000', label: t('workspaceSettings.refreshInterval.sec', { n: 10 }) },
+            { value: '0', label: t('workspaceSettings.refreshInterval.manual') },
+          ]}
+        />
       </div>
 
       <div className="set-field">
         <span>{t('workspaceSettings.showCandidates')}</span>
-        <select aria-label={t('workspaceSettings.showCandidates')} value={w.showCandidates} onChange={(e) => patch({ showCandidates: Number(e.target.value) as ShowCandidates })}>
-          <option value={3}>{t('workspaceSettings.showCandidates.top3')}</option>
-          <option value={1}>{t('workspaceSettings.showCandidates.top1')}</option>
-          <option value={0}>{t('workspaceSettings.showCandidates.off')}</option>
-        </select>
+        <Select
+          ariaLabel={t('workspaceSettings.showCandidates')}
+          value={String(w.showCandidates)}
+          onChange={(v) => patch({ showCandidates: Number(v) as ShowCandidates })}
+          options={[
+            { value: '3', label: t('workspaceSettings.showCandidates.top3') },
+            { value: '1', label: t('workspaceSettings.showCandidates.top1') },
+            { value: '0', label: t('workspaceSettings.showCandidates.off') },
+          ]}
+        />
       </div>
 
       <div className="set-field">
         <span>{t('workspaceSettings.confirmDelete')}</span>
-        <select aria-label={t('workspaceSettings.confirmDelete')} value={w.confirmDelete} onChange={(e) => patch({ confirmDelete: e.target.value as ConfirmDelete })}>
-          <option value="always">{t('workspaceSettings.confirmDelete.always')}</option>
-          <option value="nonempty">{t('workspaceSettings.confirmDelete.nonempty')}</option>
-        </select>
+        <Select
+          ariaLabel={t('workspaceSettings.confirmDelete')}
+          value={w.confirmDelete}
+          onChange={(v) => patch({ confirmDelete: v as ConfirmDelete })}
+          options={[
+            { value: 'always', label: t('workspaceSettings.confirmDelete.always') },
+            { value: 'nonempty', label: t('workspaceSettings.confirmDelete.nonempty') },
+          ]}
+        />
       </div>
 
       <div className="set-actions">

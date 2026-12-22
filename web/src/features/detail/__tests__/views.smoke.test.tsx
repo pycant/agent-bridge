@@ -33,6 +33,21 @@ function setValue(el: Element | null, value: string): void {
 
 const q = (sel: string): HTMLElement | null => container.querySelector(sel);
 
+/** Open a custom <Select> trigger and pick the option with the given value. */
+async function choose(el: Element | null, value: string): Promise<void> {
+  if (!el) throw new Error('select trigger not found');
+  await act(async () => {
+    (el as HTMLElement).click();
+  });
+  await flush();
+  const opt = document.querySelector(`.sel-menu [data-value="${value}"]`) as HTMLElement | null;
+  if (!opt) throw new Error(`option not found: ${value}`);
+  await act(async () => {
+    opt.click();
+  });
+  await flush();
+}
+
 async function flush(): Promise<void> {
   await act(async () => {
     await new Promise((r) => setTimeout(r, 0));
@@ -88,9 +103,7 @@ describe('EditView (new message)', () => {
     expect(getAppState().snapshot!.conversations.length).toBe(before);
 
     // fix fields: add HUMAN chip, subject, body
-    await act(async () => {
-      setValue(q('[data-testid="to-add-select"]'), 'HUMAN');
-    });
+    await choose(q('[data-testid="to-add-select"]'), 'HUMAN');
     await act(async () => {
       setValue(q('[data-testid="field-subject"]'), 'Smoke test message');
       setValue(q('[data-testid="field-body"]'), 'Conclusion first.\n\nDetails after.');

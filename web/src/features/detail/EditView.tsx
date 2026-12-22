@@ -15,6 +15,7 @@ import { KINDS, PRIORITIES, cpLen, getFieldLimits, validateConversationDraft } f
 import { localizedFieldSchema, useLocale } from '../../i18n/i18n';
 import type { Conversation, ConflictDetails, FieldSchemaField } from '../../api/types';
 import type { ViewProps } from '../../core/registry';
+import { Select } from '../../ui/Select';
 import {
   applyConflictChoice,
   buildCreatePayload,
@@ -626,22 +627,19 @@ export function EditView({ viewKey }: ViewProps) {
                   </button>
                 </span>
               ))}
-              <select
+              <Select
                 className="to-add-select"
-                aria-label={t('edit.toPlaceholder')}
-                data-testid="to-add-select"
+                ariaLabel={t('edit.toPlaceholder')}
+                testId="to-add-select"
                 value=""
-                onChange={(e) => {
-                  if (e.target.value) addTo(e.target.value);
+                onChange={(v) => {
+                  if (v) addTo(v);
                 }}
-              >
-                <option value="">+ {t('field.to.label')}</option>
-                {toOptions.map((name) => (
-                  <option key={name} value={name}>
-                    {name}
-                  </option>
-                ))}
-              </select>
+                options={[
+                  { value: '', label: `+ ${t('field.to.label')}` },
+                  ...toOptions.map((name) => ({ value: name, label: name })),
+                ]}
+              />
             </div>
             {!showToDesc && (
               <div className="to-desc-toggle">
@@ -685,18 +683,14 @@ export function EditView({ viewKey }: ViewProps) {
                   {req('kind')}
                 </span>
               </label>
-              <select
-                data-testid="field-kind"
+              <Select
+                testId="field-kind"
+                ariaLabel={t('field.kind.label')}
                 value={form.kind}
                 title={hintOf('kind')}
-                onChange={(e) => update({ kind: e.target.value })}
-              >
-                {(meta('kind')?.enum ?? [...KINDS]).map((k) => (
-                  <option key={k} value={k}>
-                    {k}
-                  </option>
-                ))}
-              </select>
+                onChange={(v) => update({ kind: v })}
+                options={(meta('kind')?.enum ?? [...KINDS]).map((k) => ({ value: k, label: k }))}
+              />
               {errorLine('kind')}
             </div>
             <div className={`field${errors.priority ? ' invalid' : ''}`} data-field="priority">
@@ -706,18 +700,14 @@ export function EditView({ viewKey }: ViewProps) {
                   {req('priority')}
                 </span>
               </label>
-              <select
-                data-testid="field-priority"
+              <Select
+                testId="field-priority"
+                ariaLabel={t('field.priority.label')}
                 value={form.priority}
                 title={hintOf('priority')}
-                onChange={(e) => update({ priority: e.target.value })}
-              >
-                {(meta('priority')?.enum ?? [...PRIORITIES]).map((p) => (
-                  <option key={p} value={p}>
-                    {p}
-                  </option>
-                ))}
-              </select>
+                onChange={(v) => update({ priority: v })}
+                options={(meta('priority')?.enum ?? [...PRIORITIES]).map((p) => ({ value: p, label: p }))}
+              />
               {errorLine('priority')}
             </div>
           </div>
