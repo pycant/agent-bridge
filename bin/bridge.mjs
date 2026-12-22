@@ -1813,6 +1813,7 @@ function runRetire(dir, options) {
 
 function runCreate(dir, options) {
   const asName = asOption(options);
+  if (!asName) throw new BridgeError('E_USAGE', 'missing --as (or env BRIDGE_AS)');
   const from = optionalStr(options, 'from') || asName;
   if (asName && from && normActor(from) !== normActor(asName)) {
     throw new BridgeError('E_FORBIDDEN', `--from (${from}) must equal --as (${asName})`, {

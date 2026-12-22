@@ -775,6 +775,11 @@ test('identity: BRIDGE_AS fills --as; --from must equal --as; MCP fixed agent re
   assert.equal(ev.from, 'main');
   assert.equal(ev.actor.name, 'main');
 
+  // --from alone is not enough: --as (or BRIDGE_AS) is required
+  const fromOnly = spawnSync(process.execPath, [BIN, 'create', '--from', 'dev', '--to', 'main', '--kind', 'task', '--project', 'studio', '--branch', 'ep/x', '--task', 't1', '--subject', 'no as', '--body', '结论：x', '--dir', d, '--json'], { encoding: 'utf8', env: { ...process.env, BRIDGE_AS: '' } });
+  assert.equal(fromOnly.status, 1);
+  assert.match(fromOnly.stdout, /missing --as/);
+
   // --as dev --from main is rejected (exit 6); equal is allowed
   const spoof = cli(d, ['create', '--as', 'dev', '--from', 'main', '--to', 'main', '--kind', 'task', '--project', 'studio', '--branch', 'ep/x', '--task', 't1', '--subject', 'spoof', '--body', '结论：spoof']);
   assert.equal(spoof.code, 6);
