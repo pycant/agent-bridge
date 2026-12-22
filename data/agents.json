@@ -9,7 +9,7 @@
       "scopes": [],
       "manager": null,
       "registeredAt": "2026-12-22T04:40:05.451Z",
-      "lastSeenAt": "2026-12-22T04:40:15.748Z",
+      "lastSeenAt": "2026-12-22T04:59:04.380Z",
       "status": "active"
     },
     {
@@ -23,7 +23,7 @@
       ],
       "manager": "main",
       "registeredAt": "2026-12-22T04:40:05.618Z",
-      "lastSeenAt": "2026-12-22T04:53:58.825Z",
+      "lastSeenAt": "2026-12-22T04:59:04.546Z",
       "status": "active"
     },
     {
@@ -51,7 +51,7 @@
       ],
       "manager": null,
       "registeredAt": "2026-12-22T04:49:07.178Z",
-      "lastSeenAt": "2026-12-22T04:49:31.795Z",
+      "lastSeenAt": "2026-12-22T04:57:01.417Z",
       "status": "active"
     }
   ]
