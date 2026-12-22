@@ -87,7 +87,7 @@ function stepLabels() {
         '写入 Web 界面与图标',
         '安装参考插件到数据目录',
         '写入卸载程序与说明',
-        IS_CLI ? '添加到用户 PATH（bridge 入口）' : '写入 GUI 启动器与卸载程序',
+        IS_CLI ? '添加到用户 PATH（bridge 入口）' : '写入桌面应用与卸载程序',
         IS_CLI ? '创建快捷方式并注册卸载信息' : '创建快捷方式并注册卸载信息',
       ]
     : [
@@ -95,7 +95,7 @@ function stepLabels() {
         '复制运行时 (bridge.exe)',
         '写入 Web 界面与图标',
         '安装参考插件到数据目录',
-        '写入 GUI 启动器与卸载程序',
+        '写入桌面应用（Electron 窗口）与卸载程序',
         '创建桌面 / 开始菜单快捷方式',
         '注册卸载信息',
       ];
@@ -216,7 +216,7 @@ function copyPayloadToInstall(payloadKeys, installDir) {
     else if (rel.startsWith('web/')) dest = path.join(installDir, 'web', 'dist', ...rel.slice('web/'.length).split('/'));
     else if (rel.startsWith('bin/') || rel.startsWith('examples/')) dest = path.join(installDir, rel);
     else if (['icon.ico', 'README.txt', 'uninstall.cmd'].includes(rel)) dest = path.join(installDir, rel);
-    else if (rel === 'agent-bridge-gui.exe') { if (!IS_CLI) dest = path.join(installDir, rel); }
+    else if (rel.startsWith('gui/')) { if (!IS_CLI) dest = path.join(installDir, 'gui', ...rel.slice('gui/'.length).split('/')); }
     else if (rel === 'uninstall.ps1') { if (!IS_CLI) dest = path.join(installDir, rel); }
     if (!dest) continue;
     fs.mkdirSync(path.dirname(dest), { recursive: true });
@@ -339,8 +339,9 @@ async function performInstall(opts) {
         fs.writeFileSync(path.join(installDir, 'uninstall.ps1'), ps1, 'utf8');
         return 'uninstall.cmd + uninstall.ps1';
       }
-      const keys = keysAll.filter((k) => k === 'payload/agent-bridge-gui.exe' || k === 'payload/uninstall.ps1' || k === 'payload/uninstall.cmd');
-      let n = 0;
+      const guiKeys = keysAll.filter((k) => k.startsWith('payload/gui/'));
+      const keys = keysAll.filter((k) => k === 'payload/uninstall.ps1' || k === 'payload/uninstall.cmd');
+      const n = copyPayloadToInstall(guiKeys, installDir);
       for (const k of keys) {
         const rel = k.slice('payload/'.length);
         let data = assetPayload(k);
@@ -349,9 +350,11 @@ async function performInstall(opts) {
         }
         const dest = path.join(installDir, rel);
         fs.writeFileSync(dest, data);
-        n++;
       }
-      return 'agent-bridge-gui.exe (GUI 启动器) + uninstall.cmd + uninstall.ps1';
+      // remove a legacy root-level launcher from earlier 1.0.0 installs
+      const legacyExe = path.join(installDir, 'agent-bridge-gui.exe');
+      if (fs.existsSync(legacyExe)) { try { fs.unlinkSync(legacyExe); } catch { /* ignore */ } }
+      return `桌面应用 gui\\agent-bridge-gui.exe（${n} 个文件）+ uninstall.cmd + uninstall.ps1`;
     });
 
     if (IS_CLI) {
@@ -404,7 +407,7 @@ async function performInstall(opts) {
               desktop: opt.desktopShortcut,
               startMenu: opt.startMenuShortcut,
               linkName: 'Agent Bridge.lnk',
-              target: path.join(installDir, 'agent-bridge-gui.exe'),
+              target: path.join(installDir, 'gui', 'agent-bridge-gui.exe'),
               args: '',
               workDir: installDir,
               icon: path.join(installDir, 'icon.ico'),
@@ -424,7 +427,7 @@ async function performInstall(opts) {
             installDir,
             iconPath: path.join(installDir, 'icon.ico'),
             uninstallPs1: path.join(installDir, 'uninstall.ps1'),
-            estimatedKb: 90 * 1024,
+            estimatedKb: 330 * 1024,
           });
           return '已注册到 Windows 应用列表';
         } catch (e) {
@@ -471,7 +474,7 @@ async function performInstall(opts) {
       cliUsage: IS_CLI
         ? ['bridge', 'bridge help --all', 'bridge register --code me', 'bridge digest --agent me', 'bridge serve --port 4173']
         : [],
-      guiLaunch: IS_CLI ? '' : path.join(installDir, 'agent-bridge-gui.exe'),
+      guiLaunch: IS_CLI ? '' : path.join(installDir, 'gui', 'agent-bridge-gui.exe'),
     };
     state.done = true;
     state.installing = false;
@@ -488,7 +491,7 @@ async function performInstall(opts) {
 }
 
 function launchGui(installDir) {
-  const exe = path.join(installDir, 'agent-bridge-gui.exe');
+  const exe = path.join(installDir, 'gui', 'agent-bridge-gui.exe');
   if (!fs.existsSync(exe)) throw new Error('launcher not found: ' + exe);
   const child = spawn(exe, [], { detached: true, stdio: 'ignore', windowsHide: false });
   child.unref();

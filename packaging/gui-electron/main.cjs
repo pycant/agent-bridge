@@ -1,0 +1,303 @@
+'use strict';
+/**
+ * agent-bridge desktop shell — Electron main process.
+ *
+ * Shipped as <installDir>/gui/agent-bridge-gui.exe (+ resources/app = this folder).
+ * On launch it:
+ *   1. shows the splash window immediately (no browser, no address bar);
+ *   2. reuses a running local `bridge serve` (ports 4173-4182, /api/health) or
+ *      spawns <installDir>/bin/bridge.exe serve --port <free port>;
+ *   3. loads the bundled web UI (http://127.0.0.1:<port>/) into the same window;
+ *   4. kills the service it started when the app quits.
+ *
+ * Env overrides (testing / dev):
+ *   BRIDGE_RUNTIME_EXE   explicit path to bridge.exe
+ *   BRIDGE_INSTALL_DIR   explicit install root (folder containing bin/ and web/)
+ *   BRIDGE_GUI_DEVTOOLS=1  enable F12 / Ctrl+Shift+I devtools
+ */
+
+const { app, BrowserWindow, Menu, shell } = require('electron');
+const path = require('node:path');
+const fs = require('node:fs');
+const os = require('node:os');
+const http = require('node:http');
+const { spawn } = require('node:child_process');
+
+const APP_TITLE = 'Agent Bridge';
+const APP_USER_MODEL_ID = 'com.agentbridge.desktop';
+const PORTS = [4173, 4174, 4175, 4176, 4177, 4178, 4179, 4180, 4181, 4182];
+const HEALTH_TIMEOUT_MS = 350;
+const SPAWN_WAIT_MS = 9000;
+const DARK_BG = '#111110';
+const DEVTOOLS = String(process.env.BRIDGE_GUI_DEVTOOLS || '') === '1';
+
+let mainWindow = null;
+let serviceChild = null;
+let servicePort = 0;
+let startupDone = false;
+let quitting = false;
+let logFile = '';
+
+/* ------------------------------------------------------------------ */
+/* Logging                                                             */
+/* ------------------------------------------------------------------ */
+function initLog() {
+  try {
+    const base = path.join(process.env.LOCALAPPDATA || os.homedir(), 'agent-bridge');
+    fs.mkdirSync(base, { recursive: true });
+    logFile = path.join(base, 'gui.log');
+    // rotate if it gets large
+    try {
+      const st = fs.statSync(logFile);
+      if (st.size > 512 * 1024) fs.renameSync(logFile, logFile + '.1');
+    } catch { /* first run */ }
+  } catch {
+    logFile = '';
+  }
+}
+function logLine(msg) {
+  if (!logFile) return;
+  try {
+    fs.appendFileSync(logFile, `[${new Date().toISOString()}] ${msg}\n`, 'utf8');
+  } catch { /* ignore */ }
+}
+function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
+
+/* ------------------------------------------------------------------ */
+/* Runtime discovery                                                   */
+/* ------------------------------------------------------------------ */
+function resolveRuntime() {
+  const envExe = process.env.BRIDGE_RUNTIME_EXE;
+  const envDir = process.env.BRIDGE_INSTALL_DIR;
+  if (envExe && fs.existsSync(envExe)) {
+    const exe = path.resolve(envExe);
+    const installDir = envDir ? path.resolve(envDir) : path.resolve(path.dirname(exe), '..');
+    return { exe, installDir };
+  }
+  const exeDir = path.dirname(process.execPath);
+  const candidates = [];
+  if (envDir) candidates.push(path.resolve(envDir));
+  candidates.push(path.resolve(exeDir, '..'));                 // <installDir>/gui/<exe>
+  candidates.push(path.resolve(exeDir, '..', '..'));           // dev: node_modules/electron/dist/electron.exe
+  candidates.push(path.resolve(__dirname, '..', '..'));        // dev: repo root next to packaging/
+  for (const dir of candidates) {
+    const exe = path.join(dir, 'bin', 'bridge.exe');
+    if (fs.existsSync(exe)) return { exe, installDir: dir };
+  }
+  return { exe: '', installDir: '' };
+}
+
+/* ------------------------------------------------------------------ */
+/* Local service                                                       */
+/* ------------------------------------------------------------------ */
+function probeHealth(port, timeoutMs) {
+  return new Promise((resolve) => {
+    let settled = false;
+    const done = (v) => { if (!settled) { settled = true; resolve(v); } };
+    const req = http.get({ host: '127.0.0.1', port, path: '/api/health', timeout: timeoutMs }, (res) => {
+      let body = '';
+      res.setEncoding('utf8');
+      res.on('data', (c) => { if (body.length < 4096) body += c; });
+      res.on('end', () => {
+        try {
+          const j = JSON.parse(body);
+          done(res.statusCode === 200 && !!j && j.ok === true);
+        } catch { done(false); }
+      });
+      res.on('error', () => done(false));
+    });
+    req.on('timeout', () => { req.destroy(); done(false); });
+    req.on('error', () => done(false));
+  });
+}
+
+function onServiceLost() {
+  if (quitting || !mainWindow || mainWindow.isDestroyed()) return;
+  logLine('service process exited unexpectedly');
+  mainWindow.loadFile(path.join(__dirname, 'error.html'), {
+    query: {
+      title: '本地服务已停止',
+      message: '本地服务进程已退出（端口 ' + servicePort + '）。请关闭窗口后重新打开 Agent Bridge。',
+      log: logFile,
+    },
+  });
+}
+
+async function ensureService(runtime) {
+  for (const p of PORTS) {
+    if (await probeHealth(p, HEALTH_TIMEOUT_MS)) {
+      logLine(`reusing running service on 127.0.0.1:${p}`);
+      return { port: p, spawned: false };
+    }
+  }
+  if (!runtime.exe) {
+    throw new Error('找不到本地运行时 bin\\bridge.exe，请重新安装 Agent Bridge (GUI)。');
+  }
+  for (const p of PORTS) {
+    let exited = false;
+    const child = spawn(runtime.exe, ['serve', '--host', '127.0.0.1', '--port', String(p)], {
+      cwd: runtime.installDir,
+      stdio: 'ignore',
+      windowsHide: true,
+    });
+    child.once('exit', () => {
+      exited = true;
+      if (serviceChild === child) serviceChild = null;
+      if (startupDone && !quitting) onServiceLost();
+    });
+    child.once('error', (e) => { exited = true; logLine(`spawn failed: ${String((e && e.message) || e)}`); });
+    serviceChild = child;
+    const deadline = Date.now() + SPAWN_WAIT_MS;
+    while (Date.now() < deadline) {
+      if (await probeHealth(p, HEALTH_TIMEOUT_MS)) {
+        logLine(`started ${runtime.exe} serve --port ${p}`);
+        return { port: p, spawned: true };
+      }
+      if (exited) break;
+      await sleep(150);
+    }
+    if (serviceChild === child) {
+      try { child.kill(); } catch { /* ignore */ }
+      serviceChild = null;
+    }
+    logLine(`port ${p} not usable, trying next`);
+  }
+  throw new Error(
+    '无法启动本地服务：端口 4173–4182 均被占用或启动超时。\n\n' +
+    '可在终端手动运行：\n"' + runtime.exe + '" serve --port 4173\n\n日志：' + (logFile || '—'),
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Window                                                              */
+/* ------------------------------------------------------------------ */
+function isAppUrl(rawUrl) {
+  try {
+    const u = new URL(rawUrl);
+    if (u.protocol === 'file:') return true;
+    if (u.protocol !== 'http:') return false;
+    if (u.hostname !== '127.0.0.1' && u.hostname !== 'localhost') return false;
+    return PORTS.includes(Number(u.port || 80));
+  } catch {
+    return false;
+  }
+}
+
+function openExternal(rawUrl) {
+  try {
+    const u = new URL(rawUrl);
+    if (u.protocol === 'http:' || u.protocol === 'https:') shell.openExternal(rawUrl);
+  } catch { /* ignore */ }
+}
+
+function createWindow() {
+  const iconPath = path.join(__dirname, 'assets', 'icon.ico');
+  const win = new BrowserWindow({
+    width: 1440,
+    height: 900,
+    minWidth: 1024,
+    minHeight: 640,
+    show: false,
+    backgroundColor: DARK_BG,
+    title: APP_TITLE,
+    icon: fs.existsSync(iconPath) ? iconPath : undefined,
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      spellcheck: false,
+    },
+  });
+
+  win.once('ready-to-show', () => { if (!win.isDestroyed()) win.show(); });
+  win.on('page-title-updated', (event) => { event.preventDefault(); });
+  win.on('closed', () => { if (mainWindow === win) mainWindow = null; });
+
+  const wc = win.webContents;
+  wc.setWindowOpenHandler(({ url }) => {
+    if (!isAppUrl(url)) openExternal(url);
+    return { action: 'deny' };
+  });
+  wc.on('will-navigate', (event, url) => {
+    if (isAppUrl(url)) return;
+    event.preventDefault();
+    openExternal(url);
+  });
+  if (DEVTOOLS) {
+    wc.on('before-input-event', (event, input) => {
+      if (input.type !== 'keyDown') return;
+      const key = String(input.key || '');
+      if (key === 'F12' || (input.control && input.shift && key.toLowerCase() === 'i')) {
+        wc.toggleDevTools();
+        event.preventDefault();
+      }
+    });
+  }
+
+  win.loadFile(path.join(__dirname, 'splash.html'));
+  return win;
+}
+
+/* ------------------------------------------------------------------ */
+/* Startup                                                             */
+/* ------------------------------------------------------------------ */
+async function start() {
+  initLog();
+  logLine(`desktop shell ${app.getVersion()} (electron ${process.versions.electron})`);
+  const runtime = resolveRuntime();
+  mainWindow = createWindow();
+  try {
+    const svc = await ensureService(runtime);
+    servicePort = svc.port;
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    startupDone = true;
+    await mainWindow.loadURL(`http://127.0.0.1:${svc.port}/`);
+    if (DEVTOOLS) {
+      try { mainWindow.webContents.openDevTools({ mode: 'detach' }); } catch { /* ignore */ }
+    }
+  } catch (e) {
+    const msg = String((e && e.message) || e);
+    logLine('startup failed: ' + msg.replace(/\s+/g, ' '));
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.loadFile(path.join(__dirname, 'error.html'), {
+        query: { title: '无法启动 Agent Bridge', message: msg, log: logFile || '—' },
+      });
+    }
+  }
+}
+
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (!mainWindow) return;
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
+  });
+
+  app.whenReady().then(() => {
+    app.setAppUserModelId(APP_USER_MODEL_ID);
+    Menu.setApplicationMenu(null);
+    return start();
+  }).catch((e) => {
+    logLine('fatal: ' + String((e && e.stack) || e));
+    app.quit();
+  });
+
+  app.on('window-all-closed', () => {
+    app.quit();
+  });
+
+  app.on('before-quit', () => {
+    quitting = true;
+    if (serviceChild) {
+      const child = serviceChild;
+      serviceChild = null;
+      try { child.kill(); } catch { /* ignore */ }
+    }
+  });
+}

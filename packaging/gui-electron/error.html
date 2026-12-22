@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Agent Bridge</title>
+<style>
+  :root { --bg:#111110; --panel:#161615; --border:#262422; --border2:#34312d; --ink:#f3eee7; --muted:#a19a90; --accent:#d97757; --danger:#e88282; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg); color: var(--ink);
+    font: 13px/1.6 "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
+    display: flex; align-items: center; justify-content: center; padding: 32px;
+  }
+  .card {
+    width: min(620px, 100%); background: var(--panel); border: 1px solid var(--border);
+    border-radius: 14px; padding: 26px 28px; box-shadow: 0 24px 60px rgba(0,0,0,.45);
+  }
+  .head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--danger); box-shadow: 0 0 0 4px rgba(232,130,130,.14); flex: none; }
+  h1 { margin: 0; font-size: 16px; font-weight: 600; }
+  pre {
+    margin: 14px 0 0; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--border2);
+    background: #0d0d0c; color: #e6ded4; white-space: pre-wrap; word-break: break-word;
+    font: 12px/1.6 Consolas, "Cascadia Mono", monospace; max-height: 260px; overflow: auto;
+    -webkit-user-select: text; user-select: text;
+  }
+  .hint { margin-top: 14px; color: var(--muted); font-size: 12px; -webkit-user-select: text; user-select: text; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <div class="head"><span class="dot"></span><h1 id="t">Agent Bridge</h1></div>
+    <pre id="m"></pre>
+    <div class="hint">日志：<span id="l"></span><br>关闭窗口后重新打开 Agent Bridge 可重试。也可在终端运行 <code>bridge serve --port 4173</code> 后用浏览器访问 http://127.0.0.1:4173/ 。</div>
+  </div>
+<script>
+  (function () {
+    var q = new URLSearchParams(location.search);
+    var t = q.get('title') || 'Agent Bridge';
+    var m = q.get('message') || '未知错误';
+    var l = q.get('log') || '—';
+    document.getElementById('t').textContent = t;
+    document.getElementById('m').textContent = m;
+    document.getElementById('l').textContent = l;
+    document.title = t + ' — Agent Bridge';
+  })();
+</script>
+</body>
+</html>

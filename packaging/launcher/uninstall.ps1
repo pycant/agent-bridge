@@ -12,9 +12,11 @@ Write-Host "  Location: $root"
 Write-Host ""
 
 # 1) Stop local service processes started from this install directory.
-Get-CimInstance Win32_Process -Filter "Name='bridge.exe'" | Where-Object {
-  $_.ExecutablePath -and $_.ExecutablePath.StartsWith($root, [System.StringComparison]::OrdinalIgnoreCase)
-} | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+foreach ($procName in @('bridge.exe', 'agent-bridge-gui.exe')) {
+  Get-CimInstance Win32_Process -Filter "Name='$procName'" | Where-Object {
+    $_.ExecutablePath -and $_.ExecutablePath.StartsWith($root, [System.StringComparison]::OrdinalIgnoreCase)
+  } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+}
 
 # 2) Remove shortcuts (desktop + Start Menu Programs).
 $desktop  = [Environment]::GetFolderPath('Desktop')
@@ -53,6 +55,9 @@ if (-not $PurgeData) {
 if ($PurgeData) {
   if (Test-Path $data) { Remove-Item $data -Recurse -Force }
   Write-Host "  Deleted data folder: $data"
+  # Desktop app profile (Electron cache + UI settings stored in localStorage)
+  $profileDir = Join-Path $env:APPDATA 'Agent Bridge'
+  if (Test-Path $profileDir) { Remove-Item $profileDir -Recurse -Force -ErrorAction SilentlyContinue; Write-Host "  Deleted desktop profile: $profileDir" }
 }
 
 # 6) Remove the install folder after this process exits (cmd delayed delete).

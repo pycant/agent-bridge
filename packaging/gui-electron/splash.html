@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'">
+<title>Agent Bridge</title>
+<style>
+  :root { --bg:#111110; --panel:#161615; --border:#262422; --ink:#f3eee7; --muted:#a19a90; --faint:#6f6a63; --accent:#d97757; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background:
+      radial-gradient(720px 420px at 50% 34%, rgba(217,119,87,.10), transparent 70%),
+      var(--bg);
+    color: var(--ink);
+    font: 13px/1.5 "Segoe UI", "Microsoft YaHei UI", system-ui, -apple-system, sans-serif;
+    display: flex; align-items: center; justify-content: center;
+    -webkit-user-select: none; user-select: none;
+    overflow: hidden;
+  }
+  .box { display: flex; flex-direction: column; align-items: center; gap: 18px; transform: translateY(-6%); }
+  .mark {
+    width: 84px; height: 84px; border-radius: 20px;
+    background: #1c1b19; border: 1px solid var(--border);
+    display: grid; place-items: center;
+    box-shadow: 0 18px 50px rgba(0,0,0,.45), 0 0 0 1px rgba(217,119,87,.10) inset;
+    animation: pop .5s cubic-bezier(.2,.9,.3,1.2) both;
+  }
+  .mark img { width: 56px; height: 56px; display: block; }
+  .fallback { width: 56px; height: 56px; }
+  h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: .2px; }
+  .sub { color: var(--muted); font-size: 12.5px; }
+  .bar { width: 190px; height: 3px; border-radius: 3px; background: #232120; overflow: hidden; margin-top: 4px; }
+  .bar i {
+    display: block; width: 40%; height: 100%; border-radius: 3px;
+    background: linear-gradient(90deg, rgba(217,119,87,.25), var(--accent), rgba(217,119,87,.25));
+    animation: slide 1.15s ease-in-out infinite;
+  }
+  @keyframes slide { 0% { transform: translateX(-110%); } 100% { transform: translateX(360%); } }
+  @keyframes pop { 0% { opacity: 0; transform: scale(.9); } 100% { opacity: 1; transform: scale(1); } }
+  @media (prefers-reduced-motion: reduce) { .bar i { animation: none; width: 100%; opacity: .6; } .mark { animation: none; } }
+</style>
+</head>
+<body>
+  <div class="box">
+    <div class="mark">
+      <img src="assets/icon.png" alt="" onerror="this.style.display='none';this.nextElementSibling.style.display='block'">
+      <svg class="fallback" style="display:none" viewBox="0 0 64 64" aria-hidden="true">
+        <g fill="none" stroke="#d97757" stroke-width="5" stroke-linecap="round">
+          <path d="M18 20 H46"/><path d="M18 44 H46"/>
+        </g>
+        <g fill="#d97757"><circle cx="18" cy="20" r="5"/><circle cx="46" cy="20" r="5"/><circle cx="18" cy="44" r="5"/><circle cx="46" cy="44" r="5"/></g>
+      </svg>
+    </div>
+    <h1>Agent Bridge</h1>
+    <div class="sub">Starting local service…</div>
+    <div class="bar"><i></i></div>
+  </div>
+</body>
+</html>

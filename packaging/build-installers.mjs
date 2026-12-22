@@ -3,15 +3,22 @@
  * packaging/build-installers.mjs — builds the two standalone Windows installers:
  *
  *   dist/agent-bridge-cli-1.0.0-setup.exe   (CLI edition; adds `bridge` to user PATH)
- *   dist/agent-bridge-gui-1.0.0-setup.exe   (GUI edition; desktop/Start Menu launcher)
+ *   dist/agent-bridge-gui-1.0.0-setup.exe   (GUI edition; real desktop app window)
  *
  * Both are single-file Node SEA executables (no Node/Rust/NSIS needed on the
  * target machine): the embedded payload contains a standalone `bridge.exe`
  * (Node SEA of bin/bridge.mjs), web/dist, plugin SDK, reference plugins,
  * launcher/uninstaller and an HTML install wizard served on 127.0.0.1.
  *
- * Requirements (build machine only): Node 22 + web/node_modules (esbuild, postject).
- * Run from the repo root:  node packaging/build-installers.mjs
+ * The GUI edition additionally embeds an Electron runtime (downloaded once and
+ * cached under build/electron/) as `<installDir>/gui/`:
+ *   gui/agent-bridge-gui.exe            (Electron, own icon + version info)
+ *   gui/resources/app/{main.cjs,...}    (desktop shell: starts/reuses bridge.exe serve,
+ *                                        then loads http://127.0.0.1:<port>/ in its own window)
+ *
+ * Requirements (build machine only): Node 22 + web/node_modules (esbuild,
+ * postject, resedit, pe-library). Run from the repo root:
+ *   node packaging/build-installers.mjs
  */
 
 import fs from 'node:fs';
@@ -19,6 +26,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -29,6 +37,12 @@ const SEA_DIR = path.join(BUILD, 'sea');
 const INST_DIR = path.join(BUILD, 'installer');
 const GZ_DIR = path.join(INST_DIR, 'gz');
 const DIST = path.join(ROOT, 'dist');
+const ELECTRON_VERSION = '37.0.0';
+const ELECTRON_DIR = path.join(BUILD, 'electron');
+const ELECTRON_ZIP = path.join(ELECTRON_DIR, `electron-v${ELECTRON_VERSION}-win32-x64.zip`);
+const ELECTRON_DIST = path.join(ELECTRON_DIR, 'dist');
+const GUI_APP_DIR = path.join(SEA_DIR, 'gui-app');
+const TAR_EXE = path.join(process.env.SystemRoot || process.env.WINDIR || 'C:\\Windows', 'System32', 'tar.exe');
 
 const APP_VERSION = '1.0.0';
 const FUSE = 'NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2';
@@ -66,7 +80,7 @@ run('npm', ['run', 'build'], { cwd: WEB, shell: true });
 if (!fs.existsSync(path.join(WEB, 'dist', 'index.html'))) throw new Error('web/dist/index.html missing after build');
 
 /* ------------------------------------------------------------------ */
-/* 2) Bundle + SEA-build bridge.exe (standalone CLI/GUI runtime)       */
+/* 2) Bundle + SEA-build bridge.exe (standalone CLI/runtime)           */
 /* ------------------------------------------------------------------ */
 rmrf(SEA_DIR); mkdirp(SEA_DIR);
 log('bundling bin/bridge.mjs (+ serve.mjs, plugins.mjs) -> build/sea/bridge.cjs ...');
@@ -103,22 +117,150 @@ run(NODE_EXE, [POSTJECT_JS, bridgeExe, 'NODE_SEA_BLOB', path.join(SEA_DIR, 'brid
   log(`bridge.exe ready (${(fs.statSync(bridgeExe).size / 1048576).toFixed(1)} MB)`);
 }
 
-// GUI edition launcher: same runtime, PE subsystem set to GUI (no console window).
-// (Started as agent-bridge-gui.exe the runtime opens/reuses the local service and the UI.)
-const guiExe = path.join(SEA_DIR, 'agent-bridge-gui.exe');
-fs.copyFileSync(bridgeExe, guiExe);
-const prevGuiSub = patchSubsystemToGui(guiExe);
-log(`agent-bridge-gui.exe ready (PE subsystem ${prevGuiSub} -> 2 GUI)`);
+/* ------------------------------------------------------------------ */
+/* 3) Desktop shell (GUI edition): Electron runtime + app files        */
+/* ------------------------------------------------------------------ */
+async function ensureElectronZip() {
+  mkdirp(ELECTRON_DIR);
+  if (fs.existsSync(ELECTRON_ZIP) && fs.statSync(ELECTRON_ZIP).size > 100 * 1048576) {
+    log(`using cached ${path.basename(ELECTRON_ZIP)} (${(fs.statSync(ELECTRON_ZIP).size / 1048576).toFixed(1)} MB)`);
+    return;
+  }
+  const urls = [
+    `https://npmmirror.com/mirrors/electron/${ELECTRON_VERSION}/electron-v${ELECTRON_VERSION}-win32-x64.zip`,
+    `https://github.com/electron/electron/releases/download/v${ELECTRON_VERSION}/electron-v${ELECTRON_VERSION}-win32-x64.zip`,
+  ];
+  let lastErr = '';
+  for (const u of urls) {
+    try {
+      log(`downloading ${u} ...`);
+      const res = await fetch(u, { redirect: 'follow' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const buf = Buffer.from(await res.arrayBuffer());
+      if (buf.length < 100 * 1048576) throw new Error(`unexpected size ${buf.length}`);
+      fs.writeFileSync(ELECTRON_ZIP, buf);
+      log(`downloaded electron ${ELECTRON_VERSION} (${(buf.length / 1048576).toFixed(1)} MB)`);
+      return;
+    } catch (e) {
+      lastErr = String((e && e.message) || e);
+      log(`download failed: ${lastErr}`);
+    }
+  }
+  throw new Error(`could not download Electron ${ELECTRON_VERSION} win32-x64 zip (${lastErr})`);
+}
+
+// Rewrite the Electron executable's icon + version resources (pure JS via resedit).
+function patchGuiExeResources(exePath, icoPath) {
+  const req = createRequire(path.join(WEB, 'package.json'));
+  const PELibrary = req('pe-library');
+  const ResEdit = req('resedit');
+  const exe = PELibrary.NtExecutable.from(fs.readFileSync(exePath), { ignoreCert: true });
+  const res = PELibrary.NtExecutableResource.from(exe);
+  const ver = APP_VERSION.split('.').map((n) => Number(n) || 0);
+  let iconsChanged = 0;
+  let versionsChanged = 0;
+
+  const icoData = fs.readFileSync(icoPath);
+  const iconFile = ResEdit.Data.IconFile.from(icoData);
+  const iconItems = iconFile.icons.map((item) => item.data);
+  for (const group of ResEdit.Resource.IconGroupEntry.fromEntries(res.entries)) {
+    ResEdit.Resource.IconGroupEntry.replaceIconsForResource(res.entries, group.id, group.lang, iconItems);
+    iconsChanged++;
+  }
+  for (const vi of ResEdit.Resource.VersionInfo.fromEntries(res.entries)) {
+    const langs = typeof vi.getAvailableLanguages === 'function' ? vi.getAvailableLanguages() : [];
+    const lang = langs && langs.length ? langs[0] : { lang: 1033, codepage: 1200 };
+    const langId = lang.lang || 1033;
+    vi.setFileVersion(ver[0], ver[1], ver[2] || 0, 0, langId);
+    vi.setProductVersion(ver[0], ver[1], ver[2] || 0, 0, langId);
+    vi.setStringValues(lang, {
+      CompanyName: 'agent-bridge',
+      FileDescription: 'Agent Bridge',
+      ProductName: 'Agent Bridge',
+      LegalCopyright: 'MIT License',
+      OriginalFilename: 'agent-bridge-gui.exe',
+      InternalName: 'agent-bridge-gui',
+    });
+    vi.outputToResourceEntries(res.entries);
+    versionsChanged++;
+  }
+  res.outputResource(exe);
+  const out = Buffer.from(exe.generate());
+  if (out[0] !== 0x4d || out[1] !== 0x5a) throw new Error('patched exe is not a PE file');
+  fs.writeFileSync(exePath, out);
+  log(`patched ${path.basename(exePath)} resources (${iconsChanged} icon group(s), ${versionsChanged} version info)`);
+}
+
+async function assembleGuiApp() {
+  await ensureElectronZip();
+  rmrf(ELECTRON_DIST);
+  mkdirp(ELECTRON_DIST);
+  log('extracting Electron runtime ...');
+  const r = spawnSync(TAR_EXE, ['-xf', ELECTRON_ZIP, '-C', ELECTRON_DIST], { stdio: 'inherit' });
+  if (r.status !== 0 || !fs.existsSync(path.join(ELECTRON_DIST, 'electron.exe'))) {
+    throw new Error('failed to extract Electron zip with ' + TAR_EXE);
+  }
+
+  rmrf(GUI_APP_DIR);
+  mkdirp(GUI_APP_DIR);
+  const KEEP_LOCALES = new Set(['en-US.pak', 'zh-CN.pak']);
+  // Copy Electron dist -> gui-app, pruning unneeded files and renaming the main exe.
+  const walk = (srcDir, destDir) => {
+    for (const ent of fs.readdirSync(srcDir, { withFileTypes: true })) {
+      const src = path.join(srcDir, ent.name);
+      const rel = relPosix(src, ELECTRON_DIST);
+      const dest = path.join(destDir, ent.name);
+      if (ent.isDirectory()) {
+        if (rel === 'resources') { mkdirp(dest); continue; } // app files added below
+        mkdirp(dest);
+        walk(src, dest);
+      } else if (ent.isFile()) {
+        if (rel === 'licenses.chromium.html' || rel === 'LICENSES.chromium.html') continue;
+        if (rel === 'electron.exe') { fs.copyFileSync(src, path.join(destDir, 'agent-bridge-gui.exe')); continue; }
+        if (rel.startsWith('locales/')) {
+          const loc = path.basename(rel);
+          if (loc !== 'locales' && !KEEP_LOCALES.has(loc)) continue;
+        }
+        fs.copyFileSync(src, dest);
+      }
+    }
+  };
+  walk(ELECTRON_DIST, GUI_APP_DIR);
+
+  // resources/app: desktop shell + assets
+  const appDir = path.join(GUI_APP_DIR, 'resources', 'app');
+  mkdirp(path.join(appDir, 'assets'));
+  const shellDir = path.join(HERE, 'gui-electron');
+  for (const f of ['main.cjs', 'preload.cjs', 'splash.html', 'error.html']) {
+    fs.copyFileSync(path.join(shellDir, f), path.join(appDir, f));
+  }
+  const pkg = JSON.parse(fs.readFileSync(path.join(shellDir, 'package.json'), 'utf8'));
+  pkg.version = APP_VERSION;
+  fs.writeFileSync(path.join(appDir, 'package.json'), JSON.stringify(pkg, null, 2) + '\n');
+  fs.copyFileSync(path.join(HERE, 'assets', 'icon.ico'), path.join(appDir, 'assets', 'icon.ico'));
+  fs.copyFileSync(path.join(HERE, 'assets', 'icon.png'), path.join(appDir, 'assets', 'icon.png'));
+
+  const guiExe = path.join(GUI_APP_DIR, 'agent-bridge-gui.exe');
+  patchGuiExeResources(guiExe, path.join(HERE, 'assets', 'icon.ico'));
+
+  let total = 0, count = 0;
+  for (const f of walkFiles(GUI_APP_DIR)) { total += fs.statSync(f).size; count++; }
+  log(`desktop shell ready: ${count} files, ${(total / 1048576).toFixed(0)} MB (Electron ${ELECTRON_VERSION})`);
+  return guiExe;
+}
+
+const guiExe = await assembleGuiApp();
 
 /* ------------------------------------------------------------------ */
-/* 3) Collect + gzip payload                                           */
+/* 4) Collect + gzip payload                                           */
 /* ------------------------------------------------------------------ */
 rmrf(GZ_DIR); mkdirp(GZ_DIR);
+let gzSeq = 0;
 function addGz(assets, logicalKey, absPath) {
   const data = fs.readFileSync(absPath);
   const gz = zlib.gzipSync(data, { level: 6 });
   const safe = logicalKey.replace(/[^A-Za-z0-9._-]/g, '_');
-  const out = path.join(GZ_DIR, safe + '.gz');
+  const out = path.join(GZ_DIR, `${String(gzSeq++).padStart(3, '0')}_${safe}.gz`);
   fs.writeFileSync(out, gz);
   assets[logicalKey + '.gz'] = out;
   return gz.length;
@@ -138,16 +280,24 @@ for (const f of walkFiles(path.join(ROOT, 'bin', 'plugin-sdk', 'v1'))) add('payl
 for (const f of walkFiles(path.join(ROOT, 'examples', 'plugins'))) add('payload/examples/plugins/' + relPosix(f, path.join(ROOT, 'examples', 'plugins')), f);
 add('payload/icon.ico', path.join(HERE, 'assets', 'icon.ico'));
 add('payload/README.txt', path.join(HERE, 'assets', 'README.txt'));
-add('payload/agent-bridge-gui.exe', guiExe);
 add('payload/uninstall.ps1', path.join(HERE, 'launcher', 'uninstall.ps1'));
 add('payload/uninstall.cmd', path.join(HERE, 'launcher', 'uninstall.cmd'));
+const guiFiles = walkFiles(GUI_APP_DIR);
+for (const f of guiFiles) add('payload/gui/' + relPosix(f, GUI_APP_DIR), f);
 // wizard stays plain text (served directly by the installer HTTP server)
 const wizardPath = path.join(HERE, 'installer', 'wizard.html');
 assets['installer/wizard.html'] = wizardPath;
 log(`payload: ${Object.keys(assets).length} assets, raw ${(rawBytes / 1048576).toFixed(1)} MB -> gz ${(gzBytes / 1048576).toFixed(1)} MB`);
 
+// GUI-only assets are only embedded into the GUI installer (keeps the CLI installer small).
+const cliAssets = {};
+for (const [k, v] of Object.entries(assets)) {
+  if (k.startsWith('payload/gui/')) continue;
+  cliAssets[k] = v;
+}
+
 /* ------------------------------------------------------------------ */
-/* 4) Build installer exes (one per edition)                           */
+/* 5) Build installer exes (one per edition)                           */
 /* ------------------------------------------------------------------ */
 function patchSubsystemToGui(exePath) {
   const buf = fs.readFileSync(exePath);
@@ -185,7 +335,7 @@ function buildEdition(edition) {
     disableExperimentalSEAWarning: true,
     useSnapshot: false,
     useCodeCache: false,
-    assets,
+    assets: edition === 'gui' ? assets : cliAssets,
   };
   fs.writeFileSync(cfgPath, JSON.stringify(cfg));
   log('generating installer SEA blob (may take a few seconds) ...');
@@ -208,7 +358,7 @@ const cli = buildEdition('cli');
 const gui = buildEdition('gui');
 
 /* ------------------------------------------------------------------ */
-/* 5) Dist metadata                                                    */
+/* 6) Dist metadata                                                    */
 /* ------------------------------------------------------------------ */
 const lines = [];
 for (const [name, file] of [
@@ -226,10 +376,11 @@ fs.writeFileSync(path.join(DIST, 'README.txt'), [
   '=======================',
   '',
   `agent-bridge-cli-${APP_VERSION}-setup.exe   CLI edition   — installs bridge.exe + web UI + adds \`bridge\` to your user PATH`,
-  `agent-bridge-gui-${APP_VERSION}-setup.exe   GUI edition   — installs desktop app (launcher, desktop/Start Menu shortcuts)`,
+  `agent-bridge-gui-${APP_VERSION}-setup.exe   GUI edition   — installs the desktop app (Electron window, own icon, desktop/Start Menu shortcuts) + CLI runtime`,
   '',
   'Both are single-file installers (no admin rights, no Node/Rust needed on the target machine).',
   'Double-click an installer: a local wizard opens in your browser (127.0.0.1, ephemeral port).',
+  'The desktop app window is NOT a browser tab: it runs in its own Electron window with its own taskbar entry/icon.',
   'Shared data folder: %LOCALAPPDATA%\\agent-bridge\\data',
   'Uninstall: Windows Settings → Apps, or <install dir>\\uninstall.cmd',
   '',

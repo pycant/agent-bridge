@@ -1,0 +1,8 @@
+{
+  "name": "agent-bridge-desktop",
+  "productName": "Agent Bridge",
+  "version": "1.0.0",
+  "description": "Agent Bridge desktop shell (Electron main process)",
+  "main": "main.cjs",
+  "private": true
+}

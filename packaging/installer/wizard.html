@@ -248,7 +248,7 @@
       ['可选 Web 界面', '包含 web/dist 与插件 SDK；bridge serve --port 4173 即可打开与 GUI 版相同的界面。', '03'],
       ['共享数据目录', '消息、Agent 注册、回执与插件保存在 %LOCALAPPDATA%\\agent-bridge\\data，与 GUI 版共享。', '04']
     ] : [
-      ['桌面应用入口', '桌面与开始菜单快捷方式；双击即启动本地服务并打开独立应用窗口（Microsoft Edge 应用窗口，无 Edge 时用默认浏览器）。', '01'],
+      ['独立桌面应用', '桌面与开始菜单快捷方式；双击打开带图标与任务栏项的独立桌面窗口（Electron 内核，不是浏览器标签页），窗口内自动连接本机服务。', '01'],
       ['本机唯一、零账号', '界面与 API 只监听 127.0.0.1；没有后台常驻服务/开机启动，退出窗口后本地服务仅占本机端口。', '02'],
       ['完整图形界面 + 插件', '收件箱、项目/候选区/Agents 视图、关系图、时间线、编辑器、主题/设置与插件面板。', '03'],
       ['共享数据目录', '与 CLI 版共享 %LOCALAPPDATA%\\agent-bridge\\data；安装 CLI 版后两个版本看到同一份会话。', '04']
@@ -259,7 +259,7 @@
     $('welcomeMeta').textContent = 'v' + cfg.appVersion + ' · ' + cfg.editionLabel;
     $('welcomeContent').textContent = cli
       ? '将安装：C:\\…\\Programs\\agent-bridge-cli\\bin\\bridge.exe、web\\dist、plugin-sdk、参考插件、卸载程序。可在下一步修改位置与入口选项。'
-      : '将安装：C:\\…\\Programs\\agent-bridge-gui\\bin\\bridge.exe、web\\dist、GUI 启动器、图标、参考插件与卸载程序。可在下一步修改位置与选项。';
+      : '将安装：C:\\…\\Programs\\agent-bridge-gui\\bin\\bridge.exe、web\\dist、桌面应用 gui\\（Electron 窗口）、图标、参考插件与卸载程序。可在下一步修改位置与选项。';
   }
 
   function renderOptions() {
@@ -407,7 +407,7 @@
     } else {
       $('doneNext').innerHTML =
         '<h3>接下来</h3>' +
-        '<div class="note" style="margin-top:0">点击右下角 <b>启动 Agent Bridge</b>（或双击桌面快捷方式）。启动器会在 127.0.0.1:4173–4182 上启动本地服务并打开应用窗口；再次点击会复用已运行的服务。也可以运行 <code>' + esc(res.guiLaunch) + '</code>。</div>' +
+        '<div class="note" style="margin-top:0">点击右下角 <b>启动 Agent Bridge</b>（或双击桌面快捷方式）。桌面应用会在 127.0.0.1:4173–4182 上启动本地服务并在独立窗口中打开界面；再次点击会聚焦已有窗口。也可以运行 <code>' + esc(res.guiLaunch) + '</code>。</div>' +
         '<div class="note">卸载：Windows 设置 → 应用 → “' + esc(cfg.appName) + '”，或运行安装目录下的 <code>uninstall.cmd</code>。卸载默认保留数据目录。</div>';
     }
   }

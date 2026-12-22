@@ -1192,3 +1192,37 @@ test('CLI: bridge plugins list/validate/scaffold/enable/disable; bridge serve sp
     });
   }
 });
+
+// 14. fresh machine: `bridge serve` (what the desktop app spawns) creates a missing data dir
+test('serve auto-initializes a missing data dir (desktop app first launch)', async () => {
+  const dir = path.join(os.tmpdir(), `ab-fresh-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
+  assert.equal(fs.existsSync(dir), false);
+  const child = spawn(process.execPath, [BIN, 'serve', '--dir', dir, '--port', '0'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  try {
+    const url = await new Promise((resolve, reject) => {
+      let buf = '';
+      const timer = setTimeout(() => reject(new Error(`serve did not print its URL in time; output: ${buf}`)), 15000);
+      child.stdout.on('data', (chunk) => {
+        buf += String(chunk);
+        const m = /agent-bridge serve: (http:\/\/127\.0\.0\.1:\d+)/.exec(buf);
+        if (m) { clearTimeout(timer); resolve(m[1]); }
+      });
+      child.stderr.on('data', (chunk) => { buf += String(chunk); });
+      child.once('exit', (code) => { clearTimeout(timer); reject(new Error(`serve exited early (${code}): ${buf}`)); });
+    });
+    const health = await fetch(`${url}/api/health`);
+    assert.equal(health.status, 200);
+    assert.equal(fs.existsSync(path.join(dir, 'agents.json')), true);
+    assert.equal(fs.existsSync(path.join(dir, 'mail.jsonl')), true);
+    assert.equal(fs.existsSync(path.join(dir, 'reads.jsonl')), true);
+    assert.equal(fs.existsSync(path.join(dir, 'perms.jsonl')), true);
+  } finally {
+    child.kill();
+    await new Promise((resolve) => {
+      if (child.exitCode !== null) return resolve();
+      const t = setTimeout(resolve, 3000);
+      child.once('exit', () => { clearTimeout(t); resolve(); });
+    });
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

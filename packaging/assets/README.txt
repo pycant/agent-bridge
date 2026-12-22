@@ -9,7 +9,7 @@ Layout
   bin\plugin-sdk\v1\        Plugin SDK served at /plugin-sdk/v1/
   web\dist\                 Web GUI assets served by `bridge serve`
   examples\plugins\         Reference plugins: decision-queue, agent-heatmap
-  agent-bridge-gui.exe      GUI launcher (GUI edition only; no console window)
+  gui\agent-bridge-gui.exe  Desktop app (GUI edition only; Electron window, own icon)
   uninstall.cmd             Uninstaller (also listed in Windows Settings → Apps)
 
 Shared data folder
@@ -33,8 +33,11 @@ Open a NEW terminal (so the updated PATH is picked up) and run:
 GUI edition
 -----------
 Double-click "Agent Bridge" (desktop / Start Menu), or run:
-  agent-bridge-gui.exe
-It starts the local service on 127.0.0.1 (ports 4173-4182) and opens an app window.
+  gui\agent-bridge-gui.exe
+It opens a standalone desktop window (Electron, not a browser tab): the app
+reuses a running local service or starts `bin\bridge.exe serve` on 127.0.0.1
+(ports 4173-4182) and loads the UI into its own window. Closing the window
+stops the service it started.
 
 Plugins
 -------
