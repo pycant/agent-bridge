@@ -12,12 +12,14 @@ import { registerView, resolveView } from '../../core/registry';
 import { t } from '../../i18n/i18n';
 import { AgentsView } from './AgentsView';
 import { CandidatesView } from './CandidatesView';
+import { PluginsView } from './PluginsView';
 import { ProjectsView } from './ProjectsView';
 import './sidebar-views.css';
 
 export { ProjectsView } from './ProjectsView';
 export { CandidatesView } from './CandidatesView';
 export { AgentsView } from './AgentsView';
+export { PluginsView } from './PluginsView';
 export { openMailInView } from './nav';
 
 /**
@@ -30,6 +32,7 @@ export function registerSidebarViews(): void {
     { key: 'projects', titleKey: 'views.menu.projects.title', descKey: 'views.menu.projects.desc', icon: 'folder', render: ProjectsView },
     { key: 'candidates', titleKey: 'views.menu.candidates.title', descKey: 'views.menu.candidates.desc', icon: 'funnel', render: CandidatesView },
     { key: 'agents', titleKey: 'views.menu.agents.title', descKey: 'views.menu.agents.desc', icon: 'people', render: AgentsView },
+    { key: 'plugins', titleKey: 'views.menu.plugins.title', descKey: 'views.menu.plugins.desc', icon: 'plug', render: PluginsView },
   ] as const;
   for (const e of entries) {
     if (resolveView(e.key)) continue;

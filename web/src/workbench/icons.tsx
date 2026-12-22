@@ -111,6 +111,7 @@ export type UiIconName =
   | 'projects'
   | 'candidates'
   | 'agents'
+  | 'plugins'
   | 'views';
 
 /** Shell chrome icons (topbar / activity bar / tab strip), copied from the mockup markup. */
@@ -187,6 +188,12 @@ export function UiIcon({ name }: { name: UiIconName }) {
           <path d="M2.8 16c.4-2.5 2.2-3.9 4.6-3.9s4.2 1.4 4.6 3.9" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
           <circle cx="14" cy="7" r="1.9" stroke="currentColor" strokeWidth="1.4" />
           <path d="M13.4 12.3c1.9.2 3.4 1.5 3.9 3.6" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+        </svg>
+      );
+    case 'plugins':
+      return (
+        <svg viewBox="0 0 20 20" {...P} aria-hidden="true">
+          <path d="M8 3v3.6M12 3v3.6M5.2 6.6h9.6v2.2a4.6 4.6 0 0 1-3.7 4.5V16h-2.2v-2.7A4.6 4.6 0 0 1 5.2 8.8z" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
         </svg>
       );
     case 'views':

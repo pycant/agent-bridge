@@ -14,6 +14,7 @@ const SECTIONS: { section: SidebarSection; icon: UiIconName; titleKey: I18nKey }
   { section: 'projects', icon: 'projects', titleKey: 'activity.projects' },
   { section: 'candidates', icon: 'candidates', titleKey: 'activity.candidates' },
   { section: 'agents', icon: 'agents', titleKey: 'activity.agents' },
+  { section: 'plugins', icon: 'plugins', titleKey: 'activity.plugins' },
   { section: 'views', icon: 'views', titleKey: 'activity.views' },
 ];
 

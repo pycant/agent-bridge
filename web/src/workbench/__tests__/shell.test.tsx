@@ -147,7 +147,7 @@ describe('EditorGroups', () => {
     expect(q('.empty-group .eg-title')?.textContent).toBe('No open tabs');
     // 6 resolvable built-ins without a conversation: New message (edit:new), Graph, Timeline, Projects, Candidates, Agents
     const keys = qa('.empty-group .eg-open').map((el) => el.getAttribute('data-key'));
-    expect(keys).toEqual(['edit:new', 'graph', 'timeline', 'projects', 'candidates', 'agents']);
+    expect(keys).toEqual(['edit:new', 'graph', 'timeline', 'projects', 'candidates', 'agents', 'plugins']);
 
     await click(q('.empty-group .eg-open[data-key="projects"]'));
     expect(getAppState().groups[0].tabs).toEqual(['projects']);

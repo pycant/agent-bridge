@@ -166,7 +166,7 @@ export function useViewRegistryVersion(): number {
 
 export interface BuiltinMenuView {
   /** base key; `mail` / `edit` / `details` need a conversation id appended (`<key>:<conv>`) */
-  key: 'mail' | 'edit' | 'details' | 'graph' | 'timeline' | 'projects' | 'candidates' | 'agents';
+  key: 'mail' | 'edit' | 'details' | 'graph' | 'timeline' | 'projects' | 'candidates' | 'agents' | 'plugins';
   /** English fallback title (prefer `t(titleKey)` for localized UI) */
   title: string;
   titleKey: I18nKey;
@@ -187,6 +187,7 @@ export const BUILTIN_MENU_VIEWS: BuiltinMenuView[] = [
   { key: 'projects', title: 'Projects', titleKey: 'views.menu.projects.title', descKey: 'views.menu.projects.desc', icon: 'folder', group: 'expanded', needsConv: false },
   { key: 'candidates', title: 'Candidates', titleKey: 'views.menu.candidates.title', descKey: 'views.menu.candidates.desc', icon: 'funnel', group: 'expanded', needsConv: false },
   { key: 'agents', title: 'Agents', titleKey: 'views.menu.agents.title', descKey: 'views.menu.agents.desc', icon: 'people', group: 'expanded', needsConv: false },
+  { key: 'plugins', title: 'Plugins', titleKey: 'views.menu.plugins.title', descKey: 'views.menu.plugins.desc', icon: 'plug', group: 'expanded', needsConv: false },
 ];
 
 /**

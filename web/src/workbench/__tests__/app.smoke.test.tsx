@@ -77,7 +77,7 @@ describe('App shell', () => {
 
     expect(q('.topbar')).not.toBeNull();
     expect(q('.topbar .brand-name')?.textContent).toBe('agent-bridge');
-    expect(qa('.activity-bar .abtn').length).toBe(6);
+    expect(qa('.activity-bar .abtn').length).toBe(7);
     expect(q('.sidebar')).not.toBeNull();
     expect(q('.sidebar .side-head')).not.toBeNull();
     expect(q('.workbench .editor-group')).not.toBeNull();

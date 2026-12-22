@@ -23,6 +23,7 @@ import { installSearchBridge } from './filterStore';
 import { AgentsPanel } from './AgentsPanel';
 import { CandidatesPanel } from './CandidatesPanel';
 import { InboxPanel } from './InboxPanel';
+import { PluginsPanel } from './PluginsPanel';
 import { ProjectsPanel } from './ProjectsPanel';
 import { ViewsPanel } from './ViewsPanel';
 import './sidebar.css';
@@ -32,6 +33,7 @@ export { ProjectsPanel } from './ProjectsPanel';
 export { CandidatesPanel, CandidateCard } from './CandidatesPanel';
 export { AgentAvatar } from './AgentAvatar';
 export { AgentsPanel, agentSubtitle } from './AgentsPanel';
+export { PluginsPanel } from './PluginsPanel';
 export { ViewsPanel, flattenPluginViews, loadPluginViews, resetPluginViewsCache, getPluginViewsState } from './ViewsPanel';
 export {
   SEARCH_EVENT,
@@ -80,6 +82,7 @@ export const SidebarPanels: Record<SidebarSection, ComponentType> = {
   projects: ProjectsPanel,
   candidates: CandidatesPanel,
   agents: AgentsPanel,
+  plugins: PluginsPanel,
   views: ViewsPanel,
 };
 

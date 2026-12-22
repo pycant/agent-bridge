@@ -99,8 +99,8 @@ data/agents.json · mail.jsonl · reads.jsonl · perms.jsonl
 > 原则：**不再区分“中间/右侧”**，所有视图都是编辑区里的可停靠标签；行为完全照 VS Code 的编辑组模型，符合用户既有预期。
 
 - **顶栏 46px**：左 = 品牌 + 数据目录 + Workspace 预设（`Triage` / `Explore` / `Review`）；右 = 搜索（`/`）、语言、主题、设置、`New message`、`HUMAN` 徽章。
-- **活动栏 46px（最左）**：VS Code 式垂直图标栏（线性 SVG 图标）。点击**已激活**图标 → 收起侧栏；再点 → 展开；点击其他图标 → 切换侧栏分区：`Inbox`（邮件列表）/ `Projects`（项目视图）/ `Candidates`（候选区邮箱）/ `Agents`（全部 agent 面板）/ `Views & plugins`（视图与插件清单）；底部**齿轮**打开设置（顶栏设置图标同样用齿轮）；`Ctrl/⌘+B` 切换侧栏；侧栏隐藏时编辑区自动铺满。
-- **侧栏 304px（可拖拽调宽 / 拖窄自动收起）**：5px 拖拽分隔条（hover/drag 高亮 accent）；拖动实时改宽，范围 220–480px；**松手时宽度 < 200px → 自动收起（等价活动栏切换）**；双击分隔条恢复默认 304；宽度持久化 `bridge.sideWidth`。所有面板在 220px 仍**不可截断按钮**：chips 行与工具行 `flex-wrap: wrap` 自动换行、行内文本省略号截断；按钮/计数/chip 永不裁切。内容分区：`#side-inbox`（§7.1 列表）+ `#side-projects`（§7.1c 项目视图）+ `#side-candidates`（§7.1a 候选区邮箱）+ `#side-agents`（§7.1b Agents 面板）+ `#side-views`（内置视图与插件视图清单，**整行可点击**打开到当前激活组，行尾 `›` 提示，不设单独按钮）；Projects / Candidates / Agents 三个面板标题右侧有 **⤢ 展开按钮**，点击在编辑区打开对应的展开功能标签视图（§7.1d）。
+- **活动栏 46px（最左）**：VS Code 式垂直图标栏（线性 SVG 图标）。点击**已激活**图标 → 收起侧栏；再点 → 展开；点击其他图标 → 切换侧栏分区：`Inbox`（邮件列表）/ `Projects`（项目视图）/ `Candidates`（候选区邮箱）/ `Agents`（全部 agent 面板）/ `Plugins`（插件面板）/ `Views & plugins`（视图清单）；底部**齿轮**打开设置（顶栏设置图标同样用齿轮）；`Ctrl/⌘+B` 切换侧栏；侧栏隐藏时编辑区自动铺满。
+- **侧栏 304px（可拖拽调宽 / 拖窄自动收起）**：5px 拖拽分隔条（hover/drag 高亮 accent）；拖动实时改宽，范围 220–480px；**松手时宽度 < 200px → 自动收起（等价活动栏切换）**；双击分隔条恢复默认 304；宽度持久化 `bridge.sideWidth`。所有面板在 220px 仍**不可截断按钮**：chips 行与工具行 `flex-wrap: wrap` 自动换行、行内文本省略号截断；按钮/计数/chip 永不裁切。内容分区：`#side-inbox`（§7.1 列表）+ `#side-projects`（§7.1c 项目视图）+ `#side-candidates`（§7.1a 候选区邮箱）+ `#side-agents`（§7.1b Agents 面板）+ `#side-plugins`（§7.1e 插件面板）+ `#side-views`（内置视图与插件视图清单，**整行可点击**打开到当前激活组，行尾 `›` 提示，不设单独按钮）；Projects / Candidates / Agents / Plugins 面板标题右侧有 **⤢ 展开按钮**，点击在编辑区打开对应的展开功能标签视图（§7.1d / §7.1e）。
 - **编辑区（通用编辑组模型，不分“中间/右侧”）**：
   - 1–3 个编辑组横向并排；**相邻组之间有 6px 拖拽分隔条**：拖动实时改变左右两组宽度比例（单组最小 180px），**双击分隔条恢复等宽**；每组宽度用 `size` 权重保存（`width = size / Σsize`），标签操作/关闭组/刷新后保持比例；只有 1 组时铺满整个编辑区。
   - 每组 = 一条标签条（标签栈，一次显示该组激活标签）+ 一个内容区；标签条右侧 `+`（打开视图菜单：内置 + 插件）与拆分按钮（在右侧新组并选视图）；视图键 `<type>:<id>`（`mail:c164` / `edit:c164` / `graph` / `timeline` / `details:c164` / `plugin:decisions`）**全局唯一**，再次打开只聚焦不重复。
@@ -156,6 +156,13 @@ data/agents.json · mail.jsonl · reads.jsonl · perms.jsonl
 - **Agents 展开视图**：左右两栏——左 330px 名单（全部 agent，含 retired/HUMAN；头像缩写+状态点、名字+code、role/manager、unread pill；单选高亮）；右 = **详情卡**：大头像+状态点、名字/code、role+状态+manager、`N unread`、元信息网格（Runtime/model、Scopes、Registered、Last seen、Sent、Received）、**Top peers** 横向条（按消息数，长度归一化）、操作 `Filter Inbox`（切换侧栏到 Inbox 并按该 agent 过滤）与 `Open latest mail`（在本组打开该 agent 最近会话），底部说明 unread 统计口径与 retired 规则。顶部 `Show retired` / `New agent…`。
 - **空态**：无数据时树/表格/名单显示空态文案；候选为 0 时左列显示空候选卡（提示“new version will bring it back”语义）。
 - **数据来源**：全部由 `snapshot` + `GET /api/candidates` 派生（不新增写接口）；展开视图内的打开动作仍是 `mail:<conv>` 标签，`Filter Inbox` 仅改侧栏筛选。
+
+### 7.1e 插件面板与展开的插件视图（Plugins）
+
+- **侧栏 `Plugins` 分区**（活动栏拼图/插头图标）：头部 = 标题 + 已安装计数 + `Reload`（全量重载）+ `⤢`（打开展开视图 `plugins`）；副标题说明本地插件贡献可停靠视图/设置/命令。列表每插件一张卡：状态点（ok 绿 / error·incompatible 红 / disabled 灰）+ 名字 + code + `v版本`、`switch` 启停开关（同 Settings 语义：禁用即关闭该插件全部 `plugin:<id>:*` 标签并刷新目录）、描述、权限 chips（无权限 → `read-only` 徽章）、贡献视图逐行按钮（点击 `actions.openView('plugin:<id>:<key>')` 打开可停靠标签；插件停用时禁用）、`Reload`（单插件，bump reload 让 iframe 重新挂载）、`Configure · N`（有设置项时 → 打开 Settings → Views & plugins 的对应插件）；底部汇总 `installed · enabled · views` 与参考插件提示（`examples/plugins/`）。无插件时展示空态卡：目录布局、最小 manifest 示例、`bridge plugins validate/scaffold` 命令与 `docs/gui/plugin-spec.md` 指路。
+- **展开视图 `plugins`**（键 `plugins`，图标 `plug`，`kind:'builtin'`）：由侧栏 `⤢`、Views 面板 `SIDEBAR VIEWS · EXPANDED`、标签条 `+` 菜单、空组 “Open a view” 列表进入；布局 = header（kicker `sidebar view · expanded` / 标题 / 说明 / 工具 `Reload` + `在设置中管理`）+ **KPI 行**（Installed / Enabled / Views / Problems，窄容器自动换行）+ 插件卡片列表：状态 badge（ok/error/incompatible）+ 版本/apiVersion、启停 switch、描述、权限与 apiVersion badges、两栏（`VIEWS · n` 视图行带描述与 › + 提示；`SETTINGS · n` 声明字段预览 `key · label · type` + `Configure` + 提示）、footer（单插件 `Reload` + `plugins/<id>/<main>` 路径 + 当前编辑组数）；错误插件显示 error 文本且 switch 禁用；空态与侧栏一致（展开版含完整 manifest 示例）。
+- **数据/状态**：目录来自 `pluginsStore`（`usePlugins()`，`refreshPlugins()` 拉 `GET /api/plugins`）；启停/重载复用 `pluginAction` + `closePluginTabs` + `bumpPluginReload`；纯函数 `pluginStats / pluginViewRows / pluginPermissions / pluginProblemText / pluginSettingsFieldCount` 在 `web/src/plugins/pluginPanel.ts`，有单测。
+- 与 `Settings → Views & plugins` 的分工：Settings 负责设置表单编辑、Saved views；Plugins 面板/视图负责目录浏览、启停/重载、快速打开贡献视图、查看权限与设置项概览。
 
 ### 7.2 视图（Mail / Graph / Timeline，均为可停靠标签）
 

@@ -42,14 +42,14 @@ describe('registerSidebarViews', () => {
     expect(resolveView('agents')?.title).toBe('Agents');
     expect(resolveView('projects')?.kind).toBe('builtin');
     expect(typeof resolveView('projects')?.render).toBe('function');
-    expect(listRegisteredViews().map((v) => v.key)).toEqual(['projects', 'candidates', 'agents']);
+    expect(listRegisteredViews().map((v) => v.key)).toEqual(['projects', 'candidates', 'agents', 'plugins']);
   });
 
   it('is idempotent (second call keeps existing entries, no throw)', () => {
     registerSidebarViews();
     const first = resolveView('projects');
     expect(() => registerSidebarViews()).not.toThrow();
-    expect(listRegisteredViews()).toHaveLength(3);
+    expect(listRegisteredViews()).toHaveLength(4);
     expect(resolveView('projects')).toBe(first);
   });
 

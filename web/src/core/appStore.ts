@@ -42,7 +42,7 @@ export const SIDEBAR_COLLAPSE_WIDTH = 200;
 export const MAX_GROUPS = 3;
 export const MIN_GROUP_PX = 180;
 
-export const SIDEBAR_SECTIONS = ['inbox', 'projects', 'candidates', 'agents', 'views'] as const;
+export const SIDEBAR_SECTIONS = ['inbox', 'projects', 'candidates', 'agents', 'plugins', 'views'] as const;
 export type SidebarSection = (typeof SIDEBAR_SECTIONS)[number];
 
 export const PRESETS = ['Triage', 'Explore', 'Review'] as const;

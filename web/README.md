@@ -31,8 +31,8 @@ cd agent-bridge && npm test         # 后端：41 用例（含 serve 14 条 + �
 - `src/workbench/` — TopBar / ActivityBar / SidebarShell（拖宽 220–480，<200 收起）/ EditorGroups（拖拽排序/合并/左右拆分/拖出新建/分隔条调宽/空组引导）/ ViewMenu / ThemePopover / StatusBar
 - `src/settings/ui/` — 设置窗口 6 分区（外观排版/语言/候选排序/视图与插件/工作区/关于）
 - `src/plugins/` — 插件 iframe 沙箱宿主（postMessage 协议、权限表、超时/错误卡）+ `plugin:` / `custom:` 视图注册
-- `src/features/sidebar/` — Inbox / Projects / Candidates / Agents / Views 五面板（筛选/分组/排序/多选/批量/视角）
-- `src/features/sidebar-views/` — Projects / Candidates / Agents 展开标签视图
+- `src/features/sidebar/` — Inbox / Projects / Candidates / Agents / Plugins / Views 六面板（筛选/分组/排序/多选/批量/视角/插件目录）— `PluginsPanel` 见 `PluginsPanel.tsx` + `plugins-panel.css`
+- `src/features/sidebar-views/` — Projects / Candidates / Agents / **Plugins** 展开标签视图（`PluginsView`：KPI + 插件卡 + 视图快捷打开 + 设置/权限概览）
 - `src/features/center/` — Mail（渐进披露/版本/Diff/Ack/Reply）/ Graph（关系图）/ Timeline（泳道）
 - `src/features/detail/` — Edit（FIELD_SCHEMA 表单/校验/冲突三选/草稿/perm）/ Details（元信息/ACL/版本/操作）
 - `src/views/index.ts` — 汇总各模块 `register*Views()`

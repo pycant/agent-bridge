@@ -228,6 +228,8 @@ bridge plugins enable|disable <id>
 bridge serve [--plugins-dir <dir>] [--host 127.0.0.1] [--port 4173]
 ```
 
+**GUI 插件面板（spec §7.1e）**：活动栏 `Plugins` 分区（侧栏紧凑目录）+ 展开标签视图 `plugins`（KPI + 插件卡 + 视图快捷打开 + 设置项预览/配置入口）。与 `Settings → Views & plugins` 共享 `pluginsStore` 与启停/重载语义（禁用即关闭 `plugin:<id>:*` 标签）；面板只做目录浏览与快捷操作，设置表单与 Saved views 编辑仍在 Settings。
+
 **存储位置**：启停状态 `data/state/plugins.json`；插件 KV `data/state/plugins/<id>.json`（均 gitignored）；插件本体在 `<dataDir>/plugins/<id>/`（用户资产，不进 git）；参考插件源码在 `examples/plugins/`（进 git，测试与文档用）。
 
 ## 9. 生命周期、错误处理与版本兼容
