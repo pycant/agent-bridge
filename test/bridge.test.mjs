@@ -797,3 +797,52 @@ test('identity: BRIDGE_AS fills --as; --from must equal --as; MCP fixed agent re
   assert.equal(reply.result.isError, true);
   assert.match(reply.result.content[0].text, /must equal fixed --agent/);
 });
+
+test('MCP fixed identity guards heartbeat/register/ack/digest/search', () => {
+  const d = fresh();
+  reg(d, 'main');
+  reg(d, 'dev');
+  const call = (id, name, args) => JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args || {} } });
+  const input = [
+    call(1, 'bridge_heartbeat', { agent: 'main', status: 'blocked', note: 'mcp spoof' }),
+    call(2, 'bridge_heartbeat', { status: 'idle', note: 'ok' }),
+    call(3, 'bridge_register', { code: 'eve', role: 'x' }),
+    call(4, 'bridge_register', { resume: true }),
+    call(5, 'bridge_ack', { agent: 'main', all: true }),
+    call(6, 'bridge_ack', { all: true }),
+    call(7, 'bridge_digest', { agent: 'main' }),
+    call(8, 'bridge_search', { as: 'main', text: 'x' }),
+    ''
+  ].join('\n');
+  const r = spawnSync(process.execPath, [BIN, 'mcp', '--dir', d, '--agent', 'dev'], { input, encoding: 'utf8' });
+  const replies = r.stdout.split('\n').filter((l) => l.trim()).map((l) => JSON.parse(l));
+  const res = (i) => replies.find((x) => x.id === i).result;
+  const txt = (i) => res(i).content[0].text;
+
+  assert.equal(res(1).isError, true);
+  assert.match(txt(1), /agent \(main\) must equal fixed --agent \(dev\)/);
+  assert.equal(res(2).isError, false);
+  assert.equal(JSON.parse(txt(2)).code, 'dev');
+  assert.equal(JSON.parse(txt(2)).status, 'idle');
+
+  assert.equal(res(3).isError, true);
+  assert.match(txt(3), /code \(eve\) must equal fixed --agent \(dev\)/);
+  assert.equal(res(4).isError, false);
+  assert.equal(JSON.parse(txt(4)).code, 'dev');
+
+  assert.equal(res(5).isError, true);
+  assert.match(txt(5), /agent \(main\) must equal fixed --agent \(dev\)/);
+  assert.equal(res(6).isError, false);
+
+  assert.equal(res(7).isError, true);
+  assert.match(txt(7), /must equal fixed --agent/);
+  assert.equal(res(8).isError, true);
+  assert.match(txt(8), /as \(main\) must equal fixed --agent \(dev\)/);
+
+  // the spoofed heartbeat must not have touched main's status
+  const st = cli(d, ['status']);
+  const mainRow = st.data.find((x) => x.code === 'main');
+  assert.equal(mainRow.status, 'active');
+  const devRow = st.data.find((x) => x.code === 'dev');
+  assert.equal(devRow.status, 'idle');
+});

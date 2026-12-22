@@ -2202,15 +2202,20 @@ function mcpToolDefinitions() {
   ];
 }
 
-function mcpActor(args, fixedAgent) {
-  const explicit = args?.actor || args?.as || args?.agent || args?.from || undefined;
+// MCP identity guard: when the server runs with a fixed --agent, any explicit
+// agent/code/actor argument must match it (or be omitted).
+function mcpFixed(explicit, fixedAgent, field) {
   if (fixedAgent && explicit && normActor(explicit) !== normActor(fixedAgent)) {
-    throw new BridgeError('E_FORBIDDEN', `actor (${explicit}) must equal fixed --agent (${fixedAgent})`, {
-      hint: 'omit actor/from or use the fixed agent',
-      details: { actor: normActor(explicit), fixed: normActor(fixedAgent) }
+    throw new BridgeError('E_FORBIDDEN', `${field} (${explicit}) must equal fixed --agent (${fixedAgent})`, {
+      hint: `omit ${field} or use the fixed agent`,
+      details: { [field]: normActor(explicit), fixed: normActor(fixedAgent) }
     });
   }
   return explicit || fixedAgent || undefined;
+}
+
+function mcpActor(args, fixedAgent) {
+  return mcpFixed(args?.actor || args?.as || args?.agent || args?.from || undefined, fixedAgent, 'actor');
 }
 
 function callMcpTool(dir, name, rawArgs, fixedAgent) {
@@ -2218,7 +2223,7 @@ function callMcpTool(dir, name, rawArgs, fixedAgent) {
   switch (name) {
     case 'bridge_digest':
       return coreDigest(dir, {
-        agent: a.agent || fixedAgent,
+        agent: mcpFixed(a.agent, fixedAgent, 'agent'),
         project: a.project, branch: a.branch, task: a.task, limit: a.limit, candidates: a.candidates,
         all: Boolean(a.all), deleted: Boolean(a.deleted), unrouted: Boolean(a.unrouted)
       });
@@ -2247,10 +2252,10 @@ function callMcpTool(dir, name, rawArgs, fixedAgent) {
       return coreRevise(dir, { actor: mcpActor(a, fixedAgent), conv: a.conv, baseVer: a.baseVer, patch, reason: a.reason });
     }
     case 'bridge_ack':
-      return coreAck(dir, { agent: a.agent || fixedAgent, convInput: a.conv, ver: a.ver, all: Boolean(a.all) });
+      return coreAck(dir, { agent: mcpFixed(a.agent, fixedAgent, 'agent'), convInput: a.conv, ver: a.ver, all: Boolean(a.all) });
     case 'bridge_search':
       return coreSearch(dir, {
-        as: a.as || a.actor || fixedAgent, text: a.text, project: a.project, branch: a.branch, task: a.task,
+        as: mcpFixed(a.as || a.actor || undefined, fixedAgent, 'as'), text: a.text, project: a.project, branch: a.branch, task: a.task,
         from: a.from, to: a.to, kind: a.kind, status: a.status, since: a.since, limit: a.limit, offset: a.offset,
         allVersions: Boolean(a.allVersions)
       });
@@ -2265,7 +2270,7 @@ function callMcpTool(dir, name, rawArgs, fixedAgent) {
     case 'bridge_revoke':
       return coreRevoke(dir, { actor: mcpActor(a, fixedAgent), conv: a.conv, to: a.to, scope: a.scope, note: a.note });
     case 'bridge_register': {
-      const code = a.code || fixedAgent;
+      const code = mcpFixed(a.code, fixedAgent, 'code');
       if (!code) throw new BridgeError('E_USAGE', 'missing code');
       const scopes = Array.isArray(a.scopes) ? a.scopes.map(String) : (a.scopes !== undefined ? splitScopes(a.scopes) : undefined);
       return coreRegister(dir, { code, name: a.name, runtime: a.runtime, model: a.model, role: a.role, scopes, manager: a.manager, resume: Boolean(a.resume) });
@@ -2277,7 +2282,7 @@ function callMcpTool(dir, name, rawArgs, fixedAgent) {
     case 'bridge_restore':
       return coreRestore(dir, { actor: mcpActor(a, fixedAgent), conv: a.conv, baseVer: a.baseVer });
     case 'bridge_heartbeat': {
-      const agent = a.agent || fixedAgent;
+      const agent = mcpFixed(a.agent, fixedAgent, 'agent');
       if (!agent) throw new BridgeError('E_USAGE', 'missing agent');
       return coreHeartbeat(dir, { agent, status: a.status, note: a.note });
     }
