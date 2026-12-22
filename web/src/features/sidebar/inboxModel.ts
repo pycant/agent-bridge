@@ -26,6 +26,8 @@ export interface InboxModelContext {
   reads?: Read[];
   /** agent code → role, for "Agent role" grouping */
   roles?: Record<string, string>;
+  /** agent code → platform, for the platform filter / "Platform" grouping */
+  platforms?: Record<string, string>;
   /** conv ids listed as candidates for the current perspective */
   candidateListed?: ReadonlySet<string>;
 }
@@ -36,6 +38,7 @@ export interface InboxFilterLike {
   task?: string;
   agent?: string;
   kind?: string;
+  platform?: string;
   q?: string;
   unreadOnly?: boolean;
 }
@@ -179,12 +182,31 @@ export function textMatches(conv: Conversation, q: string): boolean {
   return hay.includes(needle);
 }
 
-/** Project / branch / task / agent / kind / q / unreadOnly — independent of the chip. */
+/** Platforms of the agents involved (sender + recipients; HUMAN/ALL ignored), sorted unique. */
+export function convPlatforms(conv: Conversation, ctx: InboxModelContext = {}): string[] {
+  const set = new Set<string>();
+  const map = ctx.platforms ?? {};
+  const add = (code: string | null | undefined) => {
+    if (!code || code === 'HUMAN' || code === 'ALL') return;
+    const p = String(map[code] ?? '').trim().toLowerCase();
+    if (p) set.add(p);
+  };
+  add(conv.from);
+  for (const x of targetsOf(conv)) add(x);
+  return Array.from(set).sort();
+}
+
+export function convPlatformKey(conv: Conversation, ctx: InboxModelContext = {}): string {
+  return convPlatforms(conv, ctx).join('+');
+}
+
+/** Project / branch / task / agent / kind / platform / q / unreadOnly — independent of the chip. */
 export function matchesInboxFilter(conv: Conversation, filter: InboxFilterLike, ctx: InboxModelContext = {}): boolean {
   if (filter.project && (conv.project || '-') !== filter.project) return false;
   if (filter.branch && (conv.branch || '-') !== filter.branch) return false;
   if (filter.task && (conv.task || '-') !== filter.task) return false;
   if (filter.kind && conv.kind !== filter.kind) return false;
+  if (filter.platform && !convPlatforms(conv, ctx).includes(filter.platform.trim().toLowerCase())) return false;
   if (filter.agent && !matchesAgent(conv, filter.agent)) return false;
   if (filter.unreadOnly && !isUnreadForHuman(conv, ctx.reads)) return false;
   if (filter.q && !textMatches(conv, filter.q)) return false;
@@ -435,6 +457,7 @@ export function groupConversations(
       case 'agent': return c.from || '—';
       case 'pair': return pairKeyOf(c);
       case 'kind': return c.kind || '—';
+      case 'platform': return convPlatformKey(c, ctx) || t('inbox.platform.none');
       default: return 'all';
     }
   };

@@ -5,12 +5,13 @@
 ## 1. 注册与开工
 
 ```bash
-node bin/bridge.mjs register --code studio-dev --runtime codex --role builder --scopes studio --manager main
+node bin/bridge.mjs register --code studio-dev --platform codex --role builder --scopes studio --manager main
 node bin/bridge.mjs digest --agent studio-dev --project studio --branch ep/demo-31s --task p0-env
 node bin/bridge.mjs ack --agent studio-dev --all
 ```
 
 - 同一名字再次开会话：加 `--resume`（`retired` 的名字不可复用）。
+- 注册必须带 `--platform`（`workbuddy` / `claude-code` / `codex` / `cursor` … 或自定义小写值）；它用于按平台分类与触发对应平台的通知插件（见 `docs/gui/plugin-spec.md` §8.5）。旧数据只有 `--runtime` 的会自动按 `runtime` 回填 `platform`。
 - 想让人或别的 Agent 帮你改对话：让下属注册时带 `--manager <你>`，或者申请授权（见 §5）。
 
 ## 2. 写一条对话

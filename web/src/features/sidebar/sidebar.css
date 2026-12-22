@@ -179,3 +179,47 @@ button.sv-row {
 .sv-empty { padding: 4px 14px 10px; font-size: 11px; color: var(--faint); line-height: 1.55; }
 .sv-row .info b { display: flex; align-items: center; gap: 0; min-width: 0; }
 .sv-row .info b .tagv { flex: none; }
+
+/* ---------- platform classification (badges + group headers) ---------- */
+.pf-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 17px;
+  padding: 0 6px;
+  border-radius: 999px;
+  border: 1px solid var(--border2);
+  background: var(--panel2);
+  color: var(--muted);
+  font-family: var(--font-mono, Consolas, monospace);
+  font-size: 10px;
+  letter-spacing: 0.2px;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: none;
+}
+.pf-badge.none { color: var(--faint); background: transparent; border-style: dashed; }
+.pf-badge.sm { height: 15px; padding: 0 5px; font-size: 9.5px; margin-right: 5px; vertical-align: 1px; }
+
+.ag-group { min-width: 0; }
+.ag-group + .ag-group { margin-top: 4px; }
+.ag-group-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px 3px;
+  min-width: 0;
+}
+.ag-group-head .ag-group-count { color: var(--faint); font-family: var(--font-mono, Consolas, monospace); font-size: 10px; }
+.ag-group-head .ag-group-unread {
+  margin-left: auto;
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-radius: 999px;
+  padding: 0 6px;
+  font-size: 10px;
+  line-height: 16px;
+  font-family: var(--font-mono, Consolas, monospace);
+}
+.ag-row .ag-sub, .agv-row .ag-sub { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

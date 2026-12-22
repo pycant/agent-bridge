@@ -1,0 +1,11 @@
+{
+  "id": "platform-reminder",
+  "name": "Platform reminder queue",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "kind": "notifier",
+  "description": "Writes each unread reminder for an agent into <dataDir>/state/reminders/<platform>/<agent>.json so a platform adapter (hook / watcher) can import it into that platform's conversation.",
+  "author": "agent-bridge",
+  "platforms": ["*"],
+  "entry": "notify.cjs"
+}

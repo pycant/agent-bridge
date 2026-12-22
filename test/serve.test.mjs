@@ -23,7 +23,7 @@ function freshData({ agents = ['main', 'dev', 'rev'] } = {}) {
   const names = { main: ['Main Lead', 'lead'], dev: ['Dev Builder', 'builder'], rev: ['Reviewer', 'reviewer'] };
   for (const code of agents) {
     const [name, role] = names[code] || [code, 'builder'];
-    core.coreRegister(dir, { code, name, role });
+    core.coreRegister(dir, { code, name, role, platform: code === 'dev' ? 'codex' : (code === 'rev' ? 'claude-code' : 'workbuddy') });
   }
   return dir;
 }

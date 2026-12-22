@@ -627,3 +627,24 @@ describe('default profile sanity', () => {
     expect(DEFAULT_PROFILE.halfLifeH).toBe(72);
   });
 });
+
+describe('platform filter & grouping', () => {
+  it('matchesInboxFilter filters by participant platform; groupConversations groups by involved platforms', () => {
+    const ctx: InboxModelContext = { platforms: { main: 'workbuddy', 'studio-dev': 'codex', workbuddy: 'workbuddy', rev: 'claude-code' } };
+    const a = conv({ conv: 'p1', from: 'main', to: ['studio-dev'], subject: 'to codex' });
+    const b = conv({ conv: 'p2', from: 'main', to: ['workbuddy'], subject: 'to wb' });
+    const c = conv({ conv: 'p3', from: 'studio-dev', to: ['rev', 'workbuddy'], subject: 'cross' });
+    const list = [a, b, c];
+    expect(matchesInboxFilter(a, { platform: 'codex' }, ctx)).toBe(true);
+    expect(matchesInboxFilter(b, { platform: 'codex' }, ctx)).toBe(false);
+    expect(matchesInboxFilter(b, { platform: 'workbuddy' }, ctx)).toBe(true);
+    expect(matchesInboxFilter(c, { platform: 'claude-code' }, ctx)).toBe(true);
+    const groups = groupConversations(list, 'platform', ctx);
+    const byKey = Object.fromEntries(groups.map((g) => [g.label, g.items.map((x) => x.conv)]));
+    expect(byKey['codex+workbuddy']).toEqual(['p1']);
+    expect(byKey['workbuddy']).toEqual(['p2']);
+    expect(byKey['claude-code+codex+workbuddy']).toEqual(['p3']);
+    const un = groupConversations([a], 'platform', {});
+    expect(un[0].items).toHaveLength(1);
+  });
+});

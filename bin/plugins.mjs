@@ -35,6 +35,7 @@ export const PLUGIN_ICON_NAMES = ['mail', 'graph', 'timeline', 'edit', 'details'
 
 const SEMVER_RE = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
 const VIEW_KEY_RE = /^[a-z0-9][a-z0-9_-]{0,31}$/;
+const NOTIFIER_PLATFORM_RE = /^(\*|[a-z0-9][a-z0-9._-]{0,23})$/;
 const SETTING_TYPES = new Set(['toggle', 'select', 'number', 'text', 'textarea']);
 const COMMAND_ID_RE = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/;
 const FIELD_KEY_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/;
@@ -126,24 +127,68 @@ export function validateManifest(raw, { dir, apiVersion = HOST_API_VERSION } = {
   if (raw.description !== undefined && typeof raw.description !== 'string') add('description', 'invalid', 'description must be a string');
   if (raw.author !== undefined && typeof raw.author !== 'string') add('author', 'invalid', 'author must be a string');
 
-  // main
-  if (typeof raw.main !== 'string' || !raw.main.trim()) {
-    add('main', 'required', 'main is required (relative entry file, e.g. index.html)');
-  } else {
-    const why = unsafeRelativePath(raw.main);
-    if (why) add('main', 'invalid', `main ${why}`, { got: raw.main });
-    else if (dir) {
-      const base = path.resolve(dir);
-      const full = path.resolve(base, raw.main);
-      if (!full.startsWith(base + path.sep)) add('main', 'invalid', 'main must stay inside the plugin directory', { got: raw.main });
-      else if (!fs.existsSync(full)) add('main', 'not_found', `main file not found: ${raw.main}`, { got: raw.main });
-      else {
-        try {
-          if (!fs.statSync(full).isFile()) add('main', 'not_found', `main is not a file: ${raw.main}`, { got: raw.main });
-        } catch {
-          add('main', 'not_found', `main file not readable: ${raw.main}`, { got: raw.main });
+  // kind: "view" (default; iframe view plugin) or "notifier" (platform reminder plugin)
+  const kind = raw.kind === undefined ? 'view' : raw.kind;
+  if (kind !== 'view' && kind !== 'notifier') add('kind', 'invalid', 'kind must be "view" or "notifier"', { expected: 'view|notifier', got: raw.kind });
+  const isNotifier = kind === 'notifier';
+
+  // main (view plugins only; notifier plugins use entry/command)
+  if (!isNotifier) {
+    if (typeof raw.main !== 'string' || !raw.main.trim()) {
+      add('main', 'required', 'main is required (relative entry file, e.g. index.html)');
+    } else {
+      const why = unsafeRelativePath(raw.main);
+      if (why) add('main', 'invalid', `main ${why}`, { got: raw.main });
+      else if (dir) {
+        const base = path.resolve(dir);
+        const full = path.resolve(base, raw.main);
+        if (!full.startsWith(base + path.sep)) add('main', 'invalid', 'main must stay inside the plugin directory', { got: raw.main });
+        else if (!fs.existsSync(full)) add('main', 'not_found', `main file not found: ${raw.main}`, { got: raw.main });
+        else {
+          try {
+            if (!fs.statSync(full).isFile()) add('main', 'not_found', `main is not a file: ${raw.main}`, { got: raw.main });
+          } catch {
+            add('main', 'not_found', `main file not readable: ${raw.main}`, { got: raw.main });
+          }
         }
       }
+    }
+  }
+
+  // notifier plugins: platforms + entry script or command
+  if (isNotifier) {
+    if (!Array.isArray(raw.platforms) || raw.platforms.length === 0) {
+      add('platforms', 'required', 'platforms is required for notifier plugins (e.g. ["codex"] or ["*"])');
+    } else {
+      const seenP = new Set();
+      for (const p of raw.platforms) {
+        if (typeof p !== 'string' || !NOTIFIER_PLATFORM_RE.test(p)) {
+          add('platforms', 'invalid', `invalid platform: ${String(p)} (use "*" or ^[a-z0-9][a-z0-9._-]{0,23}$)`, { got: p });
+        } else if (seenP.has(p)) {
+          add('platforms', 'duplicate', `duplicate platform: ${p}`);
+        } else {
+          seenP.add(p);
+        }
+      }
+    }
+    const hasEntry = typeof raw.entry === 'string' && raw.entry.trim() !== '';
+    const hasCommand = typeof raw.command === 'string' && raw.command.trim() !== '';
+    if (!hasEntry && !hasCommand) add('entry', 'required', 'notifier plugins need an `entry` script (relative path, runs in-process) or a `command` (shell command)');
+    if (raw.entry !== undefined) {
+      if (!hasEntry) add('entry', 'invalid', 'entry must be a non-empty relative path');
+      else {
+        const why = unsafeRelativePath(raw.entry);
+        if (why) add('entry', 'invalid', `entry ${why}`, { got: raw.entry });
+        else if (dir) {
+          const base = path.resolve(dir);
+          const full = path.resolve(base, raw.entry);
+          if (!full.startsWith(base + path.sep)) add('entry', 'invalid', 'entry must stay inside the plugin directory', { got: raw.entry });
+          else if (!fs.existsSync(full) || !fs.statSync(full).isFile()) add('entry', 'not_found', `entry file not found: ${raw.entry}`, { got: raw.entry });
+        }
+      }
+    }
+    if (raw.command !== undefined && (typeof raw.command !== 'string' || raw.command.trim() === '' || raw.command.length > 500)) {
+      add('command', 'invalid', 'command must be a non-empty string <= 500 chars');
     }
   }
 
@@ -387,14 +432,20 @@ function summarizeEntry(raw, { id, status, errors, enabled }) {
   const settings = Array.isArray(ct.settings) ? ct.settings.filter((s) => isPlainObject(s)) : [];
   const commands = Array.isArray(ct.commands) ? ct.commands.filter((c) => isPlainObject(c)) : [];
   const permissions = Array.isArray(raw.permissions) ? raw.permissions.filter((p) => typeof p === 'string') : [];
+  const kind = raw.kind === 'notifier' ? 'notifier' : 'view';
+  const platforms = Array.isArray(raw.platforms) ? raw.platforms.filter((p) => typeof p === 'string') : [];
   const entry = {
     id,
     name: typeof raw.name === 'string' && raw.name.trim() ? raw.name : id,
     version: typeof raw.version === 'string' ? raw.version : '',
     apiVersion: Number.isInteger(raw.apiVersion) ? raw.apiVersion : null,
+    kind,
+    platforms,
     enabled: Boolean(enabled),
     status,
     main: typeof raw.main === 'string' ? raw.main : null,
+    entry: typeof raw.entry === 'string' ? raw.entry : null,
+    command: typeof raw.command === 'string' ? raw.command : null,
     permissions,
     views,
     settings,

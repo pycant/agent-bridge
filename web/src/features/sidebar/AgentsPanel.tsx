@@ -11,7 +11,7 @@ import { useMemo } from 'react';
 import { actions, useAppStore } from '../../core/appStore';
 import { formatTime, useLocale, type Locale, type TranslateFn } from '../../i18n/i18n';
 import { AgentAvatar } from './AgentAvatar';
-import { buildAgentRows, type AgentRow } from './agentsModel';
+import { buildAgentRows, groupAgentRowsByPlatform, type AgentRow } from './agentsModel';
 import { setAgentFilter, useSidebarFilter } from './filterStore';
 import { ExpandIcon } from './icons';
 
@@ -30,6 +30,7 @@ export function AgentsPanel() {
   const { snapshot } = useAppStore();
   const filter = useSidebarFilter();
   const rows = useMemo(() => buildAgentRows(snapshot), [snapshot]);
+  const groups = useMemo(() => groupAgentRowsByPlatform(rows), [rows]);
 
   return (
     <>
@@ -53,36 +54,58 @@ export function AgentsPanel() {
         {!snapshot ? (
           <div className="side-empty"><div className="se-title">{t('common.loading')}</div></div>
         ) : (
-          rows.map((row) => {
-            const active = filter.agent === row.code;
-            const role = row.human ? t('agents.humanRole') : (row.role || t('agents.roleNone'));
-            return (
-              <div
-                key={row.code}
-                className={`ag-row${active ? ' on' : ''}${row.retired ? ' is-retired' : ''}`}
-                role="button"
-                tabIndex={0}
-                aria-pressed={active}
-                data-agent={row.code}
-                data-testid={`ag-row-${row.code}`}
-                onClick={() => setAgentFilter(row.code, true)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    setAgentFilter(row.code, true);
-                  }
-                }}
-              >
-                <AgentAvatar row={row} />
-                <div className="ag-info">
-                  <div className="ag-name">{row.name}<code>{row.human ? t('agents.humanCode') : row.code}</code></div>
-                  <div className="ag-sub">{agentSubtitle(row, locale, t)}</div>
-                </div>
-                <span className="ag-role">{role}</span>
-                {row.unread > 0 ? <span className="ag-unread" title={t('agents.unreadCount', { n: row.unread })}>{row.unread}</span> : null}
+          groups.map((group) => (
+            <div
+              key={group.platform || 'none'}
+              className="ag-group"
+              data-testid={`ag-group-${group.platform || 'none'}`}
+              data-platform={group.platform}
+            >
+              <div className="ag-group-head">
+                <span className={`pf-badge${group.platform ? '' : ' none'}`} title={t('agents.platform')}>
+                  {group.platform || t('agents.platformNone')}
+                </span>
+                <span className="ag-group-count">{group.rows.length}</span>
+                {group.unread > 0 ? <span className="ag-group-unread" title={t('agents.unreadCount', { n: group.unread })}>{group.unread}</span> : null}
               </div>
-            );
-          })
+              {group.rows.map((row) => {
+                const active = filter.agent === row.code;
+                const role = row.human ? t('agents.humanRole') : (row.role || t('agents.roleNone'));
+                return (
+                  <div
+                    key={row.code}
+                    className={`ag-row${active ? ' on' : ''}${row.retired ? ' is-retired' : ''}`}
+                    role="button"
+                    tabIndex={0}
+                    aria-pressed={active}
+                    data-agent={row.code}
+                    data-platform={row.platform}
+                    data-testid={`ag-row-${row.code}`}
+                    onClick={() => setAgentFilter(row.code, true)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setAgentFilter(row.code, true);
+                      }
+                    }}
+                  >
+                    <AgentAvatar row={row} />
+                    <div className="ag-info">
+                      <div className="ag-name">{row.name}<code>{row.human ? t('agents.humanCode') : row.code}</code></div>
+                      <div className="ag-sub">
+                        {!row.human ? (
+                          <span className={`pf-badge sm${row.platform ? '' : ' none'}`} title={t('agents.platform')}>{row.platform || t('agents.platformNone')}</span>
+                        ) : null}
+                        {agentSubtitle(row, locale, t)}
+                      </div>
+                    </div>
+                    <span className="ag-role">{role}</span>
+                    {row.unread > 0 ? <span className="ag-unread" title={t('agents.unreadCount', { n: row.unread })}>{row.unread}</span> : null}
+                  </div>
+                );
+              })}
+            </div>
+          ))
         )}
       </div>
       {filter.agent ? <div className="side-note tiny" data-testid="agents-filter-note">{`${t('sidebar.filtersInbox')} · ${filter.agent}`}</div> : null}

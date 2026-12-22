@@ -27,7 +27,10 @@ function fresh() {
 }
 
 function reg(dir, code, extra = []) {
-  const r = cli(dir, ['register', '--code', code, ...extra]);
+  const args = ['register', '--code', code];
+  if (!extra.includes('--platform') && !extra.includes('--runtime')) args.push('--platform', 'workbuddy');
+  args.push(...extra);
+  const r = cli(dir, args);
   assert.equal(r.code, 0, r.out + r.err);
   return r.data;
 }
@@ -102,6 +105,56 @@ test('register: manager must exist, not self, no cycle', () => {
   const cyc = cli(d, ['register', '--code', 'a1', '--resume', '--manager', 'b1']);
   assert.equal(cyc.code, 1);
   assert.equal(cyc.data.error.details[0].code, 'cycle');
+});
+
+test('register: platform is required, validated, kept on resume; --runtime works as alias; legacy runtime backfills', () => {
+  const d = fresh();
+  // missing platform
+  const miss = cli(d, ['register', '--code', 'p1']);
+  assert.equal(miss.code, 1);
+  assert.equal(miss.data.error.code, 'E_VALIDATION');
+  assert.equal(miss.data.error.details[0].field, 'platform');
+  assert.equal(miss.data.error.details[0].code, 'required');
+  // invalid platform
+  const bad = cli(d, ['register', '--code', 'p1', '--platform', 'Bad Platform!']);
+  assert.equal(bad.code, 1);
+  assert.equal(bad.data.error.details[0].code, 'invalid');
+  // known platform (normalized to lowercase)
+  const ok = cli(d, ['register', '--code', 'p1', '--platform', 'Claude-Code', '--role', 'builder']);
+  assert.equal(ok.code, 0, ok.out + ok.err);
+  assert.equal(ok.data.platform, 'claude-code');
+  assert.equal(ok.data.runtime, '');
+  // custom platform allowed; --runtime is a compatibility alias for --platform
+  const custom = cli(d, ['register', '--code', 'p2', '--runtime', 'my-ide']);
+  assert.equal(custom.code, 0, custom.out + custom.err);
+  assert.equal(custom.data.platform, 'my-ide');
+  assert.equal(custom.data.runtime, 'my-ide');
+  // resume keeps the stored platform when neither flag is given
+  const res = cli(d, ['register', '--code', 'p1', '--resume', '--role', 'reviewer']);
+  assert.equal(res.code, 0);
+  assert.equal(res.data.platform, 'claude-code');
+  assert.equal(res.data.role, 'reviewer');
+  // resume can change the platform
+  const moved = cli(d, ['register', '--code', 'p1', '--resume', '--platform', 'codex']);
+  assert.equal(moved.code, 0);
+  assert.equal(moved.data.platform, 'codex');
+
+  // status exposes platform
+  const st = cli(d, ['status']);
+  const row = st.data.find((r) => r.code === 'p1');
+  assert.equal(row.platform, 'codex');
+  const table = cli(d, ['status'], { json: false });
+  assert.match(table.out, /PLATFORM/);
+
+  // legacy data (runtime only, no platform) is backfilled on read
+  const legacy = fresh();
+  fs.writeFileSync(path.join(legacy, 'agents.json'), JSON.stringify({ agents: [{ code: 'old', name: 'Old', runtime: 'codex', role: 'builder', registeredAt: '2026-01-01T00:00:00.000Z', lastSeenAt: '2026-01-01T00:00:00.000Z', status: 'active' }] }));
+  const stLegacy = cli(legacy, ['status']);
+  assert.equal(stLegacy.data.find((r) => r.code === 'old').platform, 'codex');
+  // legacy agent can resume without --platform
+  const rLegacy = cli(legacy, ['register', '--code', 'old', '--resume']);
+  assert.equal(rLegacy.code, 0, rLegacy.out + rLegacy.err);
+  assert.equal(rLegacy.data.platform, 'codex');
 });
 
 // --- 3. create validation ---------------------------------------------------
@@ -472,7 +525,7 @@ test('spec: first validation failure gives short error; second consecutive gives
 test('snapshot is HUMAN-only with owner/acl/versions; log HUMAN-only', () => {
   const d = basic();
   const c = mk(d, { as: 'main', to: 'dev', subject: 'owned by main' });
-  cli(d, ['register', '--code', 'reviewer']);
+  cli(d, ['register', '--code', 'reviewer', '--platform', 'workbuddy']);
   cli(d, ['grant', '--conv', c.conv, '--to', 'reviewer', '--scope', 'revise', '--as', 'main']);
 
   assert.equal(cli(d, ['export', '--as', 'dev']).code, 6);

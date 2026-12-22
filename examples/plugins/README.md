@@ -22,7 +22,15 @@ examples/plugins/
     index.html
     view.js
     README.md
+  platform-reminder/         # notifier plugin (kind: notifier): writes unread reminders per platform
+    manifest.json
+    notify.cjs
+    README.md
 ```
+
+> `platform-reminder` is not a view plugin: it declares `"kind": "notifier"` and runs when new
+> unread mail arrives for agents on the matching platforms (`platforms: ["*"]` = every platform).
+> See `docs/gui/plugin-spec.md` §8.5.
 
 ## Try them
 

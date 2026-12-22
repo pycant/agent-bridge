@@ -16,7 +16,7 @@ import { actions, useAppStore } from '../../core/appStore';
 import type { ViewProps } from '../../core/registry';
 import { formatDateTime, formatTime, useLocale } from '../../i18n/i18n';
 import { AgentAvatar } from '../sidebar/AgentAvatar';
-import { buildAgentRows, peerBarPct, type AgentRow } from '../sidebar/agentsModel';
+import { buildAgentRows, groupAgentRowsByPlatform, peerBarPct, type AgentRow } from '../sidebar/agentsModel';
 import { setAgentFilter } from '../sidebar/filterStore';
 import { openMailInView } from './nav';
 
@@ -36,6 +36,7 @@ export function AgentsView({ viewKey }: ViewProps) {
 
   const rows = useMemo(() => buildAgentRows(snapshot), [snapshot]);
   const shownRows = useMemo(() => (showRetired ? rows : rows.filter((r) => !r.retired)), [rows, showRetired]);
+  const groups = useMemo(() => groupAgentRowsByPlatform(shownRows), [shownRows]);
   const current: AgentRow | null = shownRows.find((r) => r.code === selected) ?? shownRows[0] ?? rows[0] ?? null;
 
   const filterInbox = () => {
@@ -104,27 +105,49 @@ export function AgentsView({ viewKey }: ViewProps) {
                 <div className="se-sub">{t('agents.empty.body')}</div>
               </div>
             ) : (
-              shownRows.map((r) => {
-                const on = current?.code === r.code;
-                return (
-                  <button
-                    key={r.code}
-                    type="button"
-                    className={`agv-row${on ? ' on' : ''}${r.retired ? ' is-retired' : ''}`}
-                    data-agent={r.code}
-                    data-testid={`agv-${r.code}`}
-                    aria-pressed={on}
-                    onClick={() => setSelected(r.code)}
-                  >
-                    <AgentAvatar row={r} />
-                    <div className="ag-info">
-                      <div className="ag-name">{r.name}<code>{r.human ? t('agents.humanCode') : r.code}</code></div>
-                      <div className="ag-sub">{agvSub(r)}</div>
-                    </div>
-                    {r.unread > 0 ? <span className="ag-unread">{r.unread}</span> : null}
-                  </button>
-                );
-              })
+              groups.map((group) => (
+                <div
+                  key={group.platform || 'none'}
+                  className="ag-group"
+                  data-testid={`agv-group-${group.platform || 'none'}`}
+                  data-platform={group.platform}
+                >
+                  <div className="ag-group-head">
+                    <span className={`pf-badge${group.platform ? '' : ' none'}`} title={t('agents.platform')}>
+                      {group.platform || t('agents.platformNone')}
+                    </span>
+                    <span className="ag-group-count">{group.rows.length}</span>
+                    {group.unread > 0 ? <span className="ag-group-unread" title={t('agents.unreadCount', { n: group.unread })}>{group.unread}</span> : null}
+                  </div>
+                  {group.rows.map((r) => {
+                    const on = current?.code === r.code;
+                    return (
+                      <button
+                        key={r.code}
+                        type="button"
+                        className={`agv-row${on ? ' on' : ''}${r.retired ? ' is-retired' : ''}`}
+                        data-agent={r.code}
+                        data-platform={r.platform}
+                        data-testid={`agv-${r.code}`}
+                        aria-pressed={on}
+                        onClick={() => setSelected(r.code)}
+                      >
+                        <AgentAvatar row={r} />
+                        <div className="ag-info">
+                          <div className="ag-name">{r.name}<code>{r.human ? t('agents.humanCode') : r.code}</code></div>
+                          <div className="ag-sub">
+                            {!r.human ? (
+                              <span className={`pf-badge sm${r.platform ? '' : ' none'}`} title={t('agents.platform')}>{r.platform || t('agents.platformNone')}</span>
+                            ) : null}
+                            {agvSub(r)}
+                          </div>
+                        </div>
+                        {r.unread > 0 ? <span className="ag-unread">{r.unread}</span> : null}
+                      </button>
+                    );
+                  })}
+                </div>
+              ))
             )}
           </div>
         </div>
@@ -155,6 +178,7 @@ export function AgentsView({ viewKey }: ViewProps) {
                 </div>
 
                 <dl className="dl-grid">
+                  <div><dt>{t('agents.platform')}</dt><dd data-testid="agent-platform">{current.human ? '—' : (current.platform || t('agents.platformNone'))}</dd></div>
                   <div><dt>{t('agents.runtimeModel')}</dt><dd>{runtimeModel}</dd></div>
                   <div><dt>{t('agents.scopes')}</dt><dd>{scopesText}</dd></div>
                   <div><dt>{t('agents.registered')}</dt><dd>{registeredText}</dd></div>

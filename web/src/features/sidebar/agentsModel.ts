@@ -22,6 +22,8 @@ export interface AgentRow {
   status: string;
   manager: string | null;
   runtime: string;
+  /** Normalized platform ('' = not recorded). */
+  platform: string;
   model: string;
   scopes: string[];
   registeredAt: string;
@@ -155,7 +157,7 @@ export function peerBarPct(count: number, max: number): number {
 
 function makeRow(
   snapshot: Pick<Snapshot, 'conversations' | 'reads'> | null | undefined,
-  base: Pick<AgentRow, 'code' | 'name' | 'role' | 'status' | 'manager' | 'runtime' | 'model' | 'scopes' | 'registeredAt' | 'lastSeenAt' | 'human'>,
+  base: Pick<AgentRow, 'code' | 'name' | 'role' | 'status' | 'manager' | 'runtime' | 'platform' | 'model' | 'scopes' | 'registeredAt' | 'lastSeenAt' | 'human'>,
 ): AgentRow {
   const counts = agentCounts(snapshot, base.code);
   const peers = topPeers(snapshot, base.code, 4);
@@ -180,6 +182,7 @@ export function humanRow(snapshot: Pick<Snapshot, 'conversations' | 'reads'> | n
     status: 'active',
     manager: null,
     runtime: '',
+    platform: '',
     model: '',
     scopes: [],
     registeredAt: '',
@@ -196,6 +199,7 @@ export function agentToRow(snapshot: Pick<Snapshot, 'conversations' | 'reads'> |
     status: a.status || 'active',
     manager: a.manager ?? null,
     runtime: a.runtime || '',
+    platform: normalizePlatform(a.platform || a.runtime || ''),
     model: a.model || '',
     scopes: Array.isArray(a.scopes) ? a.scopes.slice() : [],
     registeredAt: a.registeredAt || '',
@@ -229,4 +233,53 @@ export function agentRoles(snapshot: { agents?: Agent[] } | null | undefined): R
   }
   out[HUMAN_CODE] = 'human';
   return out;
+}
+
+/* ------------------------------------------------------------------ */
+/* Platform helpers (classification by platform)                       */
+/* ------------------------------------------------------------------ */
+
+export function normalizePlatform(v: string | null | undefined): string {
+  const s = String(v ?? '').trim().toLowerCase();
+  return /^[a-z0-9][a-z0-9._-]{0,23}$/.test(s) ? s : '';
+}
+
+/** code → platform map for Inbox filtering/grouping (HUMAN excluded). */
+export function agentPlatforms(snapshot: { agents?: Agent[] } | null | undefined): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const a of snapshot?.agents ?? []) {
+    if (a && a.code && a.code !== HUMAN_CODE) {
+      const p = normalizePlatform(a.platform || a.runtime || '');
+      if (p) out[a.code] = p;
+    }
+  }
+  return out;
+}
+
+export interface PlatformGroup {
+  /** '' = platform not recorded (also holds the virtual HUMAN row) */
+  platform: string;
+  rows: AgentRow[];
+  unread: number;
+}
+
+/** Group roster rows by platform: known platforms by row count desc then name; '' last. */
+export function groupAgentRowsByPlatform(rows: readonly AgentRow[]): PlatformGroup[] {
+  const map = new Map<string, AgentRow[]>();
+  for (const r of rows) {
+    const key = r.human ? '' : normalizePlatform(r.platform);
+    const arr = map.get(key);
+    if (arr) arr.push(r);
+    else map.set(key, [r]);
+  }
+  const groups: PlatformGroup[] = [];
+  for (const [platform, list] of map) {
+    groups.push({ platform, rows: list, unread: list.reduce((n, r) => n + (r.human ? 0 : r.unread), 0) });
+  }
+  groups.sort((a, b) => {
+    if (a.platform === '' && b.platform !== '') return 1;
+    if (b.platform === '' && a.platform !== '') return -1;
+    return (b.rows.length - a.rows.length) || a.platform.localeCompare(b.platform);
+  });
+  return groups;
 }

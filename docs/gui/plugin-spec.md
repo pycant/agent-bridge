@@ -232,6 +232,58 @@ bridge serve [--plugins-dir <dir>] [--host 127.0.0.1] [--port 4173]
 
 **存储位置**：启停状态 `data/state/plugins.json`；插件 KV `data/state/plugins/<id>.json`（均 gitignored）；插件本体在 `<dataDir>/plugins/<id>/`（用户资产，不进 git）；参考插件源码在 `examples/plugins/`（进 git，测试与文档用）。
 
+## 8.5 通知插件（`kind: "notifier"`）—— 按平台提醒
+
+除视图插件（默认 `kind: "view"`）外，manifest 可声明 `"kind": "notifier"`：当**新的未读邮件**发给某 agent 时（`create` 新对话或 `revise` 产生新版本），`core` 会以分离进程运行 `bridge __notify --dir <dataDir> --targets <agents> --conv <id> --trigger create|revise`，按收件 agent 的 `platform` 匹配通知插件并执行。
+
+### manifest
+
+```json
+{
+  "id": "platform-reminder",
+  "name": "Platform reminder queue",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "kind": "notifier",
+  "platforms": ["*"],
+  "entry": "notify.cjs"
+}
+```
+
+- `kind`：`"view"`（默认，需 `main`）或 `"notifier"`。
+- `platforms`（notifier 必填）：字符串数组，取值为平台名（`workbuddy` / `claude-code` / `codex` / 自定义，`^[a-z0-9][a-z0-9._-]{0,23}$`）或 `"*"`（全部平台）。
+- `entry` 或 `command`（notifier 至少一个）：
+  - **entry**：插件目录内的相对路径 JS 文件，由 bridge 主进程 `import()` 并调用 `notify(payload, ctx)`（也接受 `export default fn`）；默认 5s 超时。入口在宿主进程内运行（可信本地插件，无沙箱）——保持快速、不要阻塞，重活请自行 spawn 或写文件。
+  - **command**：shell 命令（≤500 字符）；payload JSON 从 **stdin** 传入，同时提供环境变量 `BRIDGE_NOTIFY_JSON`、`BRIDGE_PLATFORM`、`BRIDGE_AGENT`、`BRIDGE_UNREAD`、`BRIDGE_DATA_DIR`、`BRIDGE_PLUGIN_DIR`；命令里的 `{pluginDir}` `{dataDir}` `{platform}` `{agent}` 会先展开；退出码 0 视为投递成功，默认 8s 超时。
+- 视图插件字段（`main` / `contributes` / `permissions`）对 notifier 不是必需的；`enabled` 语义相同：`bridge plugins disable <id>` 后不再触发。
+
+### payload（`notify(payload, ctx)`）
+
+```json
+{
+  "event": "unread-reminder",
+  "at": "2026-12-22T12:00:00.000Z",
+  "platform": "codex",
+  "agent": { "code": "studio-dev", "name": "Studio Dev", "role": "builder", "platform": "codex" },
+  "unreadCount": 2,
+  "conversations": [
+    { "conv": "c-…", "ver": 2, "from": "main", "subject": "…", "kind": "task", "priority": "normal",
+      "project": "studio", "branch": "ep/x", "task": "t1", "updatedAt": "…", "bodyPreview": "…" }
+  ],
+  "trigger": { "type": "create", "conv": "c-…" },
+  "bridge": { "dataDir": "C:\\…\\agent-bridge\\data" }
+}
+```
+
+`conversations` = 该 agent 当前全部未读（最新在前，最多 20 条，`bodyPreview` ≤280 字符）。`ctx = { pluginId, pluginDir, dataDir, platform, agent }`。
+
+### 触发与投递记录
+
+- 收件人：`to` 里的 agent（排除发送者、HUMAN、ALL、retired）；`to: ALL` 广播给所有活跃非发送者。
+- 仅当 `<dataDir>/plugins` 里存在 `kind:"notifier"` 插件时才派发；`BRIDGE_NO_NOTIFY=1` 可全局关闭（测试用）。
+- 每次投递追加到 `<dataDir>/notify.jsonl`：`{ ts, plugin, platform, agent, ok, ms, unread, trigger:{type,conv}, error? }`。
+- 参考实现：`examples/plugins/platform-reminder/`（entry 模式，把提醒写到 `<dataDir>/state/reminders/<platform>/<agent>.json` + `.log`，供平台适配器/钩子导入到该平台的对话提醒）；把平台侧适配写成 `platforms: ["codex"]` 的 command 插件即可接入任意平台（Claude Code hook / Codex wrapper / WorkBuddy watcher 等）。
+
 ## 9. 生命周期、错误处理与版本兼容
 
 - 发现：`serve` 启动与每次 `reload` 扫描 `--plugins-dir`（默认 `<dataDir>/plugins`）；非目录/无 manifest 忽略；manifest 无效 → 列表 `status:'error'`。

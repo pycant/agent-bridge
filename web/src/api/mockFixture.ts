@@ -11,6 +11,7 @@ export const MOCK_SNAPSHOT: Snapshot = {
       "code": "main",
       "name": "Main Agent",
       "runtime": "",
+      "platform": "",
       "model": "",
       "role": "lead",
       "scopes": [],
@@ -23,6 +24,7 @@ export const MOCK_SNAPSHOT: Snapshot = {
       "code": "studio-dev",
       "name": "Studio Dev",
       "runtime": "codex",
+      "platform": "codex",
       "model": "",
       "role": "builder",
       "scopes": [
@@ -37,6 +39,7 @@ export const MOCK_SNAPSHOT: Snapshot = {
       "code": "studio-review",
       "name": "Studio Review",
       "runtime": "claude-code",
+      "platform": "claude-code",
       "model": "",
       "role": "reviewer",
       "scopes": [
@@ -51,6 +54,7 @@ export const MOCK_SNAPSHOT: Snapshot = {
       "code": "workbuddy",
       "name": "WorkBuddy",
       "runtime": "workbuddy",
+      "platform": "workbuddy",
       "model": "",
       "role": "reviewer",
       "scopes": [
@@ -65,6 +69,7 @@ export const MOCK_SNAPSHOT: Snapshot = {
       "code": "probe-x",
       "name": "probe-x",
       "runtime": "",
+      "platform": "",
       "model": "",
       "role": "",
       "scopes": [],
@@ -77,6 +82,7 @@ export const MOCK_SNAPSHOT: Snapshot = {
       "code": "gui-back",
       "name": "gui-back",
       "runtime": "",
+      "platform": "",
       "model": "",
       "role": "builder",
       "scopes": [
@@ -91,6 +97,7 @@ export const MOCK_SNAPSHOT: Snapshot = {
       "code": "gui-shell",
       "name": "gui-shell",
       "runtime": "",
+      "platform": "",
       "model": "",
       "role": "builder",
       "scopes": [
@@ -105,6 +112,7 @@ export const MOCK_SNAPSHOT: Snapshot = {
       "code": "gui-list",
       "name": "gui-list",
       "runtime": "",
+      "platform": "",
       "model": "",
       "role": "builder",
       "scopes": [
@@ -119,6 +127,7 @@ export const MOCK_SNAPSHOT: Snapshot = {
       "code": "gui-canvas",
       "name": "gui-canvas",
       "runtime": "",
+      "platform": "",
       "model": "",
       "role": "builder",
       "scopes": [
@@ -133,6 +142,7 @@ export const MOCK_SNAPSHOT: Snapshot = {
       "code": "gui-edit",
       "name": "gui-edit",
       "runtime": "",
+      "platform": "",
       "model": "",
       "role": "builder",
       "scopes": [

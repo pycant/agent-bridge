@@ -213,6 +213,14 @@ export function PluginsView() {
                     </div>
 
                     {p.description ? <p className="plugin-desc">{p.description}</p> : null}
+                    {p.kind === 'notifier' ? (
+                      <div className="plugin-perms" data-testid={`plugin-notifier-${p.id}`}>
+                        <span className="lbl">{t('pluginPanel.notifier')}</span>
+                        {(p.platforms && p.platforms.length ? p.platforms : ['*']).map((pf) => (
+                          <span key={pf} className="badge">{pf === '*' ? t('pluginPanel.notifierAll') : pf}</span>
+                        ))}
+                      </div>
+                    ) : null}
                     {problem ? (
                       <div className="plugin-error" role="alert">
                         {t('pluginsSettings.error', { error: problem })}
@@ -236,9 +244,11 @@ export function PluginsView() {
                     <div className="plug-grid">
                       <div>
                         <div className="plug-col-title">
-                          {t('pluginPanel.views')} · {rows.length}
+                          {p.kind === 'notifier' ? t('pluginPanel.notifier') : `${t('pluginPanel.views')} · ${rows.length}`}
                         </div>
-                        {rows.length === 0 ? (
+                        {p.kind === 'notifier' ? (
+                          <div className="plug-col-note">{t('pluginPanel.notifierHint')}</div>
+                        ) : rows.length === 0 ? (
                           <div className="plug-col-note">{t('pluginPanel.noViews')}</div>
                         ) : (
                           rows.map((row) => (

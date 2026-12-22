@@ -24,6 +24,7 @@ export interface SidebarFilter {
   task?: string;
   agent?: string;
   kind?: string;
+  platform?: string;
   q?: string;
   unreadOnly?: boolean;
 }
@@ -47,7 +48,7 @@ function emit(): void {
  */
 export function normalizeFilter(input: SidebarFilter): SidebarFilter {
   const out: SidebarFilter = {};
-  for (const key of ['project', 'branch', 'task', 'agent', 'kind', 'q'] as const) {
+  for (const key of ['project', 'branch', 'task', 'agent', 'kind', 'platform', 'q'] as const) {
     const raw = input[key];
     if (typeof raw !== 'string') continue;
     if (key === 'q') {
@@ -176,6 +177,16 @@ export function setKindFilter(kind: string | null | undefined): void {
   emit();
 }
 
+export function setPlatformFilter(platform: string | null | undefined): void {
+  const pv = typeof platform === 'string' ? platform.trim().toLowerCase() : '';
+  if ((filter.platform ?? '') === pv) return;
+  const next = { ...filter };
+  if (pv) next.platform = pv;
+  else delete next.platform;
+  filter = normalizeFilter(next);
+  emit();
+}
+
 export function setQuery(q: string | null | undefined): void {
   const v = typeof q === 'string' ? q : '';
   if ((filter.q ?? '') === v.trim()) return;
@@ -197,7 +208,7 @@ export function setUnreadOnly(on: boolean): void {
 
 /** True when any filter (including q / unreadOnly) is active. */
 export function hasActiveFilters(f: SidebarFilter = filter): boolean {
-  return Boolean(f.project || f.branch || f.task || f.agent || f.kind || f.q || f.unreadOnly);
+  return Boolean(f.project || f.branch || f.task || f.agent || f.kind || f.platform || f.q || f.unreadOnly);
 }
 
 /** Reset to an empty filter (tests / full reload). */

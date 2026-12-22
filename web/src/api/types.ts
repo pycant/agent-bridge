@@ -42,6 +42,8 @@ export interface Agent {
   code: string;
   name: string;
   runtime: string;
+  /** Platform the agent runs on (workbuddy / claude-code / codex / custom); legacy rows may be ''. */
+  platform?: string;
   model: string;
   role: string;
   scopes: string[];
@@ -551,6 +553,12 @@ export interface PluginInfo {
   author?: string;
   main?: string;
   icon?: string;
+  /** "view" (default; iframe view plugin) or "notifier" (platform reminder plugin). */
+  kind?: 'view' | 'notifier' | (string & {});
+  /** Platforms a notifier plugin handles ("*" = every platform). */
+  platforms?: string[];
+  entry?: string | null;
+  command?: string | null;
   permissions?: string[];
   views?: PluginViewContribution[];
   settings?: PluginSettingsContribution[];

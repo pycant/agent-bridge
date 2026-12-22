@@ -5,8 +5,11 @@ import {
   agentAvatarClass,
   agentCounts,
   agentInitials,
+  agentPlatforms,
   agentRoles,
   buildAgentRows,
+  groupAgentRowsByPlatform,
+  normalizePlatform,
   conversationsOfAgent,
   humanRow,
   isRetiredStatus,
@@ -245,5 +248,33 @@ describe('buildAgentRows', () => {
   it('agentRoles maps codes → roles (+ HUMAN), skipping empty roles', () => {
     expect(agentRoles(snap)).toEqual({ main: 'lead', 'studio-dev': 'builder', workbuddy: 'reviewer', HUMAN: 'human' });
     expect(agentRoles(null)).toEqual({ HUMAN: 'human' });
+  });
+});
+
+describe('platform classification', () => {
+  it('normalizePlatform / agentPlatforms / groupAgentRowsByPlatform', () => {
+    expect(normalizePlatform(' Codex ')).toBe('codex');
+    expect(normalizePlatform('bad platform!')).toBe('');
+    expect(normalizePlatform('')).toBe('');
+    const agents: Agent[] = [
+      agent({ code: 'a1', platform: 'codex' }),
+      agent({ code: 'a2', platform: 'claude-code', runtime: '' }),
+      agent({ code: 'a3', platform: '', runtime: 'workbuddy' }),
+      agent({ code: 'a4', platform: '', runtime: '' }),
+      agent({ code: 'a5', platform: 'codex' }),
+    ];
+    const s = { conversations: [], reads: [] as Read[], agents };
+    expect(agentPlatforms(s)).toEqual({ a1: 'codex', a2: 'claude-code', a3: 'workbuddy', a5: 'codex' });
+    const rows = buildAgentRows(s);
+    const groups = groupAgentRowsByPlatform(rows);
+    expect(groups.map((g) => [g.platform, g.rows.length])).toEqual([
+      ['codex', 2],
+      ['claude-code', 1],
+      ['workbuddy', 1],
+      ['', 2],
+    ]);
+    expect(groups[0].rows.map((r) => r.code)).toEqual(['a1', 'a5']);
+    expect(groups[3].rows.some((r) => r.code === 'HUMAN')).toBe(true);
+    expect(groups[3].rows.some((r) => r.code === 'a4')).toBe(true);
   });
 });

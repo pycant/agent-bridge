@@ -9,6 +9,7 @@ import crypto from 'node:crypto';
 import os from 'node:os';
 import readline from 'node:readline';
 import process from 'node:process';
+import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 // ---------------------------------------------------------------------------
@@ -24,6 +25,14 @@ const WORD_LIMIT = 80;
 const DESC_LIMIT = 200;
 const RESERVED_CODES = new Set(['ALL', 'HUMAN', 'SYSTEM', 'BRIDGE']);
 const CODE_RE = /^[a-z0-9][a-z0-9-]{1,23}$/;
+// Platforms an agent can run on (collected at registration). Free-form values are accepted too.
+export const KNOWN_PLATFORMS = ['workbuddy', 'claude-code', 'codex', 'cursor', 'windsurf', 'cline', 'gemini-cli', 'copilot'];
+const PLATFORM_RE = /^[a-z0-9][a-z0-9._-]{0,23}$/;
+function normPlatform(v) { return String(v ?? '').trim().toLowerCase(); }
+function platformFromRuntime(rt) {
+  const s = normPlatform(rt);
+  return PLATFORM_RE.test(s) ? s : '';
+}
 const WINDOW_SIZE = 300;
 const WINDOW_OVERLAP = 20;
 // Candidate recall ranking (continuous): score = 0.60*context + 0.25*mention + 0.15*recency
@@ -393,6 +402,12 @@ function readAgents(dir) {
   try {
     const parsed = JSON.parse(fs.readFileSync(p, 'utf8'));
     if (!parsed || !Array.isArray(parsed.agents)) return { agents: [] };
+    // Legacy rows (registered before `platform` existed) stored the platform in `runtime`.
+    for (const a of parsed.agents) {
+      if (!a || typeof a !== 'object') continue;
+      if (typeof a.platform === 'string' && a.platform.trim()) a.platform = normPlatform(a.platform);
+      else a.platform = platformFromRuntime(a.runtime);
+    }
     return parsed;
   } catch {
     return { agents: [] };
@@ -777,7 +792,7 @@ function bumpLastSeen(state, name, ts) {
   if (a) a.lastSeenAt = ts;
 }
 
-function coreRegister(dir, { code, name, runtime, model, role, scopes, manager, resume = false }) {
+function coreRegister(dir, { code, name, runtime, platform, model, role, scopes, manager, resume = false }) {
   return withLock(dir, () => {
     const doc = readAgents(dir);
     const c = normCode(code);
@@ -821,11 +836,31 @@ function coreRegister(dir, { code, name, runtime, model, role, scopes, manager, 
       }
     }
 
+    // Platform: required at registration. `--platform` wins; `--runtime` is kept as a
+    // compatibility alias for the platform; existing agents keep/backfill theirs.
+    const platRaw = optionalStr({ platform }, 'platform');
+    const rtRaw = optionalStr({ runtime }, 'runtime');
+    const platCand = platRaw !== undefined ? platRaw : (rtRaw !== undefined ? rtRaw : (existing?.platform || existing?.runtime || ''));
+    const plat = normPlatform(platCand);
+    if (!plat) {
+      throw new BridgeError('E_VALIDATION', 'missing platform', {
+        hint: `pass --platform <name> (e.g. ${KNOWN_PLATFORMS.join(', ')}; custom values allowed)`,
+        details: [{ field: 'platform', code: 'required', message: 'platform is required at registration', expected: KNOWN_PLATFORMS.join('|') }]
+      });
+    }
+    if (!PLATFORM_RE.test(plat)) {
+      throw new BridgeError('E_VALIDATION', `invalid platform: ${platCand}`, {
+        hint: 'platform must be 1-24 chars: lowercase letters, digits, . _ - (start with a letter/digit)',
+        details: [{ field: 'platform', code: 'invalid', message: 'platform must match ^[a-z0-9][a-z0-9._-]{0,23}$', expected: '^[a-z0-9][a-z0-9._-]{0,23}$', got: platCand }]
+      });
+    }
+
     const ts = nowIso();
     const next = {
       code: c,
       name: name ?? existing?.name ?? c,
-      runtime: runtime ?? existing?.runtime ?? '',
+      runtime: rtRaw !== undefined ? rtRaw : (existing?.runtime ?? ''),
+      platform: plat,
       model: model ?? existing?.model ?? '',
       role: role ?? existing?.role ?? '',
       scopes: scopes !== undefined ? scopes : (existing?.scopes ?? []),
@@ -856,6 +891,58 @@ function coreRetire(dir, { code, actor }) {
     writeAgents(dir, doc);
     return target;
   });
+}
+
+/* ---------------------------------------------------------------------------
+ * Platform reminder plugins (kind="notifier")
+ * Mail writes call scheduleNotify(): if <dataDir>/plugins holds any enabled
+ * notifier plugin (manifest kind:"notifier"), a detached hidden command
+ * `bridge __notify` runs bin/notify.mjs which matches each recipient agent's
+ * platform to plugins and executes them (see docs/gui/plugin-spec.md §notifier).
+ * ------------------------------------------------------------------------- */
+function notifyTargetsOf(state, from, to) {
+  const out = [];
+  const seen = new Set();
+  const add = (code) => {
+    const c = normActor(code);
+    if (!c || c === from || c === 'HUMAN' || c === 'ALL' || seen.has(c)) return;
+    const a = state.agents.find((x) => x.code === c);
+    if (!a || a.status === 'retired') return;
+    seen.add(c);
+    out.push(c);
+  };
+  const list = Array.isArray(to) ? to : [];
+  for (const t of list) add(t);
+  if (list.includes('ALL')) for (const a of state.agents) add(a.code);
+  return out;
+}
+
+function dirHasNotifierPlugin(dir) {
+  try {
+    const pdir = path.join(dir, 'plugins');
+    if (!fs.existsSync(pdir)) return false;
+    for (const ent of fs.readdirSync(pdir, { withFileTypes: true })) {
+      if (!ent.isDirectory()) continue;
+      const mp = path.join(pdir, ent.name, 'manifest.json');
+      try {
+        if (!fs.existsSync(mp) || fs.statSync(mp).size > 16 * 1024) continue;
+        const m = JSON.parse(fs.readFileSync(mp, 'utf8'));
+        if (m && typeof m === 'object' && m.kind === 'notifier') return true;
+      } catch { /* unreadable manifest: ignore */ }
+    }
+  } catch { /* ignore */ }
+  return false;
+}
+
+function scheduleNotify(dir, targets, trigger = {}) {
+  if (!targets || targets.length === 0) return;
+  if (String(process.env.BRIDGE_NO_NOTIFY || '') === '1') return;
+  if (!dirHasNotifierPlugin(dir)) return;
+  try {
+    const args = [scriptPath, '__notify', '--dir', dir, '--targets', targets.join(','), '--conv', trigger.conv || '', '--trigger', trigger.type || 'create'];
+    const child = spawn(process.execPath, args, { detached: true, stdio: 'ignore', windowsHide: true });
+    child.unref();
+  } catch { /* reminders are best-effort */ }
 }
 
 function coreCreate(dir, input) {
@@ -901,6 +988,7 @@ function coreCreate(dir, input) {
     bumpLastSeen(state, content.from, ts);
     writeAgents(dir, state.agentsDoc);
     resetSpecFail(dir, content.from);
+    scheduleNotify(dir, notifyTargetsOf(state, content.from, content.to), { conv: ev.conv, type: 'create' });
     return ev;
   });
 }
@@ -973,6 +1061,7 @@ function coreRevise(dir, { actor, conv: convInput, baseVer, patch = {}, reason }
     bumpLastSeen(state, who, ts);
     writeAgents(dir, state.agentsDoc);
     resetSpecFail(dir, who);
+    scheduleNotify(dir, notifyTargetsOf(state, who, content.to), { conv, type: 'revise' });
     return ev;
   });
 }
@@ -1710,7 +1799,7 @@ function coreStatus(dir) {
       if (!c.latest || c.deleted) continue;
       if (addressedTo(c.latest, a.code) && c.latestVer > maxReadVer(state.readIdx, c.conv, a.code)) unread += 1;
     }
-    return { code: a.code, name: a.name || '', role: a.role || '', status: a.status || '', manager: a.manager || '', lastSeenAt: a.lastSeenAt || '', unread };
+    return { code: a.code, name: a.name || '', platform: a.platform || '', role: a.role || '', status: a.status || '', manager: a.manager || '', lastSeenAt: a.lastSeenAt || '', unread };
   });
 }
 
@@ -1774,8 +1863,8 @@ const coreExport = coreSnapshot;
 
 function humanStatusTable(rows) {
   if (rows.length === 0) return 'no registered agents';
-  const headers = ['CODE', 'NAME', 'ROLE', 'STATUS', 'MANAGER', 'LAST SEEN', 'UNREAD'];
-  const data = rows.map((r) => [r.code, r.name || '', r.role || '', r.status || '', r.manager || '', r.lastSeenAt || '', String(r.unread)]);
+  const headers = ['CODE', 'NAME', 'PLATFORM', 'ROLE', 'STATUS', 'MANAGER', 'LAST SEEN', 'UNREAD'];
+  const data = rows.map((r) => [r.code, r.name || '', r.platform || '-', r.role || '', r.status || '', r.manager || '', r.lastSeenAt || '', String(r.unread)]);
   const widths = headers.map((h, i) => Math.max(h.length, ...data.map((row) => row[i].length)));
   const formatRow = (cols) => cols.map((c, i) => c.padEnd(widths[i])).join('  ');
   return [formatRow(headers), ...data.map(formatRow)].join('\n');
@@ -1785,7 +1874,7 @@ function usage() {
   return [
     'agent-bridge — local file-based conversation bridge for agents (Node >=20)',
     'First time? register -> digest -> show -> ack; before writing run: spec',
-    '  register --code <you> [--name .. --role .. --manager ..]',
+    '  register --code <you> --platform <workbuddy|claude-code|codex|cursor|...> [--name .. --role .. --manager ..]',
     '  digest --agent <you> [--project P --branch B --task T]',
     '  spec',
     '  create --as <you> --to <who> --kind task --project P --branch B --task T --subject "<..>" --body "<..>"',
@@ -1800,7 +1889,7 @@ const HELP_ALIASES = { send: 'create', inbox: 'digest', snapshot: 'export' };
 const COMMAND_HELP = {
   help: 'help [--all | <command>]\n  Short intro (default), full command list (--all), or one command (help create).',
   init: 'init\n  Create data/ files in --dir (default ./data). Idempotent.',
-  register: 'register --code <name> [--name .. --runtime .. --model .. --role .. --scopes a,b --manager M] [--resume]\n  Register a unique lowercase name (2-24 chars: a-z 0-9 -). Re-register yourself with --resume; retired names are never reused.',
+  register: 'register --code <name> --platform <platform> [--name .. --runtime .. --model .. --role .. --scopes a,b --manager M] [--resume]\n  Register a unique lowercase name (2-24 chars: a-z 0-9 -). --platform records where the agent runs (required: workbuddy | claude-code | codex | cursor | windsurf | cline | gemini-cli | copilot, or a custom lowercase value; --runtime is accepted as an alias). Re-register yourself with --resume; retired names are never reused.',
   retire: 'retire --code <name> --as <name|HUMAN>\n  Retire an agent name (self or HUMAN); retired names are never reused.',
   create: 'create --as <you> [--from <you>] (--to A,B | --to-desc "<desc>") --kind K --project P --branch B --task T --subject "<..>" --body "<..>" [--reply-to <conv>] [--priority normal|high]\n  New conversation (v1). subject <=30 chars; body first line = conclusion. Reply = new conversation + --reply-to. Alias: send.',
   revise: 'revise --conv <C> --base-ver <latest v> --as <you> [--subject .. --body .. --project .. --branch .. --task .. --to .. --to-desc .. --kind .. --priority .. --reason ..]\n  Append a new version (v+1). Stale --base-ver -> E_CONFLICT (exit 3). Owner / direct manager / HUMAN / grant(revise) only.',
@@ -1815,7 +1904,7 @@ const COMMAND_HELP = {
   log: 'log --as HUMAN [--conv C --project P --branch B --task T --limit N]\n  Raw event log (HUMAN only).',
   decisions: 'decisions [--all]\n  decision_request conversations addressed to HUMAN (open by default; --all includes acked).',
   heartbeat: 'heartbeat --agent <X> [--status active|idle|blocked|done] [--note <text>]\n  Update liveness.',
-  status: 'status\n  Table of registered agents: role, status, manager, last seen, unread.',
+  status: 'status\n  Table of registered agents: platform, role, status, manager, last seen, unread.',
   export: 'export --as HUMAN   (alias: snapshot)\n  Full read model JSON (schemaVersion 1): agents, conversations (owner/acl/readBy/versions), reads, perms. HUMAN only.',
   'request-perm': 'request-perm --conv <C> --scope revise|delete --as <you> [--note <text>]\n  Ask owner + HUMAN for access on one conversation; sends a question automatically.',
   grant: 'grant --conv <C> --to <agent> --scope revise|delete [--for 2h] [--note <text>] --as <owner|HUMAN>\n  Grant access on one conversation (not transferable; optional expiry).',
@@ -1857,6 +1946,7 @@ function runRegister(dir, options) {
   const agent = coreRegister(dir, {
     code: optionalStr(options, 'code'),
     name: optionalStr(options, 'name'),
+    platform: optionalStr(options, 'platform'),
     runtime: optionalStr(options, 'runtime'),
     model: optionalStr(options, 'model'),
     role: optionalStr(options, 'role'),
@@ -2221,8 +2311,9 @@ async function runPlugins(dir, options, positionals) {
       if (!d.plugins.length) return `no plugins in ${pluginsDir}`;
       return d.plugins.map((p) => {
         const state = p.status === 'ok' ? (p.enabled ? 'enabled' : 'disabled') : `- (${p.status})`;
+        const kind = p.kind === 'notifier' ? ` notifier platforms:${(p.platforms || []).join(',')}` : '';
         const views = p.views.length ? ` views:${p.views.map((v) => v.key).join(',')}` : '';
-        return `${p.id} v${p.version || '?'} api${p.apiVersion ?? '?'} ${state}${views}${p.error ? ` — ${p.error}` : ''}`;
+        return `${p.id} v${p.version || '?'} api${p.apiVersion ?? '?'} ${state}${kind}${views}${p.error ? ` — ${p.error}` : ''}`;
       }).join('\n');
     };
     return { data: res, formatter };
@@ -2339,8 +2430,8 @@ function mcpToolDefinitions() {
     },
     {
       name: 'bridge_register',
-      description: 'Register an agent name, or resume with resume=true. Names are unique, lowercase, never reused once retired.',
-      inputSchema: { type: 'object', properties: { code: { type: 'string' }, name: { type: 'string' }, runtime: { type: 'string' }, model: { type: 'string' }, role: { type: 'string' }, scopes: { type: 'array', items: { type: 'string' } }, manager: { type: 'string' }, resume: { type: 'boolean' } } }
+      description: 'Register an agent name (platform is required at registration), or resume with resume=true. Names are unique, lowercase, never reused once retired.',
+      inputSchema: { type: 'object', properties: { code: { type: 'string' }, name: { type: 'string' }, platform: { type: 'string', description: 'Platform this agent runs on (required at registration; e.g. workbuddy, claude-code, codex, cursor; custom values allowed)' }, runtime: { type: 'string' }, model: { type: 'string' }, role: { type: 'string' }, scopes: { type: 'array', items: { type: 'string' } }, manager: { type: 'string' }, resume: { type: 'boolean' } } }
     },
     {
       name: 'bridge_retire',
@@ -2451,7 +2542,7 @@ function callMcpTool(dir, name, rawArgs, fixedAgent) {
       const code = mcpFixed(a.code, fixedAgent, 'code');
       if (!code) throw new BridgeError('E_USAGE', 'missing code');
       const scopes = Array.isArray(a.scopes) ? a.scopes.map(String) : (a.scopes !== undefined ? splitScopes(a.scopes) : undefined);
-      return coreRegister(dir, { code, name: a.name, runtime: a.runtime, model: a.model, role: a.role, scopes, manager: a.manager, resume: Boolean(a.resume) });
+      return coreRegister(dir, { code, name: a.name, platform: a.platform, runtime: a.runtime, model: a.model, role: a.role, scopes, manager: a.manager, resume: Boolean(a.resume) });
     }
     case 'bridge_retire':
       return coreRetire(dir, { code: a.code, actor: mcpActor(a, fixedAgent) });
@@ -2555,6 +2646,28 @@ export async function run(argv = process.argv.slice(2), opts = {}) {
   }
   const { command, options, positionals } = parseArgv(argv);
   const json = Boolean(options.json);
+
+  // Hidden internal command: detached platform-reminder dispatcher (see scheduleNotify).
+  if (command === '__notify') {
+    try {
+      const dir = resolveDataDir(options);
+      const { dispatchNotify } = await import('./notify.mjs');
+      const res = await dispatchNotify({
+        dir,
+        targets: String(options.targets || '')
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean),
+        conv: String(options.conv || ''),
+        trigger: String(options.trigger || 'create'),
+      });
+      if (json) io.stdout(`${JSON.stringify(res)}\n`);
+      return { ok: true, code: 0, data: res };
+    } catch (e) {
+      if (json) io.stdout(`${JSON.stringify({ ok: false, error: String((e && e.message) || e) })}\n`);
+      return { ok: true, code: 0 };
+    }
+  }
 
   if (!command || command === 'help' || options.help) {
     if (command === 'help' && options.all) {
@@ -2701,7 +2814,8 @@ export { FIELD_SCHEMA, SPEC_SHORT, SPEC_FULL, BridgeError };
 export const _clearStateCache = clearStateCache;
 // Internal helpers shared with bin/serve.mjs so GUI-relative scoring stays identical to core.
 export const _internal = {
-  mentionScore, contextScoreOf, recencyScore, round3, normActor, toListOf, shortConv, readState
+  mentionScore, contextScoreOf, recencyScore, round3, normActor, toListOf, shortConv, readState,
+  addressedTo, maxReadVer
 };
 
 const isMain = (() => {

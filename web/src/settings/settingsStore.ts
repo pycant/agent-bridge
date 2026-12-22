@@ -31,7 +31,7 @@ export type BodyFont = 'mono' | 'sans';
 export type ReduceMotion = 'system' | 'always';
 export type DateFormatPref = 'locale' | 'h24';
 export type TimeZonePref = 'system' | 'utc';
-export type GroupBy = 'none' | 'time' | 'project' | 'role' | 'agent' | 'pair' | 'kind' | 'unread';
+export type GroupBy = 'none' | 'time' | 'project' | 'platform' | 'role' | 'agent' | 'pair' | 'kind' | 'unread';
 export type SortBy = 'newest' | 'oldest' | 'subject' | 'version' | 'chars' | 'pair';
 export type PresetName = 'Triage' | 'Explore' | 'Review';
 export type RestoreTabs = 'always' | 'last' | 'never';
@@ -39,7 +39,7 @@ export type ConfirmDelete = 'always' | 'nonempty';
 export type RefreshInterval = 2000 | 5000 | 10000 | 0;
 export type ShowCandidates = 3 | 1 | 0;
 
-export const GROUP_BY_VALUES: GroupBy[] = ['none', 'time', 'project', 'role', 'agent', 'pair', 'kind', 'unread'];
+export const GROUP_BY_VALUES: GroupBy[] = ['none', 'time', 'project', 'platform', 'role', 'agent', 'pair', 'kind', 'unread'];
 export const SORT_BY_VALUES: SortBy[] = ['newest', 'oldest', 'subject', 'version', 'chars', 'pair'];
 export const PRESET_NAMES: PresetName[] = ['Triage', 'Explore', 'Review'];
 

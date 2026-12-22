@@ -4,6 +4,7 @@
       "code": "main",
       "name": "Main Agent",
       "runtime": "",
+      "platform": "",
       "model": "",
       "role": "lead",
       "scopes": [],
@@ -16,6 +17,7 @@
       "code": "studio-dev",
       "name": "Studio Dev",
       "runtime": "codex",
+      "platform": "codex",
       "model": "",
       "role": "builder",
       "scopes": [
@@ -30,6 +32,7 @@
       "code": "studio-review",
       "name": "Studio Review",
       "runtime": "claude-code",
+      "platform": "claude-code",
       "model": "",
       "role": "reviewer",
       "scopes": [
@@ -44,6 +47,7 @@
       "code": "workbuddy",
       "name": "WorkBuddy",
       "runtime": "workbuddy",
+      "platform": "workbuddy",
       "model": "",
       "role": "reviewer",
       "scopes": [
@@ -58,6 +62,7 @@
       "code": "probe-x",
       "name": "probe-x",
       "runtime": "",
+      "platform": "",
       "model": "",
       "role": "",
       "scopes": [],
@@ -70,6 +75,7 @@
       "code": "gui-back",
       "name": "gui-back",
       "runtime": "",
+      "platform": "",
       "model": "",
       "role": "builder",
       "scopes": [
@@ -84,6 +90,7 @@
       "code": "gui-shell",
       "name": "gui-shell",
       "runtime": "",
+      "platform": "",
       "model": "",
       "role": "builder",
       "scopes": [
@@ -98,6 +105,7 @@
       "code": "gui-list",
       "name": "gui-list",
       "runtime": "",
+      "platform": "",
       "model": "",
       "role": "builder",
       "scopes": [
@@ -112,6 +120,7 @@
       "code": "gui-canvas",
       "name": "gui-canvas",
       "runtime": "",
+      "platform": "",
       "model": "",
       "role": "builder",
       "scopes": [
@@ -126,6 +135,7 @@
       "code": "gui-edit",
       "name": "gui-edit",
       "runtime": "",
+      "platform": "",
       "model": "",
       "role": "builder",
       "scopes": [

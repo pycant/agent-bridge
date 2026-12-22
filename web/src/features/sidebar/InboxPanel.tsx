@@ -40,7 +40,7 @@ import {
   type InboxModelContext,
 } from './inboxModel';
 import { listedConvSet, useCandidateRanking } from './candidatesStore';
-import { agentRoles } from './agentsModel';
+import { agentPlatforms, agentRoles } from './agentsModel';
 import {
   clearFilters,
   hasActiveFilters,
@@ -219,15 +219,16 @@ export function InboxPanel() {
   }, [ranking]);
 
   const roles = useMemo(() => agentRoles(snapshot), [snapshot]);
+  const platforms = useMemo(() => agentPlatforms(snapshot), [snapshot]);
   const ctx: InboxModelContext = useMemo(
-    () => ({ reads: snapshot?.reads, roles, candidateListed: listedSet }),
-    [snapshot, roles, listedSet],
+    () => ({ reads: snapshot?.reads, roles, platforms, candidateListed: listedSet }),
+    [snapshot, roles, platforms, listedSet],
   );
 
   const filtered = useMemo(
     () => filterConversations(snapshot, chip, filter, ctx),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [snapshot, chip, filter.project, filter.branch, filter.task, filter.agent, filter.kind, filter.q, filter.unreadOnly, ctx],
+    [snapshot, chip, filter.project, filter.branch, filter.task, filter.agent, filter.kind, filter.platform, filter.q, filter.unreadOnly, ctx],
   );
   const sorted = useMemo(() => sortConversations(filtered, sortBy, ctx), [filtered, sortBy, ctx]);
   const groups = useMemo(() => groupConversations(sorted, groupBy, ctx), [sorted, groupBy, ctx]);
@@ -239,7 +240,7 @@ export function InboxPanel() {
   const anyFilter = hasActiveFilters(filter);
 
   // selection + collapse + window reset whenever the result set changes
-  const resetKey = `${chip}|${filter.project ?? ''}|${filter.branch ?? ''}|${filter.task ?? ''}|${filter.agent ?? ''}|${filter.kind ?? ''}|${filter.q ?? ''}|${filter.unreadOnly ? 1 : 0}|${groupBy}|${sortBy}`;
+  const resetKey = `${chip}|${filter.project ?? ''}|${filter.branch ?? ''}|${filter.task ?? ''}|${filter.agent ?? ''}|${filter.kind ?? ''}|${filter.platform ?? ''}|${filter.q ?? ''}|${filter.unreadOnly ? 1 : 0}|${groupBy}|${sortBy}`;
   useEffect(() => {
     setSelected(new Set());
     setCollapsed(new Set());
@@ -404,6 +405,11 @@ export function InboxPanel() {
     for (const a of snapshot?.agents ?? []) if (a.code && a.code !== 'HUMAN' && !codes.includes(a.code)) codes.push(a.code);
     return codes;
   }, [snapshot]);
+  const platformOptions = useMemo(() => {
+    const set = new Set<string>();
+    for (const p of Object.values(platforms)) if (p) set.add(p);
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [platforms]);
 
   /* ---------------- render ---------------- */
   return (
@@ -479,6 +485,16 @@ export function InboxPanel() {
             value={filter.agent ?? ''}
             onChange={(v) => setAgentFilter(v || null)}
             options={[{ value: '', label: t('sidebar.filter.allAgents') }, ...agentOptions.map((a) => ({ value: a, label: a }))]}
+          />
+        </div>
+        <div className="select-like" title={t('agents.platform')}>
+          <span>{t('agents.platform')}</span>
+          <Select
+            ariaLabel={t('agents.platform')}
+            testId="inbox-filter-platform"
+            value={filter.platform ?? ''}
+            onChange={(v) => setFilter({ platform: v || undefined })}
+            options={[{ value: '', label: t('common.all') }, ...platformOptions.map((p) => ({ value: p, label: p }))]}
           />
         </div>
         <div className="select-like">
