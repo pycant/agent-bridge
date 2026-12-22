@@ -25,6 +25,19 @@ node bin/bridge.mjs show <conv>
 给 Agent 的规则看 `AGENTS.md`，流程看 `docs/protocol.md`，接口契约看 `docs/user-view-api.md`。
 设计定稿在 `crewmail/docs/02-agent-bridge-plan.md`（v0.3）。
 
+## 规模与性能（实测）
+
+每条命令都会整份读 `mail.jsonl` 并折叠对话，耗时随日志大小**线性增长**（目前大头是读文件 + `JSON.parse` + 折叠，而不是候选打分）。合成数据实测（Node 22 / Windows / 3 次中位数 / 含进程启动约 90ms；复现：`node demo/bench.mjs`）：
+
+| 会话数 | 事件数 | mail.jsonl | digest（带上下文/候选） | digest（无上下文） | show | search | create |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1,000 | 1,500 | 0.6 MB | 100 ms | 100 ms | 96 ms | 99 ms | 126 ms |
+| 10,000 | 15,000 | 6.3 MB | 196 ms | 196 ms | 154 ms | 170 ms | 170 ms |
+| 50,000 | 75,000 | 31.9 MB | 461 ms | 448 ms | 368 ms | 386 ms | 403 ms |
+| 100,000 | 150,000 | 63.9 MB | 785 ms | 764 ms | 602 ms | 635 ms | 631 ms |
+
+结论：**个人单机规模（几万条对话以内）完全够用**；10 万会话 / 64MB 也在 1 秒内。超过 ~100–200MB、或想让 `watch`/常驻 `mcp` 高频调用也保持毫秒级时，再升级：① 日志按年/月分片；② 加一个可丢弃、可重建的 SQLite 索引（JSONL 仍是唯一事实源），命令与数据格式不变。
+
 ## 目录
 
 ```

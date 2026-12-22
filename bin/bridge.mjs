@@ -381,7 +381,8 @@ function readState(dir) {
   const reads = readJsonLines(path.join(dir, 'reads.jsonl'));
   const perms = readJsonLines(path.join(dir, 'perms.jsonl'));
   const convs = foldConversations(events);
-  return { agentsDoc, agents, events, reads, perms, convs };
+  const readIdx = readIndexOf(reads);
+  return { agentsDoc, agents, events, reads, readIdx, perms, convs };
 }
 
 function foldConversations(events) {
@@ -423,21 +424,32 @@ function addressedTo(latest, agent) {
   return to.includes('ALL') || to.includes(agent);
 }
 
-function maxReadVer(reads, conv, agent) {
-  let max = -1;
+// conv -> agent -> max acked version. Built once per readState so unread checks are O(1).
+function readIndexOf(reads) {
+  const idx = new Map();
   for (const r of reads) {
-    if (r && r.conv === conv && r.agent === agent) {
-      const v = Number(r.ver);
-      if (Number.isFinite(v) && v > max) max = v;
-    }
+    if (!r || typeof r.conv !== 'string' || !r.agent) continue;
+    const v = Number(r.ver);
+    if (!Number.isFinite(v)) continue;
+    let m = idx.get(r.conv);
+    if (!m) { m = new Map(); idx.set(r.conv, m); }
+    const prev = m.get(r.agent);
+    if (prev === undefined || v > prev) m.set(r.agent, v);
   }
-  return max;
+  return idx;
+}
+
+function maxReadVer(idx, conv, agent) {
+  const m = idx.get(conv);
+  if (!m) return -1;
+  const v = m.get(agent);
+  return v === undefined ? -1 : v;
 }
 
 function briefOf(c, state, agent, addressed, unread) {
   const latest = c.latest;
   const isAddressed = addressed === undefined ? addressedTo(latest, agent) : addressed;
-  const isUnread = unread === undefined ? isAddressed && c.latestVer > maxReadVer(state.reads, c.conv, agent) : unread;
+  const isUnread = unread === undefined ? isAddressed && c.latestVer > maxReadVer(state.readIdx, c.conv, agent) : unread;
   return {
     conv: c.conv,
     short: shortConv(c.conv),
@@ -968,6 +980,33 @@ function round3(x) {
   return Math.round(x * 1000) / 1000;
 }
 
+// Partial selection: return the best k items by cmp (ascending: cmp(a,b) < 0 means a first), sorted.
+// Avoids sorting a huge pool when only a few rows are shown (O(n*k) with k small).
+function pickTop(list, k, cmp) {
+  if (k >= list.length) return list.slice().sort(cmp);
+  const best = [];
+  for (const x of list) {
+    if (best.length === k && cmp(x, best[k - 1]) >= 0) continue;
+    let lo = 0;
+    let hi = best.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (cmp(x, best[mid]) < 0) hi = mid; else lo = mid + 1;
+    }
+    best.splice(lo, 0, x);
+    if (best.length > k) best.pop();
+  }
+  return best;
+}
+
+// ISO-8601 UTC strings compare chronologically as plain strings; newer first.
+function cmpTsDesc(a, b) {
+  const ta = a.ts || '';
+  const tb = b.ts || '';
+  if (ta === tb) return 0;
+  return ta < tb ? 1 : -1;
+}
+
 function bigramsOf(s) {
   const cps = Array.from(String(s ?? '').toLowerCase());
   const out = [];
@@ -1067,7 +1106,7 @@ function coreDigest(dir, { agent, project, branch, task, limit, candidates, all 
     if (!c.latest) continue;
     const latest = c.latest;
     const addressed = addressedTo(latest, who);
-    const unread = addressed && c.latestVer > maxReadVer(state.reads, c.conv, who);
+    const unread = addressed && c.latestVer > maxReadVer(state.readIdx, c.conv, who);
     const sentByMe = c.versions.some((v) => v.from === who);
     if (unrouted) {
       const hasTo = toListOf(latest).length > 0;
@@ -1087,7 +1126,7 @@ function coreDigest(dir, { agent, project, branch, task, limit, candidates, all 
     if (ctx.task && b.task !== ctx.task) return 1;
     return 0;
   };
-  pool.sort((a, b) => {
+  const cmpPool = (a, b) => {
     if (!unrouted) {
       const pa = a.addressed && a.unread ? 0 : 1;
       const pb = b.addressed && b.unread ? 0 : 1;
@@ -1096,13 +1135,24 @@ function coreDigest(dir, { agent, project, branch, task, limit, candidates, all 
     const ma = mismatch(a);
     const mb = mismatch(b);
     if (ma !== mb) return ma - mb;
-    return (Date.parse(b.ts) || 0) - (Date.parse(a.ts) || 0) || String(b.conv).localeCompare(String(a.conv));
-  });
-  const items = pool.slice(0, lim);
+    const tc = cmpTsDesc(a, b);
+    if (tc !== 0) return tc;
+    return String(b.conv).localeCompare(String(a.conv));
+  };
+  const items = pickTop(pool, lim, cmpPool);
 
   // Candidate area: toDesc-only, pull-only. Continuous score = 0.60*context + 0.25*mention + 0.15*recency.
   // Not unread, never counted in totalUnread, never touched by ack --all.
-  const candPool = [];
+  const cmpCand = (a, b) => {
+    if (b.total !== a.total) return b.total - a.total;
+    if (b.cs !== a.cs) return b.cs - a.cs;
+    const ta = a.c.latest.ts || '';
+    const tb = b.c.latest.ts || '';
+    if (ta !== tb) return ta < tb ? 1 : -1;
+    return String(a.c.conv).localeCompare(String(b.c.conv));
+  };
+  const candEntries = [];
+  let candidatesTotal = 0;
   if (!unrouted && candLim > 0) {
     const meAgent = state.agents.find((a) => a.code === who) || { code: who, name: '', role: '' };
     const nowMs = Date.now();
@@ -1111,28 +1161,35 @@ function coreDigest(dir, { agent, project, branch, task, limit, candidates, all 
       if (!l || c.deleted) continue;
       if (toListOf(l).length > 0) continue;
       if (l.toDesc === null || l.toDesc === undefined || String(l.toDesc).trim() === '') continue;
-      if (c.latestVer <= maxReadVer(state.reads, c.conv, who)) continue;
+      if (c.latestVer <= maxReadVer(state.readIdx, c.conv, who)) continue;
       const cs = contextScoreOf(l, ctx);
       const ms = mentionScore(l.toDesc, meAgent);
       const rs = recencyScore(l.ts, nowMs);
       const total = SCORE_W.context * cs.score + SCORE_W.mention * ms + SCORE_W.recency * rs;
       if (total < CANDIDATE_FLOOR) continue;
-      const b = briefOf(c, state, who, false, false);
-      b.candidate = true;
-      b.score = round3(total);
-      b.rank = {
-        context: round3(cs.score),
-        mention: round3(ms),
-        recency: round3(rs),
-        match: { project: cs.match.project, branch: cs.match.branch, task: cs.match.task, mention: ms > 0 }
-      };
-      b._sort = total;
-      b._ctx = cs.score;
-      candPool.push(b);
+      candidatesTotal += 1;
+      if (candEntries.length < candLim) {
+        candEntries.push({ c, total, cs, ms, rs });
+        if (candEntries.length === candLim) candEntries.sort(cmpCand);
+      } else if (cmpCand({ c, total, cs, ms, rs }, candEntries[candLim - 1]) < 0) {
+        candEntries[candLim - 1] = { c, total, cs, ms, rs };
+        candEntries.sort(cmpCand);
+      }
     }
-    candPool.sort((a, b) => (b._sort - a._sort) || (b._ctx - a._ctx) || (Date.parse(b.ts) || 0) - (Date.parse(a.ts) || 0) || String(a.conv).localeCompare(String(b.conv)));
+    if (candEntries.length < candLim) candEntries.sort(cmpCand);
   }
-  const candidatesOut = candPool.slice(0, candLim).map(({ _sort, _ctx, ...rest }) => rest);
+  const candidatesOut = candEntries.map((e) => {
+    const b = briefOf(e.c, state, who, false, false);
+    b.candidate = true;
+    b.score = round3(e.total);
+    b.rank = {
+      context: round3(e.cs.score),
+      mention: round3(e.ms),
+      recency: round3(e.rs),
+      match: { project: e.cs.match.project, branch: e.cs.match.branch, task: e.cs.match.task, mention: e.ms > 0 }
+    };
+    return b;
+  });
   return {
     agent: who,
     items,
@@ -1141,7 +1198,7 @@ function coreDigest(dir, { agent, project, branch, task, limit, candidates, all 
     shown: items.length,
     unrouted: Boolean(unrouted),
     candidates: candidatesOut,
-    candidatesTotal: candPool.length
+    candidatesTotal
   };
 }
 
@@ -1353,7 +1410,7 @@ function coreAck(dir, { agent, convInput, ver, all = false }) {
     if (all) {
       for (const c of state.convs.values()) {
         if (!c.latest || c.deleted) continue;
-        if (addressedTo(c.latest, who) && c.latestVer > maxReadVer(state.reads, c.conv, who)) {
+        if (addressedTo(c.latest, who) && c.latestVer > maxReadVer(state.readIdx, c.conv, who)) {
           targets.push({ conv: c.conv, ver: c.latestVer });
         }
       }
@@ -1561,7 +1618,7 @@ function coreDecisions(dir, { all = false } = {}) {
     const l = c.latest;
     if (!l || l.kind !== 'decision_request') continue;
     if (!addressedTo(l, 'HUMAN')) continue;
-    const acked = maxReadVer(state.reads, c.conv, 'HUMAN') >= c.latestVer;
+    const acked = maxReadVer(state.readIdx, c.conv, 'HUMAN') >= c.latestVer;
     if (!all && acked) continue;
     rows.push({ ...briefOf(c, state, 'HUMAN'), acked });
   }
@@ -1594,7 +1651,7 @@ function coreStatus(dir) {
     let unread = 0;
     for (const c of state.convs.values()) {
       if (!c.latest || c.deleted) continue;
-      if (addressedTo(c.latest, a.code) && c.latestVer > maxReadVer(state.reads, c.conv, a.code)) unread += 1;
+      if (addressedTo(c.latest, a.code) && c.latestVer > maxReadVer(state.readIdx, c.conv, a.code)) unread += 1;
     }
     return { code: a.code, name: a.name || '', role: a.role || '', status: a.status || '', manager: a.manager || '', lastSeenAt: a.lastSeenAt || '', unread };
   });
@@ -1611,7 +1668,7 @@ function coreSnapshot(dir, { actor } = {}) {
     const latest = c.latest;
     const readBy = state.agents
       .map((a) => a.code)
-      .filter((code) => maxReadVer(state.reads, c.conv, code) >= c.latestVer);
+      .filter((code) => maxReadVer(state.readIdx, c.conv, code) >= c.latestVer);
     return {
       conv: c.conv,
       owner: c.owner,
