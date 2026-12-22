@@ -6,3 +6,6 @@ data/state/
 .workbuddy/
 data/plugins/
 .tmp/
+build/
+dist/
+web/.tmp/

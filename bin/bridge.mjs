@@ -4,10 +4,13 @@
 // Single-file CLI + MCP server. Zero dependencies, Node built-ins only.
 
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import os from 'node:os';
 import readline from 'node:readline';
 import process from 'node:process';
+import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 // ---------------------------------------------------------------------------
@@ -120,7 +123,14 @@ const SPEC_FULL = [
   '  read:   show <conv> [--next | --range a-b | --full | --ver N]'
 ].join('\n');
 
-const scriptPath = fileURLToPath(import.meta.url);
+// Packaged builds (Node SEA): the executable is named `bridge.exe` (CLI/runtime) or
+// `agent-bridge-gui.exe` (GUI launcher, GUI subsystem) and lives at
+// <installRoot>/bin/bridge.exe resp. <installRoot>/agent-bridge-gui.exe.
+const EXE_BASENAME = path.basename(process.execPath || '');
+const IS_BRIDGE_EXE = /^bridge(\.exe)?$/i.test(EXE_BASENAME);
+const IS_GUI_LAUNCHER_EXE = /^agent-bridge-gui(\.exe)?$/i.test(EXE_BASENAME);
+const IS_PACKAGED_EXE = IS_BRIDGE_EXE || IS_GUI_LAUNCHER_EXE;
+const scriptPath = IS_PACKAGED_EXE ? process.execPath : fileURLToPath(import.meta.url);
 const scriptDir = path.dirname(scriptPath);
 const packageJsonPath = path.join(scriptDir, '..', 'package.json');
 
@@ -351,6 +361,12 @@ function requireAs(options) {
 // ---------------------------------------------------------------------------
 
 function defaultDataDir() {
+  if (IS_PACKAGED_EXE) {
+    // Shared per-user data dir for both installers (CLI + GUI editions).
+    if (process.env.BRIDGE_DATA_DIR) return path.resolve(process.env.BRIDGE_DATA_DIR);
+    const local = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
+    return path.join(local, 'agent-bridge', 'data');
+  }
   return path.resolve(scriptDir, '..', 'data');
 }
 
@@ -2528,12 +2544,20 @@ async function runMcpServer(dir, options) {
 // ---------------------------------------------------------------------------
 
 export async function run(argv = process.argv.slice(2), opts = {}) {
-  const { command, options, positionals } = parseArgv(argv);
-  const json = Boolean(options.json);
   const io = {
     stdout: opts.stdout || ((text) => process.stdout.write(text)),
     stderr: opts.stderr || ((text) => process.stderr.write(text))
   };
+  if (argv[0] === '--help' || argv[0] === '-h') {
+    io.stdout(`${usage()}\n`);
+    return { ok: true, code: 0 };
+  }
+  if (argv[0] === '--version' || argv[0] === '-v') {
+    io.stdout(`agent-bridge ${readPackageVersion()}\n`);
+    return { ok: true, code: 0 };
+  }
+  const { command, options, positionals } = parseArgv(argv);
+  const json = Boolean(options.json);
 
   if (!command || command === 'help' || options.help) {
     if (command === 'help' && options.all) {
@@ -2691,8 +2715,119 @@ const isMain = (() => {
   }
 })();
 
-if (isMain) {
-  run().then((result) => {
-    if (!result.ok) process.exitCode = result.code;
+/* ---------------------------------------------------------------------------
+ * GUI edition launcher (agent-bridge-gui.exe)
+ * A separate SEA copy of this runtime with the PE subsystem set to GUI (no
+ * console window). It reuses a running local service or starts
+ * `bin/bridge.exe serve` hidden on the first free port in 4173..4182, then
+ * opens the UI in an Edge app window (or the default browser).
+ * ------------------------------------------------------------------------- */
+function httpHealthOk(port, timeoutMs = 400) {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (ok) => { if (!done) { done = true; resolve(ok); } };
+    const req = http.get({ host: '127.0.0.1', port, path: '/api/health', timeout: timeoutMs }, (res) => {
+      res.resume();
+      finish(res.statusCode === 200);
+    });
+    req.on('timeout', () => { req.destroy(); finish(false); });
+    req.on('error', () => finish(false));
   });
+}
+
+async function waitHealth(port, totalMs) {
+  const end = Date.now() + totalMs;
+  while (Date.now() < end) {
+    if (await httpHealthOk(port, 350)) return true;
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  return false;
+}
+
+function showLauncherError(title, message) {
+  const local = process.env.LOCALAPPDATA || os.tmpdir();
+  try {
+    fs.mkdirSync(path.join(local, 'agent-bridge'), { recursive: true });
+    fs.appendFileSync(path.join(local, 'agent-bridge', 'launcher.log'), `${new Date().toISOString()} ${message}\n`);
+  } catch { /* ignore */ }
+  try {
+    const ps = 'Add-Type -AssemblyName PresentationFramework; [System.Windows.MessageBox]::Show($env:AB_MSG, $env:AB_TITLE) | Out-Null';
+    const psExe = path.join(process.env.SystemRoot || process.env.WINDIR || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+    const child = spawn(psExe, ['-NoProfile', '-WindowStyle', 'Hidden', '-Command', ps], {
+      env: { ...process.env, AB_MSG: message, AB_TITLE: title },
+      detached: true,
+      stdio: 'ignore',
+      windowsHide: true,
+    });
+    child.unref();
+  } catch { /* ignore */ }
+}
+
+async function runGuiLauncher() {
+  const rootDir = path.dirname(process.execPath);
+  const binPath = path.join(rootDir, 'bin', 'bridge.exe');
+  if (!fs.existsSync(binPath)) {
+    showLauncherError('Agent Bridge', 'Runtime not found:\n' + binPath + '\n\nPlease reinstall Agent Bridge (GUI).');
+    return 1;
+  }
+  let chosen = 0;
+  for (let p = 4173; p <= 4182; p++) {
+    // eslint-disable-next-line no-await-in-loop
+    if (await httpHealthOk(p, 300)) { chosen = p; break; }
+  }
+  if (!chosen) {
+    for (let p = 4173; p <= 4182 && !chosen; p++) {
+      try {
+        const child = spawn(binPath, ['serve', '--host', '127.0.0.1', '--port', String(p)], {
+          cwd: rootDir,
+          detached: true,
+          stdio: 'ignore',
+          windowsHide: true,
+        });
+        child.unref();
+      } catch { /* try next port */ }
+      // eslint-disable-next-line no-await-in-loop
+      if (await waitHealth(p, 4500)) chosen = p;
+    }
+  }
+  if (!chosen) {
+    showLauncherError(
+      'Agent Bridge',
+      'Could not start the local service (ports 4173-4182 are busy).\nRun in a terminal:\n"' + binPath + '" serve --port 4173',
+    );
+    return 1;
+  }
+  const url = `http://127.0.0.1:${chosen}/`;
+  if (String(process.env.BRIDGE_LAUNCHER_NO_BROWSER || '') === '1') return 0;
+  const edgeCandidates = [
+    path.join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+    path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+    path.join(process.env.LOCALAPPDATA || '', 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+  ];
+  const edge = edgeCandidates.find((p) => p && fs.existsSync(p));
+  try {
+    if (edge) {
+      const child = spawn(edge, [`--app=${url}`, '--window-size=1440,900'], { detached: true, stdio: 'ignore' });
+      child.unref();
+    } else {
+      const child = spawn('cmd.exe', ['/c', 'start', '', url], { detached: true, stdio: 'ignore', windowsHide: true });
+      child.unref();
+    }
+  } catch (e) {
+    showLauncherError('Agent Bridge', 'Failed to open browser: ' + String((e && e.message) || e));
+    return 1;
+  }
+  return 0;
+}
+
+if (isMain) {
+  if (IS_GUI_LAUNCHER_EXE) {
+    runGuiLauncher().then((code) => {
+      if (code) process.exitCode = code;
+    }, () => { process.exitCode = 1; });
+  } else {
+    run().then((result) => {
+      if (!result.ok) process.exitCode = result.code;
+    });
+  }
 }

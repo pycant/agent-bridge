@@ -19,7 +19,11 @@ import {
 // Constants
 // ---------------------------------------------------------------------------
 
-const scriptDir = path.dirname(fileURLToPath(import.meta.url));
+function runtimeScriptDir() {
+  if (/^bridge(\.exe)?$/i.test(path.basename(process.execPath || ''))) return path.dirname(process.execPath);
+  return path.dirname(fileURLToPath(import.meta.url));
+}
+const scriptDir = runtimeScriptDir();
 const repoRoot = path.resolve(scriptDir, '..');
 const DEFAULT_WEB_ROOT = path.join(repoRoot, 'web', 'dist');
 const SDK_DIR = path.join(scriptDir, 'plugin-sdk', 'v1');

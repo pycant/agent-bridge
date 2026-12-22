@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>安装 Agent Bridge</title>
+<style>
+  :root {
+    --bg: #0d0d0c; --win: #151514; --panel: #1a1918; --elev: #201f1d; --panel2: #23211f;
+    --border: #282623; --border2: #38342f;
+    --ink: #f3eee7; --muted: #a19a90; --faint: #6f6a63;
+    --accent: #d97757; --accent-ink: #1c0f0a; --accent-soft: rgba(217,119,87,.14);
+    --ok: #8fbf9a; --warn: #e0b25a; --danger: #e88282; --info: #aab4f5;
+    --mono: "JetBrains Mono", "Cascadia Code", Consolas, ui-monospace, monospace;
+    --sans: "Inter", "Segoe UI", system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg); color: var(--ink); font-family: var(--sans); font-size: 13px; line-height: 1.55;
+    display: grid; place-items: center; padding: 24px; -webkit-font-smoothing: antialiased;
+    background-image: radial-gradient(circle at 18% 0%, rgba(217,119,87,.07), transparent 46%);
+  }
+  button, input { font: inherit; color: inherit; }
+  .win {
+    width: 860px; max-width: 100%; min-height: 560px; background: var(--win); border: 1px solid var(--border2);
+    border-radius: 14px; display: grid; grid-template-columns: 224px 1fr; overflow: hidden;
+    box-shadow: 0 32px 90px rgba(0,0,0,.55);
+  }
+  .rail { background: var(--panel); border-right: 1px solid var(--border); padding: 22px 20px; display: flex; flex-direction: column; }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .mark { width: 30px; height: 30px; border-radius: 8px; background: var(--accent); display: grid; place-items: center; flex: none; }
+  .prod { font-family: var(--mono); font-size: 14px; font-weight: 500; line-height: 1.25; }
+  .ver { font-family: var(--mono); font-size: 10.5px; color: var(--faint); margin-top: 2px; }
+  .edition { display: inline-flex; align-items: center; gap: 6px; margin-top: 16px; padding: 4px 9px; border-radius: 6px; border: 1px solid var(--border2); background: var(--elev); font-size: 11px; color: var(--ink); width: fit-content; }
+  .edition i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); display: inline-block; }
+  .steps { list-style: none; margin: 32px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+  .step { display: flex; align-items: center; gap: 9px; padding: 7px 8px; border-radius: 8px; font-size: 12px; color: var(--muted); border: 1px solid transparent; }
+  .step .n { width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--border2); display: grid; place-items: center; font-family: var(--mono); font-size: 10px; flex: none; color: var(--muted); }
+  .step.now { background: var(--elev); color: var(--ink); border-color: var(--border2); }
+  .step.now .n { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .step.done .n { background: var(--accent-soft); border-color: transparent; color: var(--accent); }
+  .step.done { color: var(--muted); }
+  .rail .spacer { flex: 1; }
+  .rail-foot { font-size: 10.5px; color: var(--faint); line-height: 1.65; }
+  .rail-foot b { font-weight: 400; color: var(--muted); }
+  .main { display: flex; flex-direction: column; min-width: 0; background: var(--win); }
+  .topline { height: 40px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 24px; border-bottom: 1px solid var(--border); font-family: var(--mono); font-size: 10.5px; color: var(--faint); }
+  .topline b { color: var(--muted); font-weight: 400; }
+  .body { flex: 1; padding: 24px 28px 10px; overflow-y: auto; min-height: 0; }
+  .pane { display: none; }
+  .pane.on { display: block; animation: fade .18s ease; }
+  @keyframes fade { from { opacity: .0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+  h1 { font-size: 20px; font-weight: 500; letter-spacing: -.015em; margin: 0 0 8px; line-height: 1.35; }
+  h2 { font-size: 16px; font-weight: 500; margin: 0 0 6px; letter-spacing: -.01em; }
+  .lead { font-size: 12.5px; color: var(--muted); margin: 0 0 18px; line-height: 1.65; }
+  .lead code, .note code, code.inline { font-family: var(--mono); font-size: 11px; color: var(--ink); background: var(--panel); border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; }
+  .feat { display: flex; flex-direction: column; gap: 9px; margin: 0 0 18px; padding: 0; list-style: none; }
+  .feat li { display: flex; gap: 9px; align-items: flex-start; font-size: 12.5px; color: var(--ink); line-height: 1.55; }
+  .feat .ico { width: 18px; height: 18px; border-radius: 5px; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; flex: none; margin-top: 1px; font-size: 11px; }
+  .feat small { display: block; color: var(--muted); font-size: 11.5px; margin-top: 1px; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 12px 13px; }
+  .lbl { display: flex; align-items: baseline; justify-content: space-between; font-size: 11px; color: var(--muted); margin: 0 0 5px; }
+  .lbl em { font-style: normal; color: var(--faint); font-family: var(--mono); font-size: 10px; }
+  .path-row { display: flex; gap: 7px; }
+  input[type=text] { flex: 1; min-width: 0; background: var(--bg); border: 1px solid var(--border); border-radius: 7px; padding: 7px 10px; font-family: var(--mono); font-size: 11.5px; color: var(--ink); outline: none; }
+  input[type=text]:focus { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+  .ghost { height: 32px; padding: 0 11px; border-radius: 7px; border: 1px solid var(--border); background: var(--panel); color: var(--muted); cursor: pointer; font-size: 11.5px; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
+  .ghost:hover { color: var(--ink); border-color: var(--border2); background: var(--panel2); }
+  .primary { height: 34px; padding: 0 15px; border-radius: 8px; border: 0; background: var(--accent); color: var(--accent-ink); font-size: 12.5px; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .primary:hover { filter: brightness(1.06); }
+  .primary:disabled { opacity: .55; cursor: not-allowed; }
+  .foot { flex: none; height: 60px; padding: 0 28px; border-top: 1px solid var(--border); background: var(--panel); display: flex; align-items: center; gap: 9px; }
+  .foot .spacer { flex: 1; }
+  .foot .hint { font-size: 11px; color: var(--faint); }
+  .opts { display: flex; flex-direction: column; gap: 7px; margin-top: 14px; }
+  .opt { display: flex; gap: 9px; align-items: flex-start; padding: 8px 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--panel); cursor: pointer; }
+  .opt:hover { border-color: var(--border2); }
+  .opt input { position: absolute; opacity: 0; pointer-events: none; }
+  .box { width: 15px; height: 15px; border-radius: 4px; border: 1px solid var(--border2); background: var(--bg); flex: none; margin-top: 1px; display: grid; place-items: center; }
+  .box svg { width: 10px; height: 10px; opacity: 0; }
+  .opt input:checked + .box { background: var(--accent); border-color: var(--accent); }
+  .opt input:checked + .box svg { opacity: 1; }
+  .opt .txt { font-size: 12px; color: var(--ink); line-height: 1.45; }
+  .opt .txt small { display: block; color: var(--muted); font-size: 11px; margin-top: 1px; }
+  .opt .txt code { font-family: var(--mono); font-size: 10.5px; color: var(--muted); }
+  .note { font-size: 11px; color: var(--faint); line-height: 1.6; margin-top: 12px; }
+  .prog-top { display: flex; align-items: baseline; justify-content: space-between; margin: 14px 0 7px; }
+  .prog-top .pct { font-family: var(--mono); font-size: 20px; color: var(--accent); }
+  .prog-top .cur { font-size: 11.5px; color: var(--muted); }
+  .bar { height: 6px; border-radius: 99px; background: var(--panel); border: 1px solid var(--border); overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0%; background: var(--accent); border-radius: 99px; transition: width .25s ease; }
+  .plist { margin: 16px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 5px; }
+  .pitem { display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: var(--faint); padding: 4px 6px; border-radius: 6px; }
+  .pitem .st { width: 14px; height: 14px; border-radius: 50%; border: 1px solid var(--border2); flex: none; display: grid; place-items: center; font-size: 9px; color: transparent; }
+  .pitem.active { color: var(--ink); background: var(--elev); }
+  .pitem.active .st { border-color: var(--accent); border-top-color: transparent; animation: spin .8s linear infinite; }
+  .pitem.done { color: var(--muted); }
+  .pitem.done .st { background: var(--accent-soft); border-color: transparent; color: var(--accent); }
+  .pitem.error { color: var(--danger); }
+  .pitem.error .st { border-color: var(--danger); color: var(--danger); }
+  .pitem .pn { margin-left: auto; font-family: var(--mono); font-size: 10px; color: var(--faint); max-width: 48%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .errbox { margin-top: 12px; padding: 9px 11px; border-radius: 8px; border: 1px solid rgba(232,130,130,.4); background: rgba(232,130,130,.1); color: var(--danger); font-size: 11.5px; line-height: 1.6; display: none; }
+  .errbox.on { display: block; }
+  .donehead { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
+  .okbadge { width: 36px; height: 36px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; flex: none; }
+  .sum { margin: 14px 0 0; display: grid; grid-template-columns: 96px 1fr; gap: 7px 10px; font-size: 12px; }
+  .sum dt { color: var(--faint); font-size: 11px; padding-top: 1px; }
+  .sum dd { margin: 0; color: var(--ink); font-family: var(--mono); font-size: 11px; overflow-wrap: anywhere; }
+  .sum dd.warn { color: var(--warn); font-family: var(--sans); font-size: 11.5px; }
+  .next { margin-top: 14px; }
+  .next h3 { font-size: 11px; color: var(--faint); font-weight: 400; margin: 0 0 6px; }
+  .code { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 9px 11px; font-family: var(--mono); font-size: 11px; line-height: 1.8; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .code b { color: var(--ink); font-weight: 400; }
+  .warnlist { margin: 8px 0 0; padding: 0 0 0 16px; color: var(--warn); font-size: 11px; line-height: 1.6; }
+  .hidden { display: none !important; }
+  @media (max-width: 760px) {
+    .win { grid-template-columns: 1fr; }
+    .rail { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="win">
+  <aside class="rail">
+    <div class="brand">
+      <div class="mark" aria-hidden="true">
+        <svg width="16" height="16" viewBox="0 0 14 14" fill="none"><path d="M2 4.5h10M2 9.5h10" stroke="#1c0f0a" stroke-width="1.4" stroke-linecap="round"/><circle cx="3" cy="4.5" r="1.6" fill="#1c0f0a"/><circle cx="11" cy="9.5" r="1.6" fill="#1c0f0a"/></svg>
+      </div>
+      <div>
+        <div class="prod">agent-bridge</div>
+        <div class="ver" id="verLine">v1.0.0 · MIT</div>
+      </div>
+    </div>
+    <div class="edition"><i></i><span id="editionBadge">CLI Edition</span></div>
+    <ol class="steps">
+      <li class="step now" data-s="0"><span class="n">1</span>欢迎</li>
+      <li class="step" data-s="1"><span class="n">2</span>安装选项</li>
+      <li class="step" data-s="2"><span class="n">3</span>安装中</li>
+      <li class="step" data-s="3"><span class="n">4</span>完成</li>
+    </ol>
+    <div class="spacer"></div>
+    <div class="rail-foot"><b>本地优先。</b>无需账号、无云端、无管理员权限；所有数据留在本机 <span id="railData">%LOCALAPPDATA%\agent-bridge\data</span>。</div>
+  </aside>
+
+  <section class="main">
+    <div class="topline"><b>INSTALLER</b><span>·</span><span id="topEdition">CLI EDITION</span><span>·</span><span>per-user install · 127.0.0.1 only</span></div>
+    <div class="body">
+
+      <!-- step 0: welcome -->
+      <div class="pane on" data-pane="0">
+        <h1 id="welcomeTitle">安装 Agent Bridge — CLI 版</h1>
+        <p class="lead" id="welcomeLead"></p>
+        <ul class="feat" id="welcomeFeats"></ul>
+        <div class="card">
+          <div class="lbl"><span>安装内容</span><em id="welcomeMeta"></em></div>
+          <div class="note" style="margin-top:0" id="welcomeContent"></div>
+        </div>
+      </div>
+
+      <!-- step 1: options -->
+      <div class="pane" data-pane="1">
+        <h2>选择安装位置与选项</h2>
+        <p class="lead" style="margin-bottom:14px">安装到当前用户目录，无需管理员权限；不会改动系统全局设置（仅写 HKCU 用户配置）。</p>
+        <label class="lbl" for="installDir">安装位置 <em>install location</em></label>
+        <div class="path-row">
+          <input type="text" id="installDir" spellcheck="false" autocomplete="off">
+          <button type="button" class="ghost" id="resetDir" title="恢复默认安装路径">默认路径</button>
+        </div>
+        <div class="opts" id="optList"></div>
+        <div class="note" id="optNote"></div>
+      </div>
+
+      <!-- step 2: installing -->
+      <div class="pane" data-pane="2">
+        <h2>正在安装…</h2>
+        <p class="lead" style="margin-bottom:6px">请稍候，安装程序正在写入文件并配置当前用户环境。</p>
+        <div class="prog-top"><span class="cur" id="progCur">准备中…</span><span class="pct" id="progPct">0%</span></div>
+        <div class="bar"><i id="progBar"></i></div>
+        <ul class="plist" id="stepList"></ul>
+        <div class="errbox" id="errBox"></div>
+      </div>
+
+      <!-- step 3: done -->
+      <div class="pane" data-pane="3">
+        <div class="donehead">
+          <div class="okbadge" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 18 18" fill="none"><path d="M3.5 9.5l3.4 3.4 7.6-8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </div>
+          <div><h2 id="doneTitle" style="margin:0">安装完成</h2><div class="lead" style="margin:2px 0 0" id="doneSub">Agent Bridge 已安装到你的用户目录。</div></div>
+        </div>
+        <dl class="sum" id="doneSum"></dl>
+        <div class="next" id="doneNext"></div>
+      </div>
+
+    </div>
+    <div class="foot">
+      <button type="button" class="ghost" id="btnCancel">取消</button>
+      <span class="spacer"></span>
+      <span class="hint" id="footHint"></span>
+      <button type="button" class="ghost hidden" id="btnBack">上一步</button>
+      <button type="button" class="primary hidden" id="btnNext">下一步</button>
+      <button type="button" class="primary hidden" id="btnInstall">安装</button>
+      <button type="button" class="ghost hidden" id="btnRetry">重试</button>
+      <button type="button" class="ghost hidden" id="btnLaunch">启动 Agent Bridge</button>
+      <button type="button" class="primary hidden" id="btnFinish">完成</button>
+    </div>
+  </section>
+</div>
+
+<script>
+(function () {
+  var cfg = null;
+  var poll = null;
+  var finished = false;
+
+  var $ = function (id) { return document.getElementById(id); };
+  var stepsEl = document.querySelectorAll('.step');
+  var panes = document.querySelectorAll('.pane');
+
+  function go(step) {
+    panes.forEach(function (p) { p.classList.toggle('on', Number(p.dataset.pane) === step); });
+    stepsEl.forEach(function (s) {
+      var n = Number(s.dataset.s);
+      s.classList.toggle('now', n === step);
+      s.classList.toggle('done', n < step);
+    });
+  }
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function renderWelcome() {
+    var cli = cfg.isCli;
+    $('verLine').textContent = 'v' + cfg.appVersion + ' · MIT';
+    $('editionBadge').textContent = cfg.editionLabel + ' Edition';
+    $('topEdition').textContent = cfg.editionLabel.toUpperCase() + ' EDITION';
+    $('railData').textContent = cfg.dataDir;
+    $('welcomeTitle').textContent = '安装 Agent Bridge — ' + cfg.editionLabel + ' 版';
+    $('welcomeLead').textContent = cli
+      ? '给多个 CLI Agent（Claude Code、Codex、WorkBuddy…）与人共用的本机对话桥。CLI 版把 bridge 命令加入你的用户 PATH，在任意新终端里即可直接使用。'
+      : '给多个 CLI Agent 与人共用的本机对话桥。GUI 版安装桌面应用入口：双击启动本机服务并以独立应用窗口打开图形界面（无需你手动开终端）。';
+    var feats = cli ? [
+      ['bridge 命令入口', '加入当前用户 PATH；新开终端后直接输入 bridge，无需管理员权限。', '01'],
+      ['完整 CLI + MCP 运行时', '单文件独立可执行（内嵌 Node 运行时）；digest / create / show / ack / search / serve / mcp 等全部命令。', '02'],
+      ['可选 Web 界面', '包含 web/dist 与插件 SDK；bridge serve --port 4173 即可打开与 GUI 版相同的界面。', '03'],
+      ['共享数据目录', '消息、Agent 注册、回执与插件保存在 %LOCALAPPDATA%\\agent-bridge\\data，与 GUI 版共享。', '04']
+    ] : [
+      ['桌面应用入口', '桌面与开始菜单快捷方式；双击即启动本地服务并打开独立应用窗口（Microsoft Edge 应用窗口，无 Edge 时用默认浏览器）。', '01'],
+      ['本机唯一、零账号', '界面与 API 只监听 127.0.0.1；没有后台常驻服务/开机启动，退出窗口后本地服务仅占本机端口。', '02'],
+      ['完整图形界面 + 插件', '收件箱、项目/候选区/Agents 视图、关系图、时间线、编辑器、主题/设置与插件面板。', '03'],
+      ['共享数据目录', '与 CLI 版共享 %LOCALAPPDATA%\\agent-bridge\\data；安装 CLI 版后两个版本看到同一份会话。', '04']
+    ];
+    $('welcomeFeats').innerHTML = feats.map(function (f) {
+      return '<li><span class="ico">' + f[2] + '</span><div><b>' + esc(f[0]) + '</b><small>' + esc(f[1]) + '</small></div></li>';
+    }).join('');
+    $('welcomeMeta').textContent = 'v' + cfg.appVersion + ' · ' + cfg.editionLabel;
+    $('welcomeContent').textContent = cli
+      ? '将安装：C:\\…\\Programs\\agent-bridge-cli\\bin\\bridge.exe、web\\dist、plugin-sdk、参考插件、卸载程序。可在下一步修改位置与入口选项。'
+      : '将安装：C:\\…\\Programs\\agent-bridge-gui\\bin\\bridge.exe、web\\dist、GUI 启动器、图标、参考插件与卸载程序。可在下一步修改位置与选项。';
+  }
+
+  function renderOptions() {
+    $('installDir').value = cfg.installDir;
+    var cli = cfg.isCli;
+    var opts = cli ? [
+      ['addToPath', true, '将 <code>bridge</code> 添加到当前用户 PATH', '推荐。新开终端后直接输入 bridge；仅修改 HKCU\\Environment，不需要管理员权限。', false],
+      ['startMenuShortcut', true, '创建开始菜单快捷方式', '在开始菜单创建 “Agent Bridge CLI”，点击打开终端并显示 bridge 用法。', false],
+      ['installExamples', true, '安装参考插件到数据目录', '把 Decision queue 与 Agent heatmap 示例插件复制到共享数据目录的 plugins/（不会覆盖已存在的插件）。', false]
+    ] : [
+      ['desktopShortcut', true, '创建桌面快捷方式', '在桌面创建 “Agent Bridge”，双击启动。', false],
+      ['startMenuShortcut', true, '创建开始菜单快捷方式', '在开始菜单创建 “Agent Bridge”。', false],
+      ['installExamples', true, '安装参考插件到数据目录', '把 Decision queue 与 Agent heatmap 示例插件复制到共享数据目录的 plugins/（不会覆盖已存在的插件）。', false],
+      ['launchAfter', true, '安装完成后立即启动', '完成后自动打开 Agent Bridge 窗口（也可稍后点按钮启动）。', false]
+    ];
+    $('optList').innerHTML = opts.map(function (o) {
+      return '<label class="opt"><input type="checkbox" id="' + o[0] + '"' + (o[1] ? ' checked' : '') + '><span class="box"><svg viewBox="0 0 10 10" fill="none"><path d="M2 5.2l2 2 4-4.4" stroke="#1c0f0a" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>' +
+        '<span class="txt">' + o[2] + '<small>' + o[3] + '</small></span></label>';
+    }).join('');
+    $('optNote').innerHTML = '共享数据目录：<code>' + esc(cfg.dataDir) + '</code>（已存在的数据与插件不会被删除或覆盖；卸载时默认保留数据）。';
+  }
+
+  function renderSteps(steps) {
+    if (!steps || !steps.length) return;
+    $('stepList').innerHTML = steps.map(function (s) {
+      var cls = s.state === 'active' ? 'active' : s.state === 'done' ? 'done' : s.state === 'error' ? 'error' : '';
+      var mark = s.state === 'done' ? '✓' : s.state === 'error' ? '!' : '';
+      return '<li class="pitem ' + cls + '"><span class="st">' + mark + '</span><span>' + esc(s.label) + '</span><span class="pn" title="' + esc(s.note || '') + '">' + esc(s.note || '') + '</span></li>';
+    }).join('');
+  }
+
+  function updateButtons(step) {
+    $('btnCancel').classList.toggle('hidden', step !== 0);
+    $('btnCancel').textContent = '取消';
+    $('btnBack').classList.toggle('hidden', step !== 1);
+    $('btnNext').classList.toggle('hidden', step !== 0);
+    $('btnInstall').classList.toggle('hidden', step !== 1);
+    $('btnRetry').classList.add('hidden');
+    $('btnLaunch').classList.add('hidden');
+    $('btnFinish').classList.add('hidden');
+    $('footHint').textContent = '';
+    if (step === 0) $('footHint').textContent = '下一步：选择安装位置与入口选项';
+    if (step === 1) $('footHint').textContent = '安装为当前用户 · 无需管理员权限';
+  }
+
+  function startInstall() {
+    var dir = $('installDir').value.trim();
+    if (!dir) { alert('请填写安装位置'); return; }
+    var opt = { installDir: dir };
+    ['addToPath', 'startMenuShortcut', 'desktopShortcut', 'installExamples', 'launchAfter'].forEach(function (id) {
+      var el = $(id);
+      if (el) opt[id] = el.checked;
+    });
+    go(2);
+    $('btnBack').classList.add('hidden');
+    $('btnInstall').classList.add('hidden');
+    $('btnCancel').classList.add('hidden');
+    $('btnCancel').textContent = '取消';
+    $('errBox').classList.remove('on');
+    $('progBar').style.width = '0%';
+    $('progPct').textContent = '0%';
+    $('progCur').textContent = '准备中…';
+    $('stepList').innerHTML = '';
+    $('footHint').textContent = '请不要关闭此页面…';
+    fetch('/api/install', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(opt) })
+      .then(function () { startPoll(); })
+      .catch(function (e) { showError(String(e && e.message || e)); });
+  }
+
+  function startPoll() {
+    if (poll) clearInterval(poll);
+    poll = setInterval(fetchStatus, 220);
+    fetchStatus();
+  }
+
+  function fetchStatus() {
+    fetch('/api/status').then(function (r) { return r.json(); }).then(function (st) {
+      $('progBar').style.width = (st.percent || 0) + '%';
+      $('progPct').textContent = (st.percent || 0) + '%';
+      var cur = '';
+      if (st.steps && st.steps.length) {
+        var idx = Math.min(st.stepIndex, st.steps.length - 1);
+        if (idx >= 0) cur = (st.steps[idx].state === 'done' ? '完成：' : '进行中：') + st.steps[idx].label;
+      }
+      $('progCur').textContent = st.error ? '安装失败' : cur || '准备中…';
+      renderSteps(st.steps);
+      if (st.error) {
+        if (poll) { clearInterval(poll); poll = null; }
+        showError(st.error);
+        return;
+      }
+      if (st.done && st.result) {
+        if (poll) { clearInterval(poll); poll = null; }
+        renderDone(st.result);
+        go(3);
+        updateButtons(3);
+        $('btnLaunch').classList.toggle('hidden', cfg.isCli);
+        $('btnFinish').classList.remove('hidden');
+        $('footHint').textContent = '';
+      }
+    }).catch(function () { /* transient poll error */ });
+  }
+
+  function showError(msg) {
+    var box = $('errBox');
+    box.textContent = '安装未完成：' + msg;
+    box.classList.add('on');
+    $('btnRetry').classList.remove('hidden');
+    $('btnCancel').classList.remove('hidden');
+    $('btnCancel').textContent = '关闭';
+    $('btnBack').classList.remove('hidden');
+    $('footHint').textContent = '';
+  }
+
+  function renderDone(res) {
+    $('doneTitle').textContent = '安装完成 — ' + res.editionLabel + ' 版';
+    $('doneSub').textContent = cfg.isCli
+      ? 'bridge 命令已就绪。打开一个“新的”终端窗口使 PATH 生效。'
+      : '桌面 / 开始菜单入口已创建，可以启动 Agent Bridge 了。';
+    var rows = [];
+    rows.push(['安装位置', esc(res.installDir)]);
+    rows.push(['数据目录', esc(res.dataDir)]);
+    if (cfg.isCli) {
+      rows.push(['命令入口', res.pathUpdated ? '已加入用户 PATH：<code style="font-family:inherit">bridge</code>' : '未写入 PATH（请手动把安装目录下的 bin 加入 PATH，或重新运行安装）']);
+    } else {
+      rows.push(['快捷方式', [res.shortcuts.desktop ? '桌面' : '', res.shortcuts.startMenu ? '开始菜单' : ''].filter(Boolean).join(' / ') || '未创建']);
+    }
+    rows.push(['参考插件', res.pluginsCopied ? ('已安装 ' + res.pluginsCopied + ' 个文件到 plugins/') : '未安装 / 已存在']);
+    if (res.warnings && res.warnings.length) rows.push(['提示', '<ul class="warnlist">' + res.warnings.map(function (w) { return '<li>' + esc(w) + '</li>'; }).join('') + '</ul>']);
+    $('doneSum').innerHTML = rows.map(function (r) {
+      var warn = r[0] === '提示' ? ' class="warn"' : '';
+      return '<dt>' + r[0] + '</dt><dd' + warn + '>' + r[1] + '</dd>';
+    }).join('');
+    if (cfg.isCli) {
+      $('doneNext').innerHTML =
+        '<h3>快速开始 · QUICK START</h3>' +
+        '<div class="code">' +
+        '<b>bridge</b>                            # 查看常用命令\n' +
+        '<b>bridge help --all</b>                 # 全部命令\n' +
+        '<b>bridge register --code me</b>         # 注册一个 Agent 名字\n' +
+        '<b>bridge digest --agent me</b>          # 查看未读与相关会话\n' +
+        '<b>bridge serve --port 4173</b>          # 打开 Web 界面（可选）\n' +
+        '<b>bridge plugins list</b>               # 管理本地插件</div>' +
+        '<div class="note">提示：如果刚打开的终端里提示找不到 bridge，请再开一个新的终端窗口（PATH 更新在新窗口生效）。数据与 GUI 版共享；插件目录为 <code>' + esc(res.dataDir) + '\\plugins</code>。</div>';
+    } else {
+      $('doneNext').innerHTML =
+        '<h3>接下来</h3>' +
+        '<div class="note" style="margin-top:0">点击右下角 <b>启动 Agent Bridge</b>（或双击桌面快捷方式）。启动器会在 127.0.0.1:4173–4182 上启动本地服务并打开应用窗口；再次点击会复用已运行的服务。也可以运行 <code>' + esc(res.guiLaunch) + '</code>。</div>' +
+        '<div class="note">卸载：Windows 设置 → 应用 → “' + esc(cfg.appName) + '”，或运行安装目录下的 <code>uninstall.cmd</code>。卸载默认保留数据目录。</div>';
+    }
+  }
+
+  function quit() {
+    fetch('/api/quit', { method: 'POST' }).catch(function () {});
+    setTimeout(function () {
+      document.body.innerHTML = '<div style="color:#a19a90;font:13px sans-serif;text-align:center;padding:40px">安装程序已退出，可以关闭此标签页。</div>';
+    }, 250);
+  }
+
+  function wire() {
+    $('btnNext').addEventListener('click', function () { go(1); updateButtons(1); });
+    $('btnBack').addEventListener('click', function () { go(1); updateButtons(1); });
+    $('btnCancel').addEventListener('click', function () { quit(); });
+    $('btnInstall').addEventListener('click', startInstall);
+    $('btnRetry').addEventListener('click', function () { go(1); updateButtons(1); });
+    $('btnFinish').addEventListener('click', quit);
+    $('btnLaunch').addEventListener('click', function () {
+      fetch('/api/launch', { method: 'POST' }).then(function (r) { return r.json(); }).then(function (r) {
+        if (!r.ok) alert('启动失败：' + (r.error || '未知错误'));
+      }).catch(function (e) { alert('启动失败：' + e.message); });
+    });
+    $('resetDir').addEventListener('click', function () { $('installDir').value = cfg.defaultInstallDir; });
+  }
+
+  fetch('/api/config').then(function (r) { return r.json(); }).then(function (c) {
+    cfg = c;
+    renderWelcome();
+    renderOptions();
+    wire();
+    updateButtons(0);
+  }).catch(function (e) {
+    document.body.innerHTML = '<div style="color:#e88282;font:13px sans-serif;padding:30px">安装程序初始化失败：' + esc(e && e.message) + '</div>';
+  });
+})();
+</script>
+</body>
+</html>

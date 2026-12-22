@@ -592,8 +592,16 @@ const isMain = (() => {
 })();
 
 if (isMain) {
-  const { run } = await import('./bridge.mjs');
-  const rest = process.argv.slice(2);
-  const result = await run(['plugins', ...(rest.length ? rest : ['list'])]);
-  if (!result.ok) process.exitCode = result.code;
+  // async IIFE (instead of top-level await) so the CLI can be bundled to CJS for the standalone SEA exe
+  void (async () => {
+    try {
+      const { run } = await import('./bridge.mjs');
+      const rest = process.argv.slice(2);
+      const result = await run(['plugins', ...(rest.length ? rest : ['list'])]);
+      if (!result.ok) process.exitCode = result.code;
+    } catch (e) {
+      console.error(e && e.message ? e.message : String(e));
+      process.exitCode = 1;
+    }
+  })();
 }
