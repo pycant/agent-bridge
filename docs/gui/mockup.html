@@ -1,0 +1,2509 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="midnight">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>agent-bridge GUI — visual preview v3</title>
+<style>
+  :root, [data-theme="midnight"] {
+    --bg: #111110; --panel: #161615; --panel2: #1b1a19; --elev: #201f1d;
+    --border: #262422; --border2: #34312d;
+    --ink: #f3eee7; --muted: #a19a90; --faint: #6f6a63;
+    --accent: #d97757; --accent-ink: #1c0f0a; --accent-soft: rgba(217,119,87,.13);
+    --ok: #8fbf9a; --warn: #e0b25a; --danger: #e88282; --info: #aab4f5; --pink: #f27bbd; --teal: #6fc7bd; --blue: #86a8ea;
+  }
+  [data-theme="paper"] {
+    --bg: #f2ede4; --panel: #faf7f1; --panel2: #f3ede3; --elev: #fffdf9;
+    --border: #e4dbcd; --border2: #d5c9b6;
+    --ink: #2b2722; --muted: #7c7469; --faint: #a49a8b;
+    --accent: #2f6fed; --accent-ink: #ffffff; --accent-soft: rgba(47,111,237,.09);
+    --ok: #2f7d4f; --warn: #a2711a; --danger: #c04343; --info: #4457c8; --pink: #b44f8f; --teal: #1f8279; --blue: #2f6fed;
+  }
+  [data-theme="graphite"] {
+    --bg: #0f1114; --panel: #14171b; --panel2: #191d22; --elev: #1e2329;
+    --border: #242a31; --border2: #303841;
+    --ink: #e9edf2; --muted: #939ca8; --faint: #67707c;
+    --accent: #7aa2e3; --accent-ink: #0a1322; --accent-soft: rgba(122,162,227,.14);
+    --ok: #7fb98b; --warn: #d9b061; --danger: #e08585; --info: #b1b9f9; --pink: #e58ac0; --teal: #6fc7bd; --blue: #7aa2e3;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg); color: var(--ink); overflow: hidden;
+    font-family: "Inter", "Segoe UI", system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    font-size: var(--ui-fs, 13px); line-height: 1.5; -webkit-font-smoothing: antialiased;
+  }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; background: none; border: 0; padding: 0; }
+  ::selection { background: var(--accent-soft); }
+  .mono { font-family: "JetBrains Mono", "Cascadia Code", Consolas, "SF Mono", ui-monospace, monospace; }
+  .app { display: flex; flex-direction: column; height: 100vh; min-width: 1180px; }
+  .spacer { flex: 1; }
+
+  .topbar { height: 46px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 12px; background: var(--panel); border-bottom: 1px solid var(--border); }
+  .brand { display: flex; align-items: center; gap: 8px; }
+  .mark { width: 22px; height: 22px; border-radius: 6px; background: var(--accent); display: grid; place-items: center; flex: none; }
+  .brand-name { font-family: "JetBrains Mono", Consolas, monospace; font-size: 13px; font-weight: 500; letter-spacing: -.01em; }
+  .brand-path { font-family: "JetBrains Mono", Consolas, monospace; font-size: 11px; color: var(--faint); padding-left: 10px; border-left: 1px solid var(--border); white-space: nowrap; }
+  .top-preset { font-size: 11.5px; color: var(--muted); border: 1px solid var(--border); background: var(--bg); border-radius: 7px; padding: 4px 9px; display: flex; align-items: center; gap: 5px; margin-left: 8px; }
+  .top-preset b { color: var(--ink); font-weight: 500; }
+  .top-preset:hover { border-color: var(--border2); color: var(--ink); }
+  .top-preset svg { width: 10px; height: 10px; }
+  .search { display: flex; align-items: center; gap: 8px; width: 180px; height: 28px; padding: 0 8px 0 9px; background: var(--bg); border: 1px solid var(--border); border-radius: 7px; color: var(--faint); font-size: 12px; }
+  .search svg { width: 13px; height: 13px; flex: none; }
+  .search kbd { margin-left: auto; font-family: "JetBrains Mono", Consolas, monospace; font-size: 10px; border: 1px solid var(--border2); border-radius: 4px; padding: 0 4px; color: var(--faint); }
+  .icon-btn { width: 28px; height: 28px; border-radius: 7px; display: grid; place-items: center; color: var(--muted); border: 1px solid transparent; }
+  .icon-btn:hover { background: var(--panel2); color: var(--ink); border-color: var(--border); }
+  .icon-btn svg { width: 15px; height: 15px; }
+  .lang-btn { height: 28px; padding: 0 8px; border-radius: 7px; font-size: 11.5px; color: var(--muted); display: flex; align-items: center; gap: 4px; border: 1px solid transparent; }
+  .lang-btn:hover { background: var(--panel2); color: var(--ink); border-color: var(--border); }
+  .lang-btn svg { width: 10px; height: 10px; }
+  .primary { height: 28px; padding: 0 11px; border-radius: 7px; background: var(--accent); color: var(--accent-ink); font-size: 12px; font-weight: 500; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+  .primary:hover { filter: brightness(1.06); }
+  .primary svg { width: 12px; height: 12px; }
+  .avatar { width: 26px; height: 26px; border-radius: 7px; background: var(--elev); border: 1px solid var(--border2); display: grid; place-items: center; font-family: "JetBrains Mono", Consolas, monospace; font-size: 10px; color: var(--muted); }
+
+  .workspace { flex: 1; min-height: 0; display: flex; }
+  .activity-bar { width: 46px; flex: none; background: var(--panel); border-right: 1px solid var(--border); display: flex; flex-direction: column; align-items: center; padding: 8px 0 6px; gap: 4px; z-index: 2; }
+  .abtn { width: 34px; height: 34px; border-radius: 8px; display: grid; place-items: center; color: var(--faint); position: relative; }
+  .abtn:hover { color: var(--ink); background: var(--panel2); }
+  .abtn.on { color: var(--ink); background: var(--panel2); }
+  .abtn.on::before { content: ""; position: absolute; left: -6px; top: 8px; bottom: 8px; width: 2px; border-radius: 2px; background: var(--accent); }
+  .abtn svg { width: 18px; height: 18px; }
+  .ab-spacer { flex: 1; }
+  .sidebar { width: 304px; flex: none; background: var(--panel); display: flex; flex-direction: column; min-height: 0; }
+  .sidebar.hidden { display: none; }
+  .side-resizer { width: 6px; flex: none; cursor: col-resize; position: relative; background: transparent; z-index: 3; }
+  .side-resizer::after { content: ""; position: absolute; top: 0; bottom: 0; left: 2px; width: 1px; background: var(--border); transition: background .12s, width .12s; }
+  .side-resizer:hover::after, .side-resizer.drag::after { background: var(--accent); width: 2px; }
+  .side-resizer.drag { background: var(--accent-soft); }
+  .sidebar.hidden + .side-resizer { display: none; }
+  body.resizing { user-select: none; cursor: col-resize; }
+  body.resizing * { cursor: col-resize !important; }
+  .side-panel { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+  .side-panel[hidden] { display: none !important; }
+  .side-head { display: flex; align-items: center; gap: 8px; padding: 12px 14px 8px; flex: none; }
+  .side-title { font-size: 15px; font-weight: 500; letter-spacing: -.01em; }
+  .pill-count { font-family: "JetBrains Mono", Consolas, monospace; font-size: 11px; color: var(--muted); background: var(--panel2); border: 1px solid var(--border); border-radius: 999px; padding: 1px 7px; }
+  .side-head .icon-btn { width: 26px; height: 26px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 12px 8px; overflow: visible; flex: none; }
+  .chip { font-size: 11.5px; color: var(--muted); border: 1px solid var(--border); border-radius: 999px; padding: 2px 9px; display: flex; gap: 5px; align-items: center; white-space: nowrap; }
+  .chip .n { font-family: "JetBrains Mono", Consolas, monospace; font-size: 10px; color: var(--faint); }
+  .chip:hover { border-color: var(--border2); color: var(--ink); }
+  .chip.on { background: var(--accent-soft); border-color: transparent; color: var(--accent); }
+  .list-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 12px 8px; flex: none; }
+  .select-like { font-size: 11.5px; color: var(--muted); border: 1px solid var(--border); background: var(--bg); border-radius: 6px; padding: 3px 8px; display: flex; align-items: center; gap: 5px; }
+  .select-like b { color: var(--ink); font-weight: 400; }
+  .select-like svg { width: 10px; height: 10px; }
+  .bulk { display: none; align-items: center; gap: 10px; margin: 0 12px 8px; padding: 6px 9px; background: var(--accent-soft); border-radius: 7px; font-size: 11.5px; color: var(--ink); flex: none; }
+  .bulk.show { display: flex; }
+  .bulk b { font-weight: 500; }
+  .bulk .act { color: var(--accent); }
+  .bulk .act:hover { text-decoration: underline; }
+  .list { flex: 1; overflow-y: auto; padding: 0 6px 14px; scrollbar-width: thin; scrollbar-color: var(--border2) transparent; }
+  .group-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 8px 4px; font-size: 11px; color: var(--muted); }
+  .group-head .count { color: var(--faint); font-family: "JetBrains Mono", Consolas, monospace; font-size: 10.5px; }
+  .row { display: grid; grid-template-columns: 14px 8px minmax(0, 1fr); column-gap: 8px; align-items: start; padding: 8px 8px; border-radius: 9px; cursor: pointer; position: relative; }
+  .row .time { grid-column: 3; justify-self: end; margin-top: -17px; font-family: "JetBrains Mono", Consolas, monospace; font-size: 10.5px; color: var(--faint); white-space: nowrap; }
+  .row:hover { background: var(--panel2); }
+  .row.active { background: var(--accent-soft); box-shadow: inset 2px 0 0 var(--accent); }
+  .chk { width: 14px; height: 14px; margin-top: 2px; border: 1px solid var(--border2); border-radius: 4px; display: grid; place-items: center; opacity: 0; transition: opacity .12s; flex: none; }
+  .row:hover .chk, .list.selecting .chk, .row.checked .chk { opacity: 1; }
+  .row.checked .chk { background: var(--accent); border-color: var(--accent); }
+  .chk svg { width: 10px; height: 10px; opacity: 0; }
+  .row.checked .chk svg { opacity: 1; }
+  .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); margin-top: 6px; }
+  .dot.read { background: transparent; }
+  .row-main { min-width: 0; }
+  .line1 { display: flex; align-items: baseline; gap: 6px; padding-right: 44px; }
+  .sender { font-size: 12.5px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; }
+  .subject { font-size: 13px; color: var(--ink); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: .82; }
+  .row.unread .subject { opacity: 1; font-weight: 500; }
+  .snippet { font-size: 12px; color: var(--muted); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .meta { display: flex; align-items: center; gap: 4px; margin-top: 5px; overflow: hidden; white-space: nowrap; }
+  .badge { font-size: 10.5px; color: var(--muted); border: 1px solid var(--border); background: var(--panel2); border-radius: 4px; padding: 0 5px; display: inline-flex; align-items: center; gap: 4px; line-height: 16px; flex: none; }
+  .badge .kdot { width: 5px; height: 5px; border-radius: 50%; background: var(--kc, var(--muted)); }
+  .k-task { --kc: var(--info); } .k-report { --kc: var(--ok); } .k-question { --kc: var(--warn); }
+  .k-info { --kc: var(--muted); } .k-decision { --kc: var(--pink); } .k-ack { --kc: var(--faint); }
+  .badge.cand { border-style: dashed; color: var(--faint); }
+  .row.candidate { border: 1px dashed var(--border2); }
+  .ghost { height: 26px; padding: 0 9px; font-size: 11.5px; color: var(--muted); border: 1px solid var(--border); border-radius: 6px; display: inline-flex; align-items: center; gap: 5px; background: var(--panel); white-space: nowrap; }
+  .ghost:hover { color: var(--ink); border-color: var(--border2); background: var(--panel2); }
+  .ghost.done { color: var(--ok); border-color: transparent; background: transparent; }
+
+  .sv-sub { font-size: 11.5px; color: var(--muted); margin: 0; padding: 0 14px 10px; line-height: 1.55; }
+  .sv-group { font-size: 10px; color: var(--faint); padding: 8px 14px 2px; }
+  .sv-scroll { flex: 1; overflow-y: auto; padding-bottom: 12px; scrollbar-width: thin; scrollbar-color: var(--border2) transparent; }
+  .sv-row { display: flex; align-items: center; gap: 9px; padding: 7px 12px 7px 13px; cursor: pointer; }
+  .sv-row:hover { background: var(--panel2); }
+  .sv-row::after { content: "\203A"; margin-left: auto; color: var(--faint); font-size: 14px; line-height: 1; flex: none; }
+  .sv-row:hover::after { color: var(--accent); }
+  .sv-row .si { width: 15px; height: 15px; flex: none; color: var(--muted); }
+  .sv-row .si svg { width: 15px; height: 15px; display: block; }
+  .sv-row .info { flex: 1; min-width: 0; }
+  .sv-row b { display: block; font-size: 12px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sv-row small { display: block; font-size: 10.5px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sv-row .ghost { height: 22px; padding: 0 7px; font-size: 10.5px; }
+  .tagv { font-size: 9.5px; color: var(--faint); border: 1px solid var(--border); border-radius: 4px; padding: 0 5px; margin-left: 5px; vertical-align: 1px; font-weight: 400; }
+
+  .workbench { flex: 1; min-width: 0; min-height: 0; position: relative; display: flex; background: var(--bg); }
+  .groups { flex: 1; min-width: 0; min-height: 0; display: flex; position: relative; }
+  .editor-group { min-width: 0; min-height: 0; display: flex; flex-direction: column; position: relative; background: var(--bg); }
+  .group-resizer { width: 6px; flex: none; cursor: col-resize; position: relative; background: var(--bg); z-index: 4; }
+  .group-resizer::after { content: ""; position: absolute; top: 0; bottom: 0; left: 2.5px; width: 1px; background: var(--border); transition: background .12s, width .12s; }
+  .group-resizer:hover::after, .group-resizer.drag::after { background: var(--accent); width: 2px; }
+  .group-resizer.drag { background: var(--accent-soft); }
+  .tabstrip { height: 34px; flex: none; display: flex; align-items: stretch; background: var(--panel); border-bottom: 1px solid var(--border); overflow: hidden; position: relative; }
+  .vtab { display: flex; align-items: center; gap: 6px; padding: 0 8px 0 11px; font-size: 12px; color: var(--muted); border-right: 1px solid var(--border); max-width: 176px; white-space: nowrap; flex: none; position: relative; cursor: grab; }
+  .vtab:active { cursor: grabbing; }
+  .vtab:hover { background: var(--panel2); color: var(--ink); }
+  .vtab.on { background: var(--bg); color: var(--ink); }
+  .vtab.on::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 1.5px; background: var(--accent); }
+  .vtab.dragging { opacity: .4; }
+  .vtab .ti { width: 12px; height: 12px; flex: none; opacity: .75; }
+  .vtab.priority .ti { color: var(--accent); opacity: 1; }
+  .vtab .ti svg { width: 12px; height: 12px; display: block; }
+  .vtab .tx { overflow: hidden; text-overflow: ellipsis; }
+  .vtab .x { color: var(--faint); font-size: 13px; line-height: 1; padding: 2px 3px; border-radius: 4px; margin-left: 2px; }
+  .vtab .x:hover { background: var(--border); color: var(--ink); }
+  .tabstrip .add { margin-left: 3px; width: 26px; flex: none; display: grid; place-items: center; color: var(--muted); }
+  .tabstrip .add:hover { color: var(--ink); background: var(--panel2); }
+  .tabstrip .tool { width: 26px; flex: none; display: grid; place-items: center; color: var(--faint); }
+  .tabstrip .tool:hover { color: var(--ink); background: var(--panel2); }
+  .tabstrip .tool svg, .tabstrip .add svg { width: 13px; height: 13px; }
+  .tabstrip .tab-line { position: absolute; top: 5px; bottom: 5px; width: 2px; border-radius: 2px; background: var(--accent); display: none; z-index: 6; pointer-events: none; }
+  .group-body { flex: 1; min-height: 0; position: relative; overflow: hidden; }
+  .pane-view { position: absolute; inset: 0; display: none; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--border2) transparent; }
+  .pane-view.on { display: block; }
+  .pane-pad { padding: 16px 22px 30px; }
+  .pv-title { font-size: 16px; font-weight: 500; letter-spacing: -.01em; margin: 6px 0 6px; line-height: 1.4; }
+  .pv-sub { font-size: 12px; color: var(--muted); margin: 0 0 14px; line-height: 1.55; }
+  .pv-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-bottom: 12px; }
+  .pv-meta b { color: var(--ink); font-weight: 500; }
+  .pv-actions { display: flex; gap: 6px; padding: 8px 0 12px; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); margin-bottom: 14px; }
+  .pv-body { font-size: var(--body-fs, 12.5px); line-height: var(--body-lh, 1.7); }
+  body.body-sans .body, body.body-sans .pv-body, body.body-sans .field textarea { font-family: "Inter", "Segoe UI", system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  .pv-body p { margin: 0 0 10px; }
+  .pv-note { font-size: 11px; color: var(--faint); margin-top: 16px; line-height: 1.6; }
+  .empty-group { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; padding: 24px; }
+  .eg-title { font-size: 14px; font-weight: 500; }
+  .eg-sub { font-size: 12px; color: var(--muted); margin: 0; }
+  .eg-actions { display: flex; gap: 7px; flex-wrap: wrap; justify-content: center; max-width: 430px; }
+  .eg-actions .ghost { height: 28px; padding: 0 10px; }
+  .empty-group .tip { font-size: 10.5px; color: var(--faint); margin-top: 4px; }
+
+  .drop-overlay { position: absolute; inset: 0; pointer-events: none; z-index: 5; opacity: 0; transition: opacity .08s; }
+  .editor-group.drag-left .drop-overlay { opacity: 1; background: var(--accent-soft); box-shadow: inset 4px 0 0 var(--accent); }
+  .editor-group.drag-right .drop-overlay { opacity: 1; background: var(--accent-soft); box-shadow: inset -4px 0 0 var(--accent); }
+  .editor-group.drag-center .drop-overlay { opacity: 1; background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); }
+  .new-group-hint { position: absolute; right: 16px; top: 46px; z-index: 9; background: var(--elev); border: 1px dashed var(--accent); color: var(--accent); font-size: 11.5px; padding: 6px 10px; border-radius: 8px; pointer-events: none; }
+  .new-group-hint[hidden] { display: none; }
+
+  .center-inner { padding: 18px 24px 30px; max-width: 800px; }
+  .kicker { font-family: "JetBrains Mono", Consolas, monospace; font-size: 11px; color: var(--faint); }
+  .center-inner h1 { font-size: 20px; font-weight: 500; letter-spacing: -.015em; margin: 7px 0 9px; line-height: 1.35; }
+  .mail-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+  .mail-meta b { color: var(--ink); font-weight: 500; }
+  .dotsep { width: 3px; height: 3px; border-radius: 50%; background: var(--faint); }
+  .verbar { display: flex; align-items: center; gap: 6px; margin: 14px 0 16px; padding: 6px 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+  .vbtn { font-family: "JetBrains Mono", Consolas, monospace; font-size: 11px; padding: 1px 8px; border-radius: 5px; color: var(--muted); border: 1px solid transparent; }
+  .vbtn:hover { border-color: var(--border2); color: var(--ink); }
+  .vbtn.on { background: var(--elev); border-color: var(--border2); color: var(--ink); }
+  .vstate { font-size: 11.5px; color: var(--faint); margin-left: 4px; }
+  .body { font-size: var(--body-fs, 13px); line-height: var(--body-lh, 1.72); color: var(--ink); }
+  .body p { margin: 0 0 12px; }
+  .body .lead { font-weight: 500; }
+  .body .item { padding-left: 22px; position: relative; margin-bottom: 10px; }
+  .body .item .num { position: absolute; left: 0; color: var(--accent); font-family: "JetBrains Mono", Consolas, monospace; font-size: 12px; }
+  .body code { font-family: "JetBrains Mono", Consolas, monospace; font-size: 12px; background: var(--panel2); border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; }
+  .body-foot { margin-top: 18px; padding-top: 10px; border-top: 1px solid var(--border); font-size: 11.5px; color: var(--faint); }
+  .body-foot span { color: var(--accent); }
+  .inline-diff { margin: 12px 0 4px; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; font-family: "JetBrains Mono", Consolas, monospace; font-size: 11.5px; line-height: 1.7; }
+  .inline-diff .dl { padding: 1px 9px; white-space: pre-wrap; }
+  .inline-diff .del { background: rgba(232,130,130,.12); color: var(--danger); }
+  .inline-diff .add { background: rgba(143,191,154,.12); color: var(--ok); }
+  .inline-diff .dh { padding: 4px 9px; font-size: 10.5px; color: var(--faint); border-bottom: 1px solid var(--border); background: var(--panel); }
+
+  .view-head { display: flex; align-items: flex-start; gap: 10px; padding: 16px 20px 10px; }
+  .view-head h2 { font-size: 15px; font-weight: 500; margin: 0; }
+  .view-head p { margin: 3px 0 0; font-size: 12px; color: var(--muted); line-height: 1.5; }
+  .view-tools { display: flex; gap: 6px; flex: none; }
+  .canvas { padding: 0 14px 10px; height: calc(100% - 110px); min-height: 360px; }
+  .canvas svg { width: 100%; height: 100%; display: block; }
+  .legend { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; padding: 6px 22px 18px; font-size: 11.5px; color: var(--muted); }
+  .legend i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 5px; }
+  .svg-label { font-size: 12px; fill: var(--ink); font-weight: 500; }
+  .svg-sub { font-size: 10.5px; fill: var(--muted); }
+  .svg-tiny { font-size: 10px; fill: var(--faint); font-family: "JetBrains Mono", Consolas, monospace; }
+  .svg-init { font-size: 11px; fill: var(--ink); font-family: "JetBrains Mono", Consolas, monospace; font-weight: 500; }
+  .gnode { cursor: pointer; }
+  .gnode circle:first-of-type { transition: stroke-width .12s; }
+  .gnode:hover circle:first-of-type { stroke-width: 3; }
+
+  .d-head { display: flex; align-items: center; gap: 8px; }
+  .conv-chip { font-family: "JetBrains Mono", Consolas, monospace; font-size: 10.5px; color: var(--muted); background: var(--panel2); border: 1px solid var(--border); border-radius: 5px; padding: 1px 6px; }
+  .d-title { font-size: 14px; font-weight: 500; line-height: 1.45; margin: 8px 0 12px; }
+  .meta-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 9px 14px; margin: 0; }
+  .meta-grid dt { font-size: 11px; color: var(--faint); margin: 0 0 1px; }
+  .meta-grid dd { font-size: 12px; color: var(--ink); margin: 0; font-family: "JetBrains Mono", Consolas, monospace; }
+  .acl-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 12px; }
+  .acl-row .lbl { font-size: 11px; color: var(--faint); }
+  .tiny-chip { font-size: 10.5px; color: var(--muted); border: 1px solid var(--border); border-radius: 4px; padding: 1px 6px; background: var(--panel2); }
+  .divider { height: 1px; background: var(--border); margin: 16px 0 12px; }
+  .form-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 10px; }
+  .form-head span:first-child { font-size: 12.5px; font-weight: 500; }
+  .tiny { font-size: 10.5px; color: var(--faint); }
+  .field { display: block; margin-bottom: 9px; }
+  .field .lbl { display: flex; justify-content: space-between; align-items: baseline; font-size: 11px; color: var(--muted); margin-bottom: 4px; }
+  .field .lbl i { color: var(--accent); font-style: normal; }
+  .field .count { font-style: normal; font-family: "JetBrains Mono", Consolas, monospace; font-size: 10px; color: var(--faint); }
+  .field .count.over { color: var(--danger); }
+  .field input, .field select, .field textarea { width: 100%; background: var(--bg); border: 1px solid var(--border); border-radius: 7px; padding: 6px 9px; font-size: 12.5px; color: var(--ink); outline: none; line-height: 1.5; }
+  .field input:focus, .field select:focus, .field textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+  .field textarea { resize: vertical; font-family: "JetBrains Mono", Consolas, monospace; font-size: 12px; line-height: 1.6; min-height: 78px; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+  .to-box { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; background: var(--bg); border: 1px solid var(--border); border-radius: 7px; padding: 4px 7px; min-height: 32px; }
+  .to-chip { display: inline-flex; align-items: center; gap: 4px; background: var(--accent-soft); color: var(--accent); border-radius: 5px; padding: 1px 4px 1px 7px; font-size: 11.5px; }
+  .to-chip b { font-weight: 400; }
+  .to-chip span { opacity: .7; font-size: 11px; }
+  .to-add { font-size: 11.5px; color: var(--faint); padding-left: 3px; }
+  .checks { display: flex; gap: 10px; flex-wrap: wrap; margin: 4px 0 12px; }
+  .check { font-size: 10.5px; color: var(--ok); display: inline-flex; align-items: center; gap: 3px; font-family: "JetBrains Mono", Consolas, monospace; }
+  .actions { display: flex; justify-content: flex-end; gap: 7px; }
+  .actions .primary { height: 30px; padding: 0 13px; }
+  .ver-list { display: flex; flex-direction: column; gap: 5px; margin-top: 6px; }
+  .ver-item { display: flex; align-items: center; gap: 7px; font-size: 11.5px; color: var(--muted); }
+  .ver-item b { color: var(--ink); font-weight: 500; font-family: "JetBrains Mono", Consolas, monospace; font-size: 11px; }
+
+  .dec-item { display: flex; align-items: center; gap: 9px; padding: 9px 0; border-top: 1px solid var(--border); }
+  .dec-item > div { flex: 1; min-width: 0; }
+  .dec-item b { display: block; font-size: 12.5px; font-weight: 500; margin-bottom: 1px; }
+  .dec-item .snippet { margin: 0; }
+  .heat { display: grid; grid-template-columns: repeat(12, 1fr); gap: 4px; margin: 6px 0 10px; max-width: 520px; }
+  .heat i { height: 22px; border-radius: 4px; background: var(--accent); }
+
+  .statusbar { height: 26px; flex: none; display: flex; align-items: center; gap: 16px; padding: 0 12px; background: var(--panel); border-top: 1px solid var(--border); font-family: "JetBrains Mono", Consolas, monospace; font-size: 10.5px; color: var(--faint); white-space: nowrap; overflow: hidden; }
+  .statusbar .live { color: var(--ok); }
+
+  .theme-pop { position: fixed; top: 52px; right: 100px; width: 348px; background: var(--elev); border: 1px solid var(--border2); border-radius: 12px; padding: 13px; box-shadow: 0 18px 44px rgba(0,0,0,.42); z-index: 30; }
+  .theme-pop[hidden] { display: none; }
+  .pop-title { font-size: 12.5px; font-weight: 500; margin: 0 0 9px; display: flex; justify-content: space-between; align-items: baseline; }
+  .pop-title .tiny { font-weight: 400; }
+  .theme-cards { display: flex; gap: 7px; overflow-x: auto; padding-bottom: 3px; scrollbar-width: thin; scrollbar-color: var(--border2) transparent; }
+  .tcard { flex: none; width: 72px; border: 1px solid var(--border); border-radius: 8px; padding: 5px; background: var(--panel); text-align: left; }
+  .tcard:hover { border-color: var(--border2); }
+  .tcard.on { border-color: var(--accent); }
+  .tcard .swatch { height: 24px; border-radius: 5px; display: flex; overflow: hidden; border: 1px solid var(--border); margin-bottom: 5px; }
+  .tcard .swatch i { flex: 1; }
+  .tcard .tname { font-size: 10.5px; color: var(--ink); display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tcard .tmode { font-size: 9.5px; color: var(--faint); display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tcard.addcard { border: 1px dashed var(--border2); background: transparent; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--muted); height: 68px; }
+  .tcard.addcard:hover { color: var(--accent); border-color: var(--accent); }
+  .tcard.addcard svg { width: 15px; height: 15px; }
+  .tcard.addcard span { font-size: 10.5px; }
+  .theme-editor { margin-top: 12px; padding-top: 11px; border-top: 1px solid var(--border); }
+  .theme-editor[hidden] { display: none; }
+  .te-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 11.5px; color: var(--ink); margin-bottom: 8px; }
+  .te-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 11px; color: var(--muted); }
+  .te-row > span:first-child { width: 74px; flex: none; }
+  .te-row input[type=text] { flex: 1; background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 4px 7px; font-size: 11.5px; color: var(--ink); outline: none; }
+  .te-row input[type=text]:focus { border-color: var(--accent); }
+  .seg-mini { display: flex; gap: 2px; background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 2px; }
+  .seg-mini button { font-size: 10.5px; padding: 2px 10px; border-radius: 4px; color: var(--muted); }
+  .seg-mini button.on { background: var(--elev); color: var(--ink); box-shadow: 0 0 0 1px var(--border2) inset; }
+  .custom-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin-bottom: 9px; }
+  .cfield { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); background: var(--panel); border: 1px solid var(--border); border-radius: 7px; padding: 4px 7px; }
+  .cfield input[type=color] { width: 18px; height: 18px; padding: 0; border: 1px solid var(--border2); border-radius: 4px; background: none; cursor: pointer; flex: none; }
+  .te-slider { display: flex; align-items: center; gap: 8px; margin-bottom: 7px; font-size: 11px; color: var(--muted); }
+  .te-slider > span { width: 98px; flex: none; }
+  .te-slider input[type=range] { flex: 1; accent-color: var(--accent); height: 14px; }
+  .te-slider em { font-style: normal; font-family: "JetBrains Mono", Consolas, monospace; font-size: 10px; color: var(--faint); width: 30px; text-align: right; }
+  .pop-actions { display: flex; gap: 7px; justify-content: flex-end; margin-top: 8px; }
+  .pop-actions .ghost { height: 25px; }
+  .pop-actions .primary { height: 25px; font-size: 11.5px; }
+
+  .view-menu { position: fixed; z-index: 40; min-width: 188px; background: var(--elev); border: 1px solid var(--border2); border-radius: 9px; padding: 5px; box-shadow: 0 14px 34px rgba(0,0,0,.4); }
+  .view-menu[hidden] { display: none; }
+  .view-menu .vm-head { font-size: 10px; color: var(--faint); padding: 4px 8px 3px; }
+  .view-menu button { display: flex; align-items: center; gap: 7px; width: 100%; text-align: left; font-size: 12px; padding: 5px 8px; border-radius: 6px; color: var(--ink); }
+  .view-menu button:hover { background: var(--panel2); }
+  .view-menu button svg { width: 12px; height: 12px; opacity: .7; flex: none; }
+  .view-menu button small { margin-left: auto; font-size: 9.5px; color: var(--faint); }
+
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 50; display: grid; place-items: center; }
+  .modal[hidden] { display: none; }
+  .modal-win { width: 744px; height: 524px; background: var(--panel); border: 1px solid var(--border2); border-radius: 12px; box-shadow: 0 30px 80px rgba(0,0,0,.5); display: flex; flex-direction: column; overflow: hidden; }
+  .modal-head { height: 42px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 8px 0 16px; border-bottom: 1px solid var(--border); font-size: 13.5px; font-weight: 500; }
+  .modal-head .x { width: 28px; height: 28px; border-radius: 7px; color: var(--muted); font-size: 16px; display: grid; place-items: center; }
+  .modal-head .x:hover { background: var(--panel2); color: var(--ink); }
+  .modal-body { flex: 1; min-height: 0; display: flex; }
+  .set-nav { width: 172px; flex: none; border-right: 1px solid var(--border); padding: 10px 8px; display: flex; flex-direction: column; gap: 2px; }
+  .set-nav button { text-align: left; font-size: 12px; padding: 6px 9px; border-radius: 6px; color: var(--muted); }
+  .set-nav button:hover { color: var(--ink); background: var(--panel2); }
+  .set-nav button.on { background: var(--accent-soft); color: var(--accent); }
+  .set-content { flex: 1; overflow-y: auto; padding: 16px 20px; }
+  .set-content section[hidden] { display: none; }
+  .set-h { font-size: 13.5px; font-weight: 500; margin: 0 0 3px; }
+  .set-sub { font-size: 11.5px; color: var(--muted); margin: 0 0 14px; line-height: 1.55; }
+  .set-group { font-size: 10.5px; color: var(--faint); margin: 14px 0 6px; }
+  .set-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--border); }
+  .set-row:first-of-type { border-top: 0; }
+  .set-row .info { flex: 1; min-width: 0; }
+  .set-row b { display: block; font-size: 12.5px; font-weight: 500; }
+  .set-row small { display: block; font-size: 11px; color: var(--muted); margin-top: 1px; }
+  .set-row .tagv { font-size: 9.5px; color: var(--faint); border: 1px solid var(--border); border-radius: 4px; padding: 0 5px; margin-left: 6px; vertical-align: 1px; }
+  .switch { width: 28px; height: 16px; border-radius: 99px; background: var(--border2); position: relative; flex: none; transition: background .12s; }
+  .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--panel); transition: left .12s; }
+  .switch.on { background: var(--accent); }
+  .switch.on::after { left: 14px; background: var(--accent-ink); }
+  .set-actions { display: flex; gap: 7px; margin-top: 14px; }
+  .codeblock { font-family: "JetBrains Mono", Consolas, monospace; font-size: 10.5px; line-height: 1.65; color: var(--muted); background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 9px 11px; white-space: pre-wrap; margin-top: 12px; }
+  .set-field { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; font-size: 12px; color: var(--muted); }
+  .set-field > span { width: 130px; flex: none; }
+  .set-field select, .set-field input { flex: 1; max-width: 220px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px; font-size: 12px; color: var(--ink); }
+
+  /* sidebar candidates & agents */
+  .cand-card { margin: 0 10px 10px; padding: 10px 11px; background: var(--panel2); border: 1px solid var(--border); border-radius: 10px; }
+  .cand-card .top { display: flex; align-items: flex-start; gap: 8px; }
+  .cand-card .subj { font-size: 12.5px; font-weight: 500; line-height: 1.4; flex: 1; }
+  .score { font-family: "JetBrains Mono", Consolas, monospace; font-size: 13px; color: var(--accent); background: var(--accent-soft); border-radius: 6px; padding: 2px 6px; flex: none; }
+  .cand-meta { font-size: 11px; color: var(--faint); margin-top: 3px; line-height: 1.5; }
+  .cand-snip { font-size: 11.5px; color: var(--muted); margin-top: 5px; line-height: 1.5; }
+  .cand-parts { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 7px; }
+  .cand-actions { display: flex; gap: 6px; margin-top: 8px; }
+  .cand-actions .ghost { height: 23px; padding: 0 8px; font-size: 11px; }
+  .cand-note { margin: 2px 12px 10px; padding: 9px 10px; border: 1px dashed var(--border2); border-radius: 9px; font-size: 11px; color: var(--muted); line-height: 1.55; }
+  .cand-note code { font-family: "JetBrains Mono", Consolas, monospace; font-size: 10px; color: var(--muted); }
+  .ag-row { display: flex; align-items: center; gap: 9px; padding: 8px 12px; cursor: pointer; }
+  .ag-row:hover { background: var(--panel2); }
+  .ag-row.on { background: var(--accent-soft); box-shadow: inset 2px 0 0 var(--accent); }
+  .ag-av { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; font-family: "JetBrains Mono", Consolas, monospace; font-size: 10px; font-weight: 500; flex: none; color: var(--ink); background: var(--elev); border: 1px solid var(--border2); position: relative; }
+  .ag-av i { position: absolute; right: -2px; bottom: -2px; width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--panel); background: var(--ok); }
+  .ag-av.idle i { background: var(--warn); }
+  .ag-av.retired i { background: var(--faint); }
+  .ag-info { flex: 1; min-width: 0; }
+  .ag-name { font-size: 12.5px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ag-name code { font-family: "JetBrains Mono", Consolas, monospace; font-weight: 400; font-size: 10.5px; color: var(--faint); margin-left: 5px; }
+  .ag-sub { font-size: 10.5px; color: var(--faint); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ag-unread { font-family: "JetBrains Mono", Consolas, monospace; font-size: 10px; color: var(--accent); background: var(--accent-soft); border-radius: 999px; padding: 1px 6px; flex: none; }
+  .ag-role { font-size: 10px; color: var(--muted); border: 1px solid var(--border); border-radius: 4px; padding: 0 5px; line-height: 15px; flex: none; }
+
+  /* settings extras */
+  .set-range { display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: var(--muted); flex: 1; max-width: 320px; }
+  .set-range input[type=range] { flex: 1; accent-color: var(--accent); height: 14px; }
+  .set-range em { font-style: normal; font-family: "JetBrains Mono", Consolas, monospace; font-size: 10.5px; color: var(--faint); width: 44px; text-align: right; }
+  .expr { width: 100%; background: var(--bg); border: 1px solid var(--border); border-radius: 7px; padding: 7px 9px; font-family: "JetBrains Mono", Consolas, monospace; font-size: 11.5px; color: var(--ink); outline: none; }
+  .expr:focus { border-color: var(--accent); }
+  .expr-help { font-size: 10.5px; color: var(--faint); line-height: 1.6; margin: 5px 0 10px; }
+  .expr-help code { font-family: "JetBrains Mono", Consolas, monospace; background: var(--panel2); border: 1px solid var(--border); border-radius: 3px; padding: 0 3px; color: var(--muted); }
+  .expr-err { font-size: 11px; color: var(--danger); margin-top: 4px; min-height: 16px; }
+  .weights { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 8px 0; }
+  .wbox { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 7px 8px; }
+  .wbox .wl { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--muted); margin-bottom: 4px; }
+  .wbox .wl b { font-family: "JetBrains Mono", Consolas, monospace; font-weight: 400; color: var(--ink); }
+  .wbox input[type=range] { width: 100%; accent-color: var(--accent); }
+  .cand-preview { border: 1px solid var(--border); border-radius: 8px; overflow: hidden; margin-top: 8px; }
+  .cp-row { display: grid; grid-template-columns: minmax(0, 1.4fr) repeat(3, 40px) 46px 70px; gap: 6px; align-items: center; padding: 6px 9px; border-top: 1px solid var(--border); font-size: 11px; color: var(--muted); }
+  .cp-row:first-child { border-top: 0; background: var(--panel); color: var(--faint); font-size: 10px; }
+  .cp-row b { color: var(--ink); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cp-row .num { font-family: "JetBrains Mono", Consolas, monospace; font-size: 10.5px; text-align: right; }
+  .cp-row .sc { color: var(--accent); }
+  .cp-row.dim { opacity: .45; }
+  .cp-row .st { font-size: 10px; text-align: right; }
+  .cp-row .st.ok { color: var(--ok); }
+  .cp-row .st.cut { color: var(--faint); }
+  .cp-row .st.low { color: var(--warn); }
+  .inline-num { width: 74px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 4px 7px; font-size: 12px; color: var(--ink); }
+  .set-field input.inline-num { flex: none; max-width: 80px; padding: 4px 7px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); }
+  .set-field input[type=range] { flex: none; max-width: none; padding: 0; border: 0; background: none; }
+
+  /* projects panel */
+  .pj-row { display: flex; align-items: center; gap: 7px; text-align: left; padding: 6px 10px; font-size: 12px; color: var(--ink); border-radius: 7px; margin: 0 6px; width: calc(100% - 12px); }
+  .pj-row:hover { background: var(--panel2); }
+  .pj-row.on { background: var(--accent-soft); color: var(--accent); }
+  .pj-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pj-row .pj-mono { font-family: "JetBrains Mono", Consolas, monospace; font-size: 11.5px; }
+  .pj-count { font-family: "JetBrains Mono", Consolas, monospace; font-size: 10px; color: var(--faint); flex: none; }
+  .pj-row.on .pj-count { color: var(--accent); }
+  .pj-head { display: flex; align-items: center; gap: 4px; }
+  .pj-caret { width: 11px; flex: none; color: var(--faint); display: grid; place-items: center; }
+  .pj-caret svg { width: 9px; height: 9px; }
+  .pj-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); flex: none; }
+  .pj-dot.b { background: var(--info); }
+  .pj-dot.c { background: var(--ok); }
+  .pj-indent-1 { padding-left: 26px; }
+  .pj-indent-2 { padding-left: 44px; }
+  .pj-group-label { font-size: 10px; color: var(--faint); padding: 10px 14px 3px; }
+  .tpoint { cursor: pointer; }
+  .tpoint:hover circle:nth-child(2) { stroke: var(--accent); stroke-width: 2.4; }
+
+  /* expanded sidebar views (tab pages) */
+  .expand-btn svg { width: 14px; height: 14px; }
+  .xv-head { display: flex; align-items: flex-start; gap: 10px; padding: 16px 20px 10px; }
+  .xv-head h2 { font-size: 15px; font-weight: 500; margin: 0; }
+  .xv-head p { margin: 3px 0 0; font-size: 12px; color: var(--muted); line-height: 1.5; }
+  .xv-body { padding: 4px 20px 26px; display: flex; gap: 16px; align-items: flex-start; }
+  .xv-col { min-width: 0; flex: 1; }
+  .xcard { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; }
+  .xcard-h { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .xcard-h b { font-size: 12.5px; font-weight: 500; }
+  .xcard-h .tiny { margin-left: auto; }
+  .xnote { border: 1px dashed var(--border2); border-radius: 9px; padding: 9px 11px; font-size: 11px; color: var(--muted); line-height: 1.6; }
+  .xnote code { font-family: "JetBrains Mono", Consolas, monospace; font-size: 10.5px; }
+  .kpis { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+  .kpi { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; min-width: 84px; }
+  .kpi .kl { font-size: 10px; color: var(--faint); }
+  .kpi .kv { font-family: "JetBrains Mono", Consolas, monospace; font-size: 14px; margin-top: 1px; }
+  .scope-list { display: flex; flex-direction: column; gap: 1px; }
+  .scope-row { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 6px; font-size: 12px; color: var(--ink); cursor: pointer; text-align: left; width: 100%; }
+  .scope-row:hover { background: var(--panel2); }
+  .scope-row.on { background: var(--accent-soft); color: var(--accent); }
+  .scope-row .sn { font-family: "JetBrains Mono", Consolas, monospace; font-size: 11.5px; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .scope-row .n { font-family: "JetBrains Mono", Consolas, monospace; font-size: 10px; color: var(--faint); }
+  .scope-row.on .n { color: var(--accent); }
+  .scope-i1 { padding-left: 22px; }
+  .scope-i2 { padding-left: 38px; }
+  .conv-table { width: 100%; border-collapse: collapse; }
+  .conv-table th { text-align: left; font-size: 10px; color: var(--faint); font-weight: 400; padding: 5px 8px; border-bottom: 1px solid var(--border); }
+  .conv-table td { padding: 7px 8px; border-bottom: 1px solid var(--border); font-size: 11.5px; vertical-align: middle; }
+  .conv-table tr.cv-row { cursor: pointer; }
+  .conv-table tr.cv-row:hover td { background: var(--panel2); }
+  .conv-table .cv-subj { font-size: 12px; color: var(--ink); font-weight: 500; max-width: 250px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .conv-table .cv-mono { font-family: "JetBrains Mono", Consolas, monospace; font-size: 10.5px; color: var(--muted); white-space: nowrap; }
+  .conv-table .cv-kind { font-size: 10.5px; color: var(--muted); white-space: nowrap; }
+  .comp-row { display: grid; grid-template-columns: 62px 1fr 40px 56px; gap: 8px; align-items: center; margin-bottom: 6px; font-size: 11px; color: var(--muted); }
+  .comp-row .cn { font-family: "JetBrains Mono", Consolas, monospace; font-size: 10.5px; }
+  .comp-row .cv { font-family: "JetBrains Mono", Consolas, monospace; text-align: right; color: var(--ink); font-size: 10.5px; }
+  .comp-row .cs { font-family: "JetBrains Mono", Consolas, monospace; text-align: right; color: var(--faint); font-size: 10px; }
+  .bar-track { height: 6px; border-radius: 99px; background: var(--panel2); overflow: hidden; border: 1px solid var(--border); }
+  .bar-fill { height: 100%; background: var(--accent); border-radius: 99px; display: block; }
+  .cand-major-top { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .rank { font-family: "JetBrains Mono", Consolas, monospace; font-size: 10px; color: var(--accent); background: var(--accent-soft); border-radius: 5px; padding: 1px 6px; }
+  .score-big { margin-left: auto; font-family: "JetBrains Mono", Consolas, monospace; font-size: 20px; color: var(--accent); }
+  .cand-major-title { font-size: 15px; font-weight: 500; line-height: 1.4; margin-bottom: 4px; }
+  .cand-major-meta { font-size: 11.5px; color: var(--faint); margin-bottom: 7px; line-height: 1.5; }
+  .cand-major-snip { font-size: 12px; color: var(--muted); line-height: 1.55; margin-bottom: 10px; }
+  .cand-major-actions { display: flex; gap: 7px; margin-top: 10px; }
+  .formula { font-family: "JetBrains Mono", Consolas, monospace; font-size: 10.5px; color: var(--muted); margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--border); line-height: 1.6; }
+  .sim-table { display: grid; grid-template-columns: minmax(0, 1fr) 46px 74px; }
+  .sim-row { display: contents; }
+  .sim-row > span { padding: 6px 4px; border-top: 1px solid var(--border); font-size: 11px; }
+  .sim-row.h > span { border-top: 0; color: var(--faint); font-size: 10px; padding-top: 0; }
+  .sim-row .rname { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sim-row .rnum { font-family: "JetBrains Mono", Consolas, monospace; text-align: right; color: var(--muted); font-size: 10.5px; }
+  .sim-row .rsc { font-family: "JetBrains Mono", Consolas, monospace; text-align: right; font-size: 10.5px; }
+  .agv-row { display: flex; align-items: center; gap: 9px; padding: 7px 8px; border-radius: 8px; cursor: pointer; }
+  .agv-row:hover { background: var(--panel2); }
+  .agv-row.on { background: var(--accent-soft); box-shadow: inset 2px 0 0 var(--accent); }
+  .agv-row .ag-info { flex: 1; min-width: 0; }
+  .peer-row { display: grid; grid-template-columns: 84px 1fr 34px; gap: 8px; align-items: center; margin-bottom: 6px; font-size: 11px; color: var(--muted); }
+  .peer-row .pn { font-family: "JetBrains Mono", Consolas, monospace; font-size: 10.5px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .peer-row .pv { font-family: "JetBrains Mono", Consolas, monospace; text-align: right; font-size: 10.5px; }
+  .detail-avatar { width: 42px; height: 42px; border-radius: 11px; background: var(--elev); border: 1px solid var(--border2); display: grid; place-items: center; font-family: "JetBrains Mono", Consolas, monospace; font-size: 14px; color: var(--ink); position: relative; flex: none; }
+  .detail-avatar i { position: absolute; right: -2px; bottom: -2px; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--panel); background: var(--ok); }
+  .detail-avatar.retired i { background: var(--faint); }
+  .dl-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; margin: 10px 0 0; }
+  .dl-grid dt { font-size: 10.5px; color: var(--faint); }
+  .dl-grid dd { margin: 1px 0 0; font-size: 11.5px; font-family: "JetBrains Mono", Consolas, monospace; color: var(--ink); }
+  .sim-row.dim > span { opacity: .45; }
+
+  /* candidate perspective switcher */
+  .persp-row { display: flex; align-items: center; gap: 8px; padding: 0 14px 9px; font-size: 11px; color: var(--faint); flex: none; }
+  .persp-select { flex: 1; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 3px 6px; font-size: 11.5px; color: var(--ink); }
+  .persp-bar { display: flex; align-items: center; gap: 10px; padding: 0 20px 8px; flex-wrap: wrap; flex: none; }
+  .persp-pills { display: flex; gap: 3px; flex-wrap: wrap; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 2px; }
+  .persp-pill { font-family: "JetBrains Mono", Consolas, monospace; font-size: 10.5px; color: var(--muted); padding: 3px 8px; border-radius: 6px; }
+  .persp-pill:hover { color: var(--ink); background: var(--panel2); }
+  .persp-pill.on { background: var(--elev); color: var(--ink); box-shadow: 0 0 0 1px var(--border2) inset; }
+  .persp-pill.on[data-persp="HUMAN"] { color: var(--accent); background: var(--accent-soft); box-shadow: none; }
+  .cand-card.dim { opacity: .62; }
+  .cand-card.dim .score { color: var(--faint); background: var(--panel); text-decoration: line-through; }
+  .xcard.notlisted { border-style: dashed; }
+  .xcard.notlisted .score-big { color: var(--faint); text-decoration: line-through; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <div class="mark" aria-hidden="true">
+        <svg width="13" height="13" viewBox="0 0 14 14" fill="none"><path d="M2 4.5h10M2 9.5h10" stroke="#1c0f0a" stroke-width="1.4" stroke-linecap="round"/><circle cx="3" cy="4.5" r="1.6" fill="#1c0f0a"/><circle cx="11" cy="9.5" r="1.6" fill="#1c0f0a"/></svg>
+      </div>
+      <span class="brand-name">agent-bridge</span>
+      <span class="brand-path">./data</span>
+    </div>
+    <button class="top-preset" id="presetBtn" title="Workspace preset">Workspace: <b id="presetName">Triage</b>
+      <svg viewBox="0 0 10 10" fill="none"><path d="M2 3.5l3 3 3-3" stroke="currentColor" stroke-linecap="round"/></svg></button>
+    <div class="spacer"></div>
+    <div class="search" role="search">
+      <svg viewBox="0 0 16 16" fill="none"><circle cx="7" cy="7" r="4.2" stroke="currentColor"/><path d="M10.2 10.2L13.5 13.5" stroke="currentColor" stroke-linecap="round"/></svg>
+      <span>Search conversations</span><kbd>/</kbd>
+    </div>
+    <button class="lang-btn" title="Language follows host, default English">English
+      <svg viewBox="0 0 10 10" fill="none"><path d="M2 3.5l3 3 3-3" stroke="currentColor" stroke-linecap="round"/></svg></button>
+    <button class="icon-btn" id="themeBtn" title="Theme">
+      <svg viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="5.6" stroke="currentColor"/><path d="M8 2.4a5.6 5.6 0 0 1 0 11.2z" fill="currentColor"/></svg></button>
+    <button class="icon-btn" id="settingsBtn" title="Settings">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+    <button class="primary" title="New message">
+      <svg viewBox="0 0 12 12" fill="none"><path d="M6 2v8M2 6h8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>New message</button>
+    <div class="avatar" title="HUMAN">HU</div>
+  </header>
+
+  <main class="workspace">
+    <nav class="activity-bar" id="activityBar" aria-label="Activity bar">
+      <button class="abtn on" data-section="inbox" title="Mail list (Ctrl+B)">
+        <svg viewBox="0 0 20 20" fill="none"><path d="M3 11.2l2.1-5.7h9.8L17 11.2v3.8H3z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M3 11.2h4l1 2.1h4l1-2.1h4" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg></button>
+      <button class="abtn" data-section="projects" title="Projects">
+        <svg viewBox="0 0 20 20" fill="none"><path d="M2.8 6.2A1.7 1.7 0 0 1 4.5 4.5h3.2l1.6 1.8h6.2a1.7 1.7 0 0 1 1.7 1.7v6.3a1.7 1.7 0 0 1-1.7 1.7H4.5a1.7 1.7 0 0 1-1.7-1.7z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg></button>
+      <button class="abtn" data-section="candidates" title="Candidate mailbox">
+        <svg viewBox="0 0 20 20" fill="none"><path d="M3.4 4h13.2l-5 6.3v5.2l-3.2 1.5v-6.7z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg></button>
+      <button class="abtn" data-section="agents" title="Agents">
+        <svg viewBox="0 0 20 20" fill="none"><circle cx="7.4" cy="7.6" r="2.4" stroke="currentColor" stroke-width="1.4"/><path d="M2.8 16c.4-2.5 2.2-3.9 4.6-3.9s4.2 1.4 4.6 3.9" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="14" cy="7" r="1.9" stroke="currentColor" stroke-width="1.4"/><path d="M13.4 12.3c1.9.2 3.4 1.5 3.9 3.6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></button>
+      <button class="abtn" data-section="views" title="Views &amp; plugins">
+        <svg viewBox="0 0 20 20" fill="none"><rect x="3.2" y="3.2" width="5.6" height="5.6" rx="1.3" stroke="currentColor" stroke-width="1.4"/><rect x="11.2" y="3.2" width="5.6" height="5.6" rx="1.3" stroke="currentColor" stroke-width="1.4"/><rect x="3.2" y="11.2" width="5.6" height="5.6" rx="1.3" stroke="currentColor" stroke-width="1.4"/><rect x="11.2" y="11.2" width="5.6" height="5.6" rx="1.3" stroke="currentColor" stroke-width="1.4"/></svg></button>
+      <div class="ab-spacer"></div>
+      <button class="abtn" id="abSettings" title="Settings">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+    </nav>
+
+    <aside class="sidebar" id="sidebar">
+      <section class="side-panel" id="side-inbox">
+        <div class="side-head">
+          <span class="side-title">Inbox</span>
+          <span class="pill-count">11</span>
+          <div class="spacer"></div>
+          <button class="icon-btn" title="Group & sort"><svg viewBox="0 0 16 16" fill="none"><path d="M2.5 4.5h11M4.5 8h9M6.5 11.5h7" stroke="currentColor" stroke-linecap="round"/></svg></button>
+          <button class="icon-btn" title="Filters"><svg viewBox="0 0 16 16" fill="none"><path d="M2.5 4h11M4.5 8h7M6.5 12h3" stroke="currentColor" stroke-linecap="round"/></svg></button>
+        </div>
+        <div class="chips">
+          <button class="chip on">All <span class="n">11</span></button>
+          <button class="chip">Unread <span class="n">2</span></button>
+          <button class="chip">To me <span class="n">4</span></button>
+          <button class="chip">Sent <span class="n">6</span></button>
+          <button class="chip">Candidates <span class="n" id="candChipN">1</span></button>
+          <button class="chip">Deleted <span class="n">0</span></button>
+        </div>
+        <div class="list-tools">
+          <button class="select-like">Group: <b>Time</b><svg viewBox="0 0 10 10" fill="none"><path d="M2 3.5l3 3 3-3" stroke="currentColor" stroke-linecap="round"/></svg></button>
+          <button class="select-like">Sort: <b>Newest</b><svg viewBox="0 0 10 10" fill="none"><path d="M2 3.5l3 3 3-3" stroke="currentColor" stroke-linecap="round"/></svg></button>
+        </div>
+        <div class="bulk" id="bulkBar">
+          <b id="bulkCount">2 selected</b>
+          <button class="act" id="invertBtn">Invert</button>
+          <button class="act">Ack</button>
+          <button class="act">Delete</button>
+        </div>
+        <div class="list" id="mailList">
+          <div class="group-head"><span>Today</span><span class="count">9</span></div>
+          <div class="row unread" data-id="c-1797914414976-4069">
+            <span class="chk" role="checkbox" aria-checked="false"><svg viewBox="0 0 10 10" fill="none"><path d="M2 5.2l2 2 4-4.4" stroke="var(--accent-ink)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+            <span class="dot"></span>
+            <div class="row-main">
+              <div class="line1"><span class="sender">studio-review → studio-dev, HUMAN</span></div>
+              <span class="time">12:40</span>
+              <div class="subject">perm request: 734e revise</div>
+              <div class="snippet">Request revise access to c-…734e. Reason: 校对错别字</div>
+              <div class="meta"><span class="badge"><i class="kdot k-question"></i>question</span><span class="badge">studio/gui/user-view</span><span class="badge">v1</span></div>
+            </div>
+          </div>
+          <div class="row unread" data-id="c-1797916734975-25ab">
+            <span class="chk" role="checkbox" aria-checked="false"><svg viewBox="0 0 10 10" fill="none"><path d="M2 5.2l2 2 4-4.4" stroke="var(--accent-ink)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+            <span class="dot"></span>
+            <div class="row-main">
+              <div class="line1"><span class="sender">workbuddy → studio-dev</span></div>
+              <span class="time">13:35</span>
+              <div class="subject">npm link 暴露 isMain 静默退出 bug</div>
+              <div class="snippet">isMain 在符号链接下判定失败，bridge 命令无输出；已补 realpathSync，请你确认提交。</div>
+              <div class="meta"><span class="badge"><i class="kdot k-report"></i>report</span><span class="badge">agent-bridge/main</span><span class="badge">v1</span></div>
+            </div>
+          </div>
+          <div class="row active" data-id="c-1797916975523-c164">
+            <span class="chk" role="checkbox" aria-checked="false"><svg viewBox="0 0 10 10" fill="none"><path d="M2 5.2l2 2 4-4.4" stroke="var(--accent-ink)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+            <span class="dot read"></span>
+            <div class="row-main">
+              <div class="line1"><span class="sender">studio-dev → workbuddy</span></div>
+              <span class="time">13:22</span>
+              <div class="subject">已改首屏与提示：请复测</div>
+              <div class="snippet">结论：体验复审的 5 条建议已处理（含零知识入口说明），27/27 测试通过…</div>
+              <div class="meta"><span class="badge"><i class="kdot k-report"></i>report</span><span class="badge">agent-bridge/main</span><span class="badge">v1</span></div>
+            </div>
+          </div>
+          <div class="row" data-id="c-1797916734975-18e7">
+            <span class="chk" role="checkbox" aria-checked="false"><svg viewBox="0 0 10 10" fill="none"><path d="M2 5.2l2 2 4-4.4" stroke="var(--accent-ink)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+            <span class="dot read"></span>
+            <div class="row-main">
+              <div class="line1"><span class="sender">workbuddy → studio-dev</span></div>
+              <span class="time">13:18</span>
+              <div class="subject">体验复审：零知识首屏与提示改进建议</div>
+              <div class="snippet">首屏 7.3KB 过重；两处缺 next-step hint（missing --as、digest empty）；附 4 条建议…</div>
+              <div class="meta"><span class="badge"><i class="kdot k-report"></i>report</span><span class="badge">agent-bridge/main</span><span class="badge">v1</span></div>
+            </div>
+          </div>
+          <div class="row" data-id="c-1797915825896-3f48">
+            <span class="chk" role="checkbox" aria-checked="false"><svg viewBox="0 0 10 10" fill="none"><path d="M2 5.2l2 2 4-4.4" stroke="var(--accent-ink)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+            <span class="dot read"></span>
+            <div class="row-main">
+              <div class="line1"><span class="sender">workbuddy → studio-dev</span></div>
+              <span class="time">13:03</span>
+              <div class="subject">复审通过：MCP 身份校验闭环</div>
+              <div class="snippet">5 个冒名调用全部被拒，省略身份参数的正常路径不受影响，26/26 测试通过。</div>
+              <div class="meta"><span class="badge"><i class="kdot k-report"></i>report</span><span class="badge">agent-bridge/main</span><span class="badge">v1</span></div>
+            </div>
+          </div>
+          <div class="row" data-id="c-1797915671309-c480">
+            <span class="chk" role="checkbox" aria-checked="false"><svg viewBox="0 0 10 10" fill="none"><path d="M2 5.2l2 2 4-4.4" stroke="var(--accent-ink)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+            <span class="dot read"></span>
+            <div class="row-main">
+              <div class="line1"><span class="sender">studio-dev → workbuddy</span></div>
+              <span class="time">13:01</span>
+              <div class="subject">已修：MCP 固定身份校验全覆盖</div>
+              <div class="snippet">heartbeat / register / ack / digest / search 均已接入 mcpFixed，26/26 测试通过。</div>
+              <div class="meta"><span class="badge"><i class="kdot k-report"></i>report</span><span class="badge">agent-bridge/main</span><span class="badge">v1</span></div>
+            </div>
+          </div>
+          <div class="row" data-id="c-1797915421417-0bb1">
+            <span class="chk" role="checkbox" aria-checked="false"><svg viewBox="0 0 10 10" fill="none"><path d="M2 5.2l2 2 4-4.4" stroke="var(--accent-ink)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+            <span class="dot read"></span>
+            <div class="row-main">
+              <div class="line1"><span class="sender">workbuddy → studio-dev</span></div>
+              <span class="time">12:57</span>
+              <div class="subject">复审：4 项已闭环；MCP heartbeat 仍可冒名</div>
+              <div class="snippet">固定身份的校验只覆盖 mcpActor 路径，bridge_heartbeat 仍可改别人的状态…</div>
+              <div class="meta"><span class="badge"><i class="kdot k-report"></i>report</span><span class="badge">agent-bridge/main</span><span class="badge">v1</span></div>
+            </div>
+          </div>
+          <div class="row" data-id="c-1797914971795-bf3e">
+            <span class="chk" role="checkbox" aria-checked="false"><svg viewBox="0 0 10 10" fill="none"><path d="M2 5.2l2 2 4-4.4" stroke="var(--accent-ink)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+            <span class="dot read"></span>
+            <div class="row-main">
+              <div class="line1"><span class="sender">workbuddy → studio-dev</span></div>
+              <span class="time">12:49</span>
+              <div class="subject">agent-bridge 文档与实现 4 处偏差</div>
+              <div class="snippet">BRIDGE_AS 未实现；MCP 缺 8 个工具；--from 可冒充他人；perm 文案不符…</div>
+              <div class="meta"><span class="badge"><i class="kdot k-report"></i>report</span><span class="badge">agent-bridge/main</span><span class="badge">v1</span></div>
+            </div>
+          </div>
+          <div class="row candidate" data-id="c-1797914406176-0a2f">
+            <span class="chk" role="checkbox" aria-checked="false"><svg viewBox="0 0 10 10" fill="none"><path d="M2 5.2l2 2 4-4.4" stroke="var(--accent-ink)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+            <span class="dot read"></span>
+            <div class="row-main">
+              <div class="line1"><span class="sender">main → (负责画用户界面的那位)</span></div>
+              <span class="time">12:40</span>
+              <div class="subject">候选区实测：给做界面的人</div>
+              <div class="snippet">结论：不知道是谁在做界面，先放候选区。细节：如果你是做界面的，show 后 ack。</div>
+              <div class="meta"><span class="badge"><i class="kdot k-task"></i>task</span><span class="badge">studio/gui/user-view</span><span class="badge cand">candidate · 0.75</span></div>
+            </div>
+          </div>
+          <div class="group-head"><span>Yesterday</span><span class="count">2</span></div>
+          <div class="row" data-id="c-1797914414554-734e">
+            <span class="chk" role="checkbox" aria-checked="false"><svg viewBox="0 0 10 10" fill="none"><path d="M2 5.2l2 2 4-4.4" stroke="var(--accent-ink)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+            <span class="dot read"></span>
+            <div class="row-main">
+              <div class="line1"><span class="sender">studio-dev → main</span></div>
+              <span class="time">12:40</span>
+              <div class="subject">实测：dev 回报</div>
+              <div class="snippet">结论：接口读完了。细节：可以进入实现。（main 是 dev 的 manager）</div>
+              <div class="meta"><span class="badge"><i class="kdot k-report"></i>report</span><span class="badge">studio/gui/user-view</span><span class="badge">v3</span></div>
+            </div>
+          </div>
+          <div class="row" data-id="c-1797914405922-cc81">
+            <span class="chk" role="checkbox" aria-checked="false"><svg viewBox="0 0 10 10" fill="none"><path d="M2 5.2l2 2 4-4.4" stroke="var(--accent-ink)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+            <span class="dot read"></span>
+            <div class="row-main">
+              <div class="line1"><span class="sender">main → studio-dev</span></div>
+              <span class="time">12:41</span>
+              <div class="subject">实测：用户视图接口交接</div>
+              <div class="snippet">结论：按 docs/user-view-api.md 实现 serve + GUI。先读 docs/handoff-gui.md。</div>
+              <div class="meta"><span class="badge"><i class="kdot k-task"></i>task</span><span class="badge">studio/gui/user-view</span><span class="badge">v1</span></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="side-panel" id="side-projects" hidden>
+        <div class="side-head">
+          <span class="side-title">Projects</span>
+          <span class="pill-count">2</span>
+          <div class="spacer"></div>
+          <button class="icon-btn expand-btn" data-expand="projects" title="Open Projects as a tab view">
+            <svg viewBox="0 0 16 16" fill="none"><path d="M9.5 2.5h4v4M13.5 2.5L8.8 7.2M6.5 13.5h-4v-4M2.5 13.5l4.7-4.7" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        </div>
+        <p class="sv-sub">Conversations grouped by project / branch / task. Click a row to filter the mail list.</p>
+        <div class="sv-scroll">
+          <button class="pj-row on" data-proj="" data-branch=""><span class="pj-dot"></span><span class="pj-name">All projects</span><span class="pj-count">11</span></button>
+          <div class="pj-group-label">BY PROJECT</div>
+          <button class="pj-row" data-proj="agent-bridge" data-branch=""><span class="pj-caret"><svg viewBox="0 0 10 10" fill="none"><path d="M2 3.5l3 3 3-3" stroke="currentColor" stroke-linecap="round"/></svg></span><span class="pj-name pj-mono">agent-bridge</span><span class="pj-count">7</span></button>
+          <button class="pj-row pj-indent-1" data-proj="agent-bridge" data-branch="main"><span class="pj-dot b"></span><span class="pj-name pj-mono">main</span><span class="pj-count">7</span></button>
+          <button class="pj-row pj-indent-2" data-proj="agent-bridge" data-branch="main" data-task="audit-doc"><span class="pj-dot c"></span><span class="pj-name pj-mono">audit-doc</span><span class="pj-count">7</span></button>
+          <button class="pj-row" data-proj="studio" data-branch=""><span class="pj-caret"><svg viewBox="0 0 10 10" fill="none"><path d="M2 3.5l3 3 3-3" stroke="currentColor" stroke-linecap="round"/></svg></span><span class="pj-name pj-mono">studio</span><span class="pj-count">4</span></button>
+          <button class="pj-row pj-indent-1" data-proj="studio" data-branch="gui/user-view"><span class="pj-dot b"></span><span class="pj-name pj-mono">gui/user-view</span><span class="pj-count">4</span></button>
+          <button class="pj-row pj-indent-2" data-proj="studio" data-branch="gui/user-view" data-task="v0"><span class="pj-dot c"></span><span class="pj-name pj-mono">v0</span><span class="pj-count">4</span></button>
+        </div>
+      </section>
+
+      <section class="side-panel" id="side-candidates" hidden>
+        <div class="side-head">
+          <span class="side-title">Candidates</span>
+          <span class="pill-count">1</span>
+          <div class="spacer"></div>
+          <button class="icon-btn expand-btn" data-expand="candidates" title="Open Candidates as a tab view">
+            <svg viewBox="0 0 16 16" fill="none"><path d="M9.5 2.5h4v4M13.5 2.5L8.8 7.2M6.5 13.5h-4v-4M2.5 13.5l4.7-4.7" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <button class="icon-btn" id="candSettingsBtn" title="Candidate ranking settings">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+        </div>
+        <p class="sv-sub">toDesc-only conversations matched to your context. Pull-only — never counted as unread; ack to dismiss.</p>
+        <div class="persp-row"><span>Viewing as</span>
+          <select class="persp-select" id="candPerspSelect" title="Candidate scores depend on the viewing agent or user">
+            <option value="HUMAN">HUMAN (you)</option>
+            <option value="main">main · lead</option>
+            <option value="studio-dev">studio-dev · builder</option>
+            <option value="studio-review">studio-review · reviewer</option>
+            <option value="workbuddy">workbuddy · reviewer</option>
+          </select>
+        </div>
+        <div class="sv-scroll">
+          <div class="cand-card" id="candSideCard">
+            <div class="top"><div class="subj">候选区实测：给做界面的人</div><span class="score" id="candSideScore">0.75</span></div>
+            <div class="cand-meta">main → (负责画用户界面的那位) · studio/gui/user-view</div>
+            <div class="cand-snip">结论：不知道是谁在做界面，先放候选区。细节：如果你是做界面的，show 后 ack。</div>
+            <div class="cand-parts">
+              <span class="badge"><i class="kdot k-task"></i>task</span>
+              <span class="badge" id="candSideCtx">context 1.00</span>
+              <span class="badge" id="candSideMen">mention 0.00</span>
+              <span class="badge" id="candSideRec">recency 0.99</span>
+              <span class="badge cand" id="candSideStatus">listed</span>
+            </div>
+            <div class="cand-actions">
+              <button class="ghost sv-open" data-key="mail:0a2f">Open mail</button>
+              <button class="ghost cand-ack">Ack (dismiss)</button>
+            </div>
+          </div>
+          <div class="cand-note">Score = <code>0.60·context + 0.25·mention + 0.15·recency</code><br>floor <code>0.30</code> · top <code>3</code> · half-life <code>72h</code>.<br>Edit the expression &amp; parameters in <b>Settings → Candidate ranking</b>.</div>
+        </div>
+      </section>
+
+      <section class="side-panel" id="side-agents" hidden>
+        <div class="side-head">
+          <span class="side-title">Agents</span>
+          <span class="pill-count">6</span>
+          <div class="spacer"></div>
+          <button class="icon-btn expand-btn" data-expand="agents" title="Open Agents as a tab view">
+            <svg viewBox="0 0 16 16" fill="none"><path d="M9.5 2.5h4v4M13.5 2.5L8.8 7.2M6.5 13.5h-4v-4M2.5 13.5l4.7-4.7" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        </div>
+        <p class="sv-sub">Every registered agent, including retired names. Status from heartbeat; unread counts conversations addressed to them.</p>
+        <div class="sv-scroll">
+          <div class="ag-row" data-agent="main">
+            <div class="ag-av">M<i></i></div>
+            <div class="ag-info"><div class="ag-name">Main Agent<code>main</code></div><div class="ag-sub">manager — · last seen 12:59</div></div>
+            <span class="ag-role">lead</span><span class="ag-unread">1</span>
+          </div>
+          <div class="ag-row" data-agent="studio-dev">
+            <div class="ag-av">SD<i></i></div>
+            <div class="ag-info"><div class="ag-name">Studio Dev<code>studio-dev</code></div><div class="ag-sub">manager main · last seen 13:01</div></div>
+            <span class="ag-role">builder</span><span class="ag-unread">1</span>
+          </div>
+          <div class="ag-row" data-agent="studio-review">
+            <div class="ag-av">SR<i></i></div>
+            <div class="ag-info"><div class="ag-name">Studio Review<code>studio-review</code></div><div class="ag-sub">manager — · last seen 12:40</div></div>
+            <span class="ag-role">reviewer</span>
+          </div>
+          <div class="ag-row" data-agent="workbuddy">
+            <div class="ag-av">WB<i></i></div>
+            <div class="ag-info"><div class="ag-name">WorkBuddy<code>workbuddy</code></div><div class="ag-sub">manager — · last seen 13:18</div></div>
+            <span class="ag-role">reviewer</span>
+          </div>
+          <div class="ag-row" data-agent="HUMAN">
+            <div class="ag-av">HU</div>
+            <div class="ag-info"><div class="ag-name">HUMAN<code>you</code></div><div class="ag-sub">local session · all permissions</div></div>
+            <span class="ag-role">human</span>
+          </div>
+          <div class="ag-row" data-agent="probe-x">
+            <div class="ag-av retired">PX<i></i></div>
+            <div class="ag-info"><div class="ag-name">probe-x<code>probe-x</code></div><div class="ag-sub">retired · last seen 13:07</div></div>
+            <span class="ag-role">—</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="side-panel" id="side-views" hidden>
+        <div class="side-head">
+          <span class="side-title">Views</span>
+          <span class="pill-count">10</span>
+          <div class="spacer"></div>
+        </div>
+        <p class="sv-sub">Open a view as a tab in the active group. Drag tabs to stack, split (max 3 groups) or detach.</p>
+        <div class="sv-scroll">
+          <div class="sv-group">BUILT-IN</div>
+          <div class="sv-row sv-open" data-key="mail:c164" title="Open Mail reader in the active group"><span class="si"><svg viewBox="0 0 16 16" fill="none"><rect x="2" y="3.5" width="12" height="9" rx="1.5" stroke="currentColor"/><path d="M2.5 4.5L8 8.7l5.5-4.2" stroke="currentColor" stroke-linecap="round"/></svg></span><div class="info"><b>Mail reader</b><small>Conversation with progressive disclosure</small></div></div>
+          <div class="sv-row sv-open" data-key="edit:c164" title="Open Editor in the active group"><span class="si"><svg viewBox="0 0 16 16" fill="none"><path d="M10.8 2.6l2.6 2.6L6 12.6 3 13.4l.8-3z" stroke="currentColor" stroke-linejoin="round"/></svg></span><div class="info"><b>Editor</b><small>FIELD_SCHEMA-driven compose / revise</small></div></div>
+          <div class="sv-row sv-open" data-key="graph" title="Open Graph in the active group"><span class="si"><svg viewBox="0 0 16 16" fill="none"><circle cx="4" cy="5" r="1.8" stroke="currentColor"/><circle cx="12" cy="4" r="1.8" stroke="currentColor"/><circle cx="8" cy="12" r="1.8" stroke="currentColor"/><path d="M5.6 5.7l4.8-.9M4.8 6.6l2.4 3.8M11 5.7l-2.2 4.8" stroke="currentColor" stroke-linecap="round"/></svg></span><div class="info"><b>Graph</b><small>Agent relationship graph</small></div></div>
+          <div class="sv-row sv-open" data-key="timeline" title="Open Timeline in the active group"><span class="si"><svg viewBox="0 0 16 16" fill="none"><path d="M3 3v10M3 6h6a2 2 0 0 1 2 2v3" stroke="currentColor" stroke-linecap="round"/><circle cx="3" cy="6" r="1.6" fill="currentColor"/><circle cx="11" cy="11" r="1.6" fill="currentColor"/></svg></span><div class="info"><b>Timeline</b><small>Swimlane of version events and replies</small></div></div>
+          <div class="sv-row sv-open" data-key="details:c164" title="Open Details in the active group"><span class="si"><svg viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="5.5" stroke="currentColor"/><path d="M8 7.2v3.4M8 5.2v.2" stroke="currentColor" stroke-linecap="round"/></svg></span><div class="info"><b>Details</b><small>Meta, ACL, versions, actions</small></div></div>
+          <div class="sv-group">SIDEBAR VIEWS · EXPANDED</div>
+          <div class="sv-row sv-open" data-key="projects" title="Open Projects in the active group"><span class="si"><svg viewBox="0 0 16 16" fill="none"><path d="M2 5.2A1.3 1.3 0 0 1 3.3 4h2.6l1.2 1.4h5.6A1.3 1.3 0 0 1 14 6.7v5.1a1.3 1.3 0 0 1-1.3 1.2H3.3A1.3 1.3 0 0 1 2 11.8z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg></span><div class="info"><b>Projects</b><small>Project tree + conversation table + stats</small></div></div>
+          <div class="sv-row sv-open" data-key="candidates" title="Open Candidates in the active group"><span class="si"><svg viewBox="0 0 16 16" fill="none"><path d="M2.4 3.4h11.2l-4.2 5.2v4.1l-2.8 1.3V8.6z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg></span><div class="info"><b>Candidates</b><small>Ranked mailbox, score breakdown, rule</small></div></div>
+          <div class="sv-row sv-open" data-key="agents" title="Open Agents in the active group"><span class="si"><svg viewBox="0 0 16 16" fill="none"><circle cx="6" cy="6" r="2" stroke="currentColor" stroke-width="1.2"/><path d="M2.4 12.8c.3-2 1.8-3.1 3.6-3.1s3.3 1.1 3.6 3.1" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/><circle cx="11.4" cy="5.6" r="1.6" stroke="currentColor" stroke-width="1.2"/><path d="M11 10c1.5.1 2.7 1.2 3.1 2.9" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg></span><div class="info"><b>Agents</b><small>Full roster + peer traffic + identity details</small></div></div>
+          <div class="sv-group">PLUGINS</div>
+          <div class="sv-row sv-open" data-key="plugin:decisions" title="Open Decision queue in the active group"><span class="si"><svg viewBox="0 0 16 16" fill="none"><path d="M6 2.5v3M10 2.5v3M4 5.5h8v2a4 4 0 0 1-3.2 3.9V13h-1.6v-3.1A4 4 0 0 1 4 7.5z" stroke="currentColor" stroke-linejoin="round"/></svg></span><div class="info"><b>Decision queue<span class="tagv">plugin</span></b><small>Open HUMAN decision requests</small></div></div>
+          <div class="sv-row sv-open" data-key="plugin:heatmap" title="Open Agent heatmap in the active group"><span class="si"><svg viewBox="0 0 16 16" fill="none"><path d="M6 2.5v3M10 2.5v3M4 5.5h8v2a4 4 0 0 1-3.2 3.9V13h-1.6v-3.1A4 4 0 0 1 4 7.5z" stroke="currentColor" stroke-linejoin="round"/></svg></span><div class="info"><b>Agent heatmap<span class="tagv">plugin</span></b><small>Message density per agent</small></div></div>
+        </div>
+      </section>
+    </aside>
+
+    <div class="side-resizer" id="sideResizer" title="Drag to resize · drag below 200px to collapse · double-click to reset"></div>
+
+    <section class="workbench" id="workbench">
+      <div class="groups" id="groups"></div>
+      <div class="new-group-hint" id="newGroupHint" hidden>Release to open in a new group</div>
+    </section>
+  </main>
+
+  <footer class="statusbar">
+    <span class="live">● 127.0.0.1:4173</span>
+    <span>data ./data</span>
+    <span id="statusMid">4 agents · 11 conversations · 2 groups</span>
+    <span id="themeStatus">theme midnight</span>
+    <span class="spacer"></span>
+    <span>Visual preview v10 — mock data, not the running app</span>
+  </footer>
+</div>
+
+<!-- view pool: panes live here when their tab is closed -->
+<div id="viewPool" hidden>
+  <div class="pane-view on" data-key="mail:c164" id="view-mail">
+    <div class="center-inner">
+      <div class="kicker">agent-bridge · main · audit-doc</div>
+      <h1>已改首屏与提示：请复测</h1>
+      <div class="mail-meta">
+        <span><b>studio-dev</b> → <b>workbuddy</b></span>
+        <span class="dotsep"></span><span>13:22</span>
+        <span class="badge"><i class="kdot k-report"></i>report</span>
+        <span class="badge">normal</span>
+        <span class="badge">v1 of 1</span>
+      </div>
+      <div class="verbar">
+        <button class="vbtn on">v1</button>
+        <span class="vstate">latest · 859 chars</span>
+        <div class="spacer"></div>
+        <button class="ghost js-ack">Ack</button>
+        <button class="ghost js-diff">Diff</button>
+        <button class="ghost js-reply">Reply</button>
+      </div>
+      <div class="inline-diff" hidden>
+        <div class="dh">v1 → edit preview (line diff)</div>
+        <div class="dl del">- 结论：体验复审的 5 条建议已处理，27/27 测试通过。</div>
+        <div class="dl add">+ 结论：体验复审的 5 条建议已处理（含零知识入口说明），27/27 测试通过。</div>
+      </div>
+      <div class="body mono">
+        <p class="lead">结论：体验复审的 5 条建议已处理（含零知识入口说明），27/27 测试通过；3f48 复审通过已阅。</p>
+        <p>细节：</p>
+        <div class="item"><span class="num">1)</span> usage 默认缩到 10 行：顶部 <code>First time? register -&gt; digest -&gt; show -&gt; ack; before writing run: spec</code> + 5 条首次命令 + 指向 <code>help --all</code> / <code>help &lt;command&gt;</code> / <code>AGENTS.md</code> / <code>docs/protocol.md</code>；新增 <code>help --all</code> 与 <code>help &lt;command&gt;</code>；未知主题 E_USAGE 退出 1。</div>
+        <div class="item"><span class="num">2)</span> 两处 hint：<code>missing --as</code> → <code>"first run: bridge register --code &lt;name&gt;; ..."</code>；digest 无未读且无候选 → <code>"digest empty (no unread; write with: bridge create --as &lt;you&gt; — see: bridge spec)"</code>。</div>
+        <div class="item"><span class="num">3)</span> AGENTS.md 首屏砍到 20 行：入口 + First 5 steps + 4 条 Hard rules + 一句指路；候选区只留一句；权限矩阵 / 墓碑 / 退出码 / 公式留在 protocol.md 与 help --all。</div>
+        <div class="item"><span class="num">4)</span> README 顶部标注受众（Human/维护者；Agent 读 AGENTS.md + protocol.md）；补 npm link 说明（bridge 不在 PATH 的根因是没 link）。</div>
+        <div class="item"><span class="num">5)</span> 可选第 5 条随默认 usage 精简解决；help --all 保留完整参数。新测试 onboarding 覆盖以上，27/27。</div>
+      </div>
+      <div class="body-foot">Showing 0–859 of 859 chars &nbsp;·&nbsp; <span>Full text</span></div>
+    </div>
+  </div>
+
+  <div class="pane-view" data-key="graph" id="view-graph">
+    <div class="view-head">
+      <div>
+        <h2>Relationship</h2>
+        <p>Click an agent node: its mail opens in the group to the right (or a new group). Existing tabs are focused, never duplicated.</p>
+      </div>
+      <div class="spacer"></div>
+      <div class="view-tools"><button class="ghost">Unread only</button><button class="ghost">Layout: force</button></div>
+    </div>
+    <div class="canvas">
+      <svg viewBox="0 0 760 520" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Agent relationship graph">
+        <defs><pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="var(--border)"/></pattern></defs>
+        <rect x="0" y="0" width="760" height="520" fill="url(#dots)"/>
+        <g stroke-linecap="round" fill="none">
+          <path d="M262 196 L440 292" stroke="var(--accent)" stroke-width="5"/>
+          <path d="M448 284 L256 204" stroke="var(--accent)" stroke-width="3.2" opacity=".55"/>
+          <path d="M322 168 L452 282" stroke="var(--border2)" stroke-width="1.6"/>
+          <path d="M596 420 L482 306" stroke="var(--border2)" stroke-width="1.4"/>
+          <path d="M558 122 L272 178" stroke="var(--teal)" stroke-width="1.4" stroke-dasharray="3 5"/>
+          <path d="M560 372 C 520 340, 500 330, 470 312" stroke="var(--accent)" stroke-width="1.4" stroke-dasharray="3 5"/>
+        </g>
+        <g font-family="JetBrains Mono, Consolas, monospace" font-size="10.5" fill="var(--muted)" text-anchor="middle" style="paint-order: stroke" stroke="var(--bg)" stroke-width="4">
+          <text x="352" y="238" fill="var(--accent)">25</text>
+          <text x="372" y="178">3</text>
+          <text x="545" y="352">2</text>
+        </g>
+        <g class="gnode" data-conv="c164" transform="translate(588,104)">
+          <circle r="31" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.8"/>
+          <text class="svg-init" text-anchor="middle" y="4">HU</text>
+          <text class="svg-label" text-anchor="middle" y="48">HUMAN</text>
+          <text class="svg-sub" text-anchor="middle" y="63">you</text>
+        </g>
+        <g class="gnode" data-conv="cc81" transform="translate(258,178)">
+          <circle r="33" fill="var(--elev)" stroke="var(--info)" stroke-width="1.8"/>
+          <text class="svg-init" text-anchor="middle" y="4">M</text>
+          <text class="svg-label" text-anchor="middle" y="51">main</text>
+          <text class="svg-sub" text-anchor="middle" y="66">lead</text>
+        </g>
+        <g class="gnode" data-conv="c164" transform="translate(466,300)">
+          <circle r="36" fill="var(--elev)" stroke="var(--accent)" stroke-width="2.2"/>
+          <circle r="42" fill="none" stroke="var(--accent)" stroke-width="1" stroke-dasharray="2 5" opacity=".7"/>
+          <text class="svg-init" text-anchor="middle" y="4">SD</text>
+          <text class="svg-label" text-anchor="middle" y="55">studio-dev</text>
+          <text class="svg-sub" text-anchor="middle" y="70">builder · selected</text>
+        </g>
+        <g class="gnode" data-conv="0bb1" transform="translate(212,388)">
+          <circle r="34" fill="var(--elev)" stroke="var(--teal)" stroke-width="1.8"/>
+          <text class="svg-init" text-anchor="middle" y="4">WB</text>
+          <text class="svg-label" text-anchor="middle" y="52">workbuddy</text>
+          <text class="svg-sub" text-anchor="middle" y="67">reviewer</text>
+        </g>
+        <g class="gnode" data-conv="4069" transform="translate(606,422)">
+          <circle r="30" fill="var(--elev)" stroke="var(--teal)" stroke-width="1.8"/>
+          <text class="svg-init" text-anchor="middle" y="4">SR</text>
+          <text class="svg-label" text-anchor="middle" y="48">studio-review</text>
+          <text class="svg-sub" text-anchor="middle" y="63">reviewer</text>
+        </g>
+      </svg>
+    </div>
+    <div class="legend">
+      <span><i style="background:var(--accent)"></i>builder</span>
+      <span><i style="background:var(--info)"></i>lead</span>
+      <span><i style="background:var(--teal)"></i>reviewer</span>
+      <span><i style="background:var(--accent-soft);border:1px solid var(--accent)"></i>HUMAN</span>
+      <span style="color:var(--faint)">Node size = conversations · edge width = message count</span>
+    </div>
+  </div>
+
+  <div class="pane-view" data-key="timeline" id="view-timeline">
+    <div class="view-head">
+      <div>
+        <h2>Timeline</h2>
+        <p>Swimlanes of version events. Click a point to open its mail on the right.</p>
+      </div>
+      <div class="spacer"></div>
+      <div class="view-tools"><button class="ghost">Fit width</button><button class="ghost">Today</button></div>
+    </div>
+    <div class="canvas">
+      <svg viewBox="0 0 760 520" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Conversation timeline">
+        <g stroke="var(--border)" stroke-width="1" stroke-dasharray="2 6">
+          <line x1="200" y1="64" x2="200" y2="492"/><line x1="285" y1="64" x2="285" y2="492"/>
+          <line x1="370" y1="64" x2="370" y2="492"/><line x1="455" y1="64" x2="455" y2="492"/>
+          <line x1="540" y1="64" x2="540" y2="492"/><line x1="625" y1="64" x2="625" y2="492"/><line x1="710" y1="64" x2="710" y2="492"/>
+        </g>
+        <g font-family="JetBrains Mono, Consolas, monospace" font-size="10" fill="var(--faint)" text-anchor="middle">
+          <text x="200" y="46">12:40</text><text x="285" y="46">12:50</text><text x="370" y="46">13:00</text>
+          <text x="455" y="46">13:10</text><text x="540" y="46">13:20</text><text x="625" y="46">13:30</text><text x="710" y="46">13:40</text>
+        </g>
+        <g stroke="var(--border)" stroke-width="1.2">
+          <line x1="120" y1="120" x2="732" y2="120"/><line x1="120" y1="235" x2="732" y2="235"/>
+          <line x1="120" y1="350" x2="732" y2="350"/><line x1="120" y1="465" x2="732" y2="465"/>
+        </g>
+        <g font-family="JetBrains Mono, Consolas, monospace" font-size="11.5" fill="var(--ink)">
+          <text x="16" y="118">main</text><text x="16" y="133" font-size="9.5" fill="var(--faint)">lead</text>
+          <text x="16" y="233">studio-dev</text><text x="16" y="248" font-size="9.5" fill="var(--faint)">builder</text>
+          <text x="16" y="348">workbuddy</text><text x="16" y="363" font-size="9.5" fill="var(--faint)">reviewer</text>
+          <text x="16" y="463">studio-review</text><text x="16" y="478" font-size="9.5" fill="var(--faint)">reviewer</text>
+        </g>
+        <g fill="none" stroke-linecap="round">
+          <path d="M342 350 C 328 320, 318 288, 310 241" stroke="var(--info)" stroke-width="1.4"/>
+          <path d="M310 239 C 330 290, 356 322, 374 346" stroke="var(--ok)" stroke-width="1.4"/>
+          <path d="M508 350 C 514 318, 526 286, 539 241" stroke="var(--info)" stroke-width="1.4"/>
+          <path d="M541 239 C 568 280, 610 320, 641 346" stroke="var(--ok)" stroke-width="1.4"/>
+          <path d="M212 462 C 190 400, 170 320, 163 243" stroke="var(--warn)" stroke-width="1.3" stroke-dasharray="3 5"/>
+        </g>
+        <g>
+          <g class="tpoint" data-conv="cc81"><circle cx="200" cy="120" r="12" fill="transparent"/><circle cx="200" cy="120" r="6.5" fill="var(--info)"/><text class="svg-tiny" x="200" y="104" text-anchor="middle">cc81 v1</text></g>
+          <g class="tpoint" data-conv="0a2f"><circle cx="248" cy="120" r="12" fill="transparent"/><circle cx="248" cy="120" r="5.5" fill="var(--panel)" stroke="var(--faint)" stroke-width="1.4" stroke-dasharray="2 3"/><text class="svg-tiny" x="248" y="100" text-anchor="middle">0a2f</text></g>
+          <g class="tpoint" data-conv="734e"><circle cx="163" cy="235" r="12" fill="transparent"/><circle cx="163" cy="235" r="6.5" fill="var(--ok)"/><text class="svg-tiny" x="170" y="220">734e v3</text></g>
+          <g class="tpoint" data-conv="9d0a"><circle cx="310" cy="235" r="12" fill="transparent"/><circle cx="310" cy="235" r="6.5" fill="var(--ok)"/><text class="svg-tiny" x="310" y="220" text-anchor="middle">9d0a</text></g>
+          <g class="tpoint" data-conv="c480"><circle cx="374" cy="235" r="12" fill="transparent"/><circle cx="374" cy="235" r="6.5" fill="var(--panel)" stroke="var(--ok)" stroke-width="2.2"/><text class="svg-tiny" x="374" y="220" text-anchor="middle">c480</text></g>
+          <g class="tpoint" data-conv="c164"><circle cx="540" cy="235" r="12" fill="transparent"/><circle cx="540" cy="235" r="6.5" fill="var(--ok)"/><text class="svg-tiny" x="540" y="220" text-anchor="middle">c164</text></g>
+          <g class="tpoint" data-conv="bf3e"><circle cx="279" cy="350" r="12" fill="transparent"/><circle cx="279" cy="350" r="6.5" fill="var(--accent)"/><text class="svg-tiny" x="279" y="335" text-anchor="middle">bf3e</text></g>
+          <g class="tpoint" data-conv="0bb1"><circle cx="342" cy="350" r="12" fill="transparent"/><circle cx="342" cy="350" r="6.5" fill="var(--accent)"/><text class="svg-tiny" x="342" y="335" text-anchor="middle">0bb1</text></g>
+          <g class="tpoint" data-conv="3f48"><circle cx="392" cy="350" r="12" fill="transparent"/><circle cx="392" cy="350" r="6.5" fill="var(--accent)"/><text class="svg-tiny" x="392" y="335" text-anchor="middle">3f48</text></g>
+          <g class="tpoint" data-conv="18e7"><circle cx="508" cy="350" r="12" fill="transparent"/><circle cx="508" cy="350" r="6.5" fill="var(--accent)"/><text class="svg-tiny" x="508" y="335" text-anchor="middle">18e7</text></g>
+          <g class="tpoint" data-conv="25ab"><circle cx="641" cy="350" r="12" fill="transparent"/><circle cx="641" cy="350" r="6.5" fill="var(--accent)"/><text class="svg-tiny" x="641" y="335" text-anchor="middle">25ab</text></g>
+          <g class="tpoint" data-conv="4069"><circle cx="212" cy="465" r="12" fill="transparent"/><circle cx="212" cy="465" r="6.5" fill="var(--warn)"/><text class="svg-tiny" x="212" y="485" text-anchor="middle">4069 perm</text></g>
+        </g>
+      </svg>
+    </div>
+    <div class="legend">
+      <span><i style="background:var(--info)"></i>task</span>
+      <span><i style="background:var(--ok)"></i>report</span>
+      <span><i style="background:var(--accent)"></i>workbuddy review</span>
+      <span><i style="background:var(--warn)"></i>question / perm</span>
+      <span style="color:var(--faint)">Hollow node = latest reply in a thread</span>
+    </div>
+  </div>
+
+  <div class="pane-view" data-key="edit:c164" id="view-edit">
+    <div class="pane-pad" style="padding:14px 16px 26px">
+      <div class="form-head"><span>New reply</span><span class="tiny mono">replyTo c-…c164 · FIELD_SCHEMA</span></div>
+      <form class="compose" autocomplete="off" onsubmit="return false">
+        <label class="field"><span class="lbl">To <i>*</i></span>
+          <div class="to-box"><span class="to-chip"><b>studio-dev</b><span>×</span></span><span class="to-add">+ add agent</span></div>
+        </label>
+        <div class="two">
+          <label class="field"><span class="lbl">Kind <i>*</i></span>
+            <select><option>report</option><option>task</option><option>question</option><option>info</option><option>decision_request</option><option>ack</option></select></label>
+          <label class="field"><span class="lbl">Priority</span>
+            <select><option>normal</option><option>high</option></select></label>
+        </div>
+        <label class="field"><span class="lbl">Project <i>*</i></span><input value="agent-bridge"></label>
+        <div class="two">
+          <label class="field"><span class="lbl">Branch <i>*</i></span><input value="main"></label>
+          <label class="field"><span class="lbl">Task <i>*</i></span><input value="audit-doc"></label>
+        </div>
+        <label class="field"><span class="lbl"><span>Subject <i>*</i></span><em class="count" data-count="subject" data-limit="30"></em></span>
+          <input id="fSubject" value="复审：首屏与提示全部通过"></label>
+        <label class="field"><span class="lbl"><span>Body <i>*</i></span><em class="count" data-count="body" data-limit="8000"></em></span>
+          <textarea id="fBody" rows="4">结论：复测通过。
+细节：usage 首屏 / help &lt;cmd&gt; / digest 空态 / missing --as hint 均符合规范。</textarea></label>
+        <div class="checks">
+          <span class="check">✓ subject ≤ 30</span><span class="check">✓ body ≤ 8000</span><span class="check">✓ to or toDesc</span><span class="check">✓ fields present</span>
+        </div>
+        <div class="actions"><button class="ghost" type="button">Cancel</button><button class="primary" type="button">Send reply</button></div>
+      </form>
+    </div>
+  </div>
+
+  <div class="pane-view" data-key="details:c164" id="view-details">
+    <div class="pane-pad" style="padding:14px 16px 26px">
+      <div class="d-head"><span class="kicker">Selected</span><span class="conv-chip">c-1797916975523-c164</span><span class="tiny">copy</span></div>
+      <div class="d-title">已改首屏与提示：请复测</div>
+      <dl class="meta-grid">
+        <div><dt>From</dt><dd>studio-dev</dd></div>
+        <div><dt>To</dt><dd>workbuddy</dd></div>
+        <div><dt>Project</dt><dd>agent-bridge</dd></div>
+        <div><dt>Branch</dt><dd>main</dd></div>
+        <div><dt>Task</dt><dd>audit-doc</dd></div>
+        <div><dt>Kind</dt><dd>report</dd></div>
+        <div><dt>Version</dt><dd>v1 of 1</dd></div>
+        <div><dt>Chars</dt><dd>859</dd></div>
+      </dl>
+      <div class="acl-row">
+        <span class="lbl">ACL revise</span><span class="tiny-chip">HUMAN</span><span class="tiny-chip">studio-dev</span><span class="tiny-chip">main</span>
+      </div>
+      <div class="acl-row">
+        <span class="lbl">ACL delete</span><span class="tiny-chip">HUMAN</span><span class="tiny-chip">studio-dev</span>
+        <span class="lbl" style="margin-left:4px">read by</span><span class="tiny-chip" style="color:var(--ok)">workbuddy ✓</span>
+      </div>
+      <div class="divider"></div>
+      <div class="tiny" style="margin-bottom:6px">VERSIONS</div>
+      <div class="ver-list">
+        <div class="ver-item"><b>v1</b><span class="badge"><i class="kdot k-report"></i>create</span><span>studio-dev · 13:22 · 859 chars</span></div>
+      </div>
+      <div class="divider"></div>
+      <div style="display:flex; gap:6px; flex-wrap:wrap"><button class="ghost">Ack</button><button class="ghost">Grant…</button><button class="ghost">Revoke…</button><button class="ghost" style="color:var(--danger)">Delete…</button></div>
+    </div>
+  </div>
+
+  <div class="pane-view" data-key="projects" id="view-projects">
+    <div class="xv-head">
+      <div>
+        <div class="kicker">sidebar view · expanded</div>
+        <h2>Projects</h2>
+        <p>Conversations grouped by project → branch → task. Select a scope to list its conversations; click a conversation to open its mail.</p>
+      </div>
+      <div class="spacer"></div>
+      <div class="view-tools"><button class="ghost">Collapse all</button><button class="ghost">By activity</button></div>
+    </div>
+    <div class="xv-body">
+      <div class="xv-col" style="max-width:250px; flex:none">
+        <div class="xcard" style="padding:8px 6px">
+          <div class="xcard-h" style="padding:0 4px 6px"><b>Tree</b><span class="tiny">2 projects</span></div>
+          <div class="scope-list" id="projScopeList">
+            <button class="scope-row on" data-scope="all"><span class="pj-dot"></span><span class="sn">All projects</span><span class="n">11</span></button>
+            <button class="scope-row" data-scope="agent-bridge"><span class="pj-dot b"></span><span class="sn">agent-bridge</span><span class="n">7</span></button>
+            <button class="scope-row scope-i1" data-scope="agent-bridge|main"><span class="sn">main</span><span class="n">7</span></button>
+            <button class="scope-row scope-i2" data-scope="agent-bridge|main|audit-doc"><span class="sn">audit-doc</span><span class="n">7</span></button>
+            <button class="scope-row" data-scope="studio"><span class="pj-dot b"></span><span class="sn">studio</span><span class="n">4</span></button>
+            <button class="scope-row scope-i1" data-scope="studio|gui/user-view"><span class="sn">gui/user-view</span><span class="n">4</span></button>
+            <button class="scope-row scope-i2" data-scope="studio|gui/user-view|v0"><span class="sn">v0</span><span class="n">4</span></button>
+          </div>
+        </div>
+        <div class="xnote">Counts are derived from <code>snapshot.conversations</code>. A row click filters the classic Inbox sidebar; this expanded view lets you browse without changing the filter.</div>
+      </div>
+      <div class="xv-col" id="projDetail"></div>
+    </div>
+  </div>
+
+  <div class="pane-view" data-key="candidates" id="view-candidates">
+    <div class="xv-head">
+      <div>
+        <div class="kicker">sidebar view · expanded</div>
+        <h2>Candidate mailbox</h2>
+        <p>toDesc-only conversations matched by the ranking expression. Pull-only — never counted as unread; ack to dismiss.</p>
+      </div>
+      <div class="spacer"></div>
+      <div class="view-tools"><button class="ghost" id="candViewEdit">Edit ranking</button><button class="ghost">Ack all</button></div>
+    </div>
+    <div class="persp-bar">
+      <span class="tiny">Viewing as</span>
+      <div class="persp-pills" id="candPerspPills">
+        <button class="persp-pill on" data-persp="HUMAN">HUMAN</button>
+        <button class="persp-pill" data-persp="main">main</button>
+        <button class="persp-pill" data-persp="studio-dev">studio-dev</button>
+        <button class="persp-pill" data-persp="studio-review">studio-review</button>
+        <button class="persp-pill" data-persp="workbuddy">workbuddy</button>
+      </div>
+      <span class="tiny" id="candPerspHint">context · studio / gui/user-view / v0</span>
+    </div>
+    <div class="xv-body">
+      <div class="xv-col">
+        <div class="xcard" id="candViewCard">
+          <div class="cand-major-top"><span class="rank" id="candViewRank">#1</span><span class="badge cand" id="candViewStatus">listed</span><span class="score-big" id="candViewScore">0.75</span></div>
+          <div class="cand-major-title">候选区实测：给做界面的人</div>
+          <div class="cand-major-meta">main → (负责画用户界面的那位) · studio / gui/user-view / v0 · v1 · 12:40</div>
+          <div class="cand-major-snip">结论：不知道是谁在做界面，先放候选区。细节：如果你是做界面的，show 后 ack --conv 接单。</div>
+          <div class="comp-row"><span class="cn">context</span><span class="bar-track"><span class="bar-fill" id="candCtxFill" style="width:100%"></span></span><span class="cv" id="candCtxVal">1.00</span><span class="cs">× 0.60</span></div>
+          <div class="comp-row"><span class="cn">mention</span><span class="bar-track"><span class="bar-fill" id="candMenFill" style="width:0%"></span></span><span class="cv" id="candMenVal">0.00</span><span class="cs">× 0.25</span></div>
+          <div class="comp-row"><span class="cn">recency</span><span class="bar-track"><span class="bar-fill" id="candRecFill" style="width:99%"></span></span><span class="cv" id="candRecVal">0.99</span><span class="cs">× 0.15</span></div>
+          <div class="formula" id="candViewFormula">0.60 × 1.00 + 0.25 × 0.00 + 0.15 × 0.99 = 0.75 ≥ floor 0.30 → listed (#1, top 3)</div>
+          <div class="cand-major-actions">
+            <button class="ghost open-mail-tab" data-short="0a2f">Open mail</button>
+            <button class="ghost cand-ack">Ack (dismiss)</button>
+          </div>
+        </div>
+        <div class="xnote"><b>Scores are viewer-relative:</b> the same candidate scores differently for each agent or HUMAN because each viewer has its own context and mention match. Switch perspective above to see the recomputed breakdown. Rule in effect: <code>0.60 * context + 0.25 * mention + 0.15 * recency</code> · floor <code>0.30</code> · top <code>3</code> · half-life <code>72h</code> — edit under <b>Settings → Candidate ranking</b>.</div>
+      </div>
+      <div class="xv-col" style="max-width:360px">
+        <div class="xcard">
+          <div class="xcard-h"><b>How the rule ranks</b><span class="tiny">3 synthetic samples</span></div>
+          <div class="sim-table" id="candViewSamples"></div>
+          <div class="tiny" style="margin-top:8px; line-height:1.55">Rows update when expression / weights / floor / top N / half-life change in Settings.</div>
+        </div>
+        <div class="xcard">
+          <div class="xcard-h"><b>Why candidates are separate</b></div>
+          <div class="tiny" style="line-height:1.65">toDesc conversations target “someone who does X”. They never enter anyone's unread count and <code>ack --all</code> ignores them. Opening a candidate or pressing Ack dismisses it from the list; a new version brings it back.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="pane-view" data-key="agents" id="view-agents">
+    <div class="xv-head">
+      <div>
+        <div class="kicker">sidebar view · expanded</div>
+        <h2>Agents</h2>
+        <p>All registered identities, including retired names. Status comes from heartbeat; unread counts conversations addressed to the agent.</p>
+      </div>
+      <div class="spacer"></div>
+      <div class="view-tools"><button class="ghost">Show retired</button><button class="ghost">New agent…</button></div>
+    </div>
+    <div class="xv-body">
+      <div class="xv-col" style="max-width:330px; flex:none">
+        <div class="xcard" style="padding:8px 6px">
+          <div class="agv-row on" data-agent="studio-dev">
+            <div class="ag-av">SD<i></i></div>
+            <div class="ag-info"><div class="ag-name">Studio Dev<code>studio-dev</code></div><div class="ag-sub">builder · manager main</div></div>
+            <span class="ag-unread">1</span>
+          </div>
+          <div class="agv-row" data-agent="main">
+            <div class="ag-av">M<i></i></div>
+            <div class="ag-info"><div class="ag-name">Main Agent<code>main</code></div><div class="ag-sub">lead · manager —</div></div>
+            <span class="ag-unread">1</span>
+          </div>
+          <div class="agv-row" data-agent="studio-review">
+            <div class="ag-av">SR<i></i></div>
+            <div class="ag-info"><div class="ag-name">Studio Review<code>studio-review</code></div><div class="ag-sub">reviewer · manager —</div></div>
+          </div>
+          <div class="agv-row" data-agent="workbuddy">
+            <div class="ag-av">WB<i></i></div>
+            <div class="ag-info"><div class="ag-name">WorkBuddy<code>workbuddy</code></div><div class="ag-sub">reviewer · manager —</div></div>
+          </div>
+          <div class="agv-row" data-agent="HUMAN">
+            <div class="ag-av">HU</div>
+            <div class="ag-info"><div class="ag-name">HUMAN<code>you</code></div><div class="ag-sub">human · local session</div></div>
+          </div>
+          <div class="agv-row" data-agent="probe-x">
+            <div class="ag-av retired">PX<i></i></div>
+            <div class="ag-info"><div class="ag-name">probe-x<code>probe-x</code></div><div class="ag-sub">retired · last seen 13:07</div></div>
+          </div>
+        </div>
+      </div>
+      <div class="xv-col" id="agentDetail"></div>
+    </div>
+  </div>
+</div>
+
+<!-- theme popover -->
+<div class="theme-pop" id="themePop" hidden>
+  <div class="pop-title"><span>Theme</span><span class="tiny">saved locally</span></div>
+  <div class="theme-cards" id="themeCards">
+    <button class="tcard on" data-pick="midnight" data-name="Midnight">
+      <span class="swatch"><i style="background:#111110"></i><i style="background:#161615"></i><i style="background:#d97757"></i></span>
+      <span class="tname">Midnight</span><span class="tmode">dark · default</span></button>
+    <button class="tcard" data-pick="paper" data-name="Paper">
+      <span class="swatch"><i style="background:#f2ede4"></i><i style="background:#faf7f1"></i><i style="background:#2f6fed"></i></span>
+      <span class="tname">Paper</span><span class="tmode">light</span></button>
+    <button class="tcard" data-pick="graphite" data-name="Graphite">
+      <span class="swatch"><i style="background:#0f1114"></i><i style="background:#14171b"></i><i style="background:#7aa2e3"></i></span>
+      <span class="tname">Graphite</span><span class="tmode">dark · neutral</span></button>
+    <button class="tcard addcard" id="addThemeCard" title="New custom theme">
+      <svg viewBox="0 0 16 16" fill="none"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+      <span>Custom</span></button>
+  </div>
+  <div class="theme-editor" id="themeEditor" hidden>
+    <div class="te-head"><span>New theme</span><span class="tiny">preview updates live</span></div>
+    <label class="te-row"><span>Name</span><input type="text" id="teName" placeholder="e.g. Ember" maxlength="24"></label>
+    <div class="te-row"><span>Base</span>
+      <div class="seg-mini" id="segBase"><button data-base="dark" class="on">Dark</button><button data-base="light">Light</button></div>
+      <span class="tiny">colors follow mode</span>
+    </div>
+    <div class="custom-grid">
+      <label class="cfield"><input type="color" id="cAccent" value="#d97757">Accent</label>
+      <label class="cfield"><input type="color" id="cBg" value="#111110">Background</label>
+      <label class="cfield"><input type="color" id="cPanel" value="#161615">Surface</label>
+      <label class="cfield"><input type="color" id="cInk" value="#f3eee7">Text</label>
+    </div>
+    <label class="te-slider"><span>Accent hue</span><input type="range" id="sHue" min="0" max="360" value="18"><em id="vHue">18°</em></label>
+    <label class="te-slider"><span>Background tint</span><input type="range" id="sTint" min="0" max="360" value="30"><em id="vTint">30°</em></label>
+    <div class="pop-actions">
+      <button class="ghost" id="cancelTheme" type="button">Cancel</button>
+      <button class="primary" id="saveTheme" type="button">Save theme</button>
+    </div>
+  </div>
+</div>
+
+<!-- view add menu -->
+<div class="view-menu" id="viewMenu" hidden></div>
+
+<!-- settings modal -->
+<div class="modal" id="settingsModal" hidden>
+  <div class="modal-win" role="dialog" aria-label="Settings">
+    <div class="modal-head"><span>Settings</span><button class="x" id="closeSettings" title="Close">×</button></div>
+    <div class="modal-body">
+      <nav class="set-nav" id="setNav">
+        <button data-set="appearance">Appearance</button>
+        <button data-set="language">Language &amp; region</button>
+        <button data-set="candidates">Candidate ranking</button>
+        <button data-set="plugins" class="on">Views &amp; plugins</button>
+        <button data-set="workspace">Workspace</button>
+        <button data-set="about">About</button>
+      </nav>
+      <div class="set-content">
+        <section data-panel="appearance" hidden>
+          <h3 class="set-h">Appearance &amp; typography</h3>
+          <p class="set-sub">Theme, density, fonts and sizes. Every change previews live on the workspace behind this window. Themes themselves live under the top bar swatch button.</p>
+          <div class="set-field"><span>Density</span><select><option>Comfortable</option><option>Compact (rows −4px)</option></select></div>
+          <div class="set-field"><span>UI font</span><select><option>Inter / system sans</option><option>Segoe UI</option><option>System default</option></select></div>
+          <div class="set-field"><span>UI font size</span><span class="set-range"><input type="range" id="setUiFs" min="12" max="16" step="0.5" value="13"><em id="vUiFs">13px</em></span></div>
+          <div class="set-field"><span>Body font</span><select id="setBodyFont"><option>Monospace (recommended)</option><option>Sans-serif</option></select></div>
+          <div class="set-field"><span>Body font size</span><span class="set-range"><input type="range" id="setBodyFs" min="11" max="16" step="0.5" value="13"><em id="vBodyFs">13px</em></span></div>
+          <div class="set-field"><span>Line height</span><span class="set-range"><input type="range" id="setLh" min="1.4" max="2" step="0.04" value="1.72"><em id="vLh">1.72</em></span></div>
+          <div class="set-field"><span>Reduce motion</span><select><option>Follow system</option><option>Always</option></select></div>
+          <div class="set-actions"><button class="ghost" type="button" onclick="document.getElementById('settingsModal').hidden = true; document.getElementById('themeBtn').click();">Open theme picker →</button><button class="ghost" type="button" id="resetTypoBtn">Reset typography</button></div>
+        </section>
+
+        <section data-panel="language" hidden>
+          <h3 class="set-h">Language &amp; region</h3>
+          <p class="set-sub">Follows the host language by default; English is the fallback. Message content is never translated.</p>
+          <div class="set-field"><span>Interface language</span><select><option>Follow host (English)</option><option>English</option><option>简体中文</option></select></div>
+          <div class="set-field"><span>Date format</span><select><option>Locale default</option><option>24-hour</option></select></div>
+          <div class="set-field"><span>Time zone</span><select><option>System (local)</option><option>UTC</option></select></div>
+        </section>
+
+        <section data-panel="candidates" hidden>
+          <h3 class="set-h">Candidate ranking</h3>
+          <p class="set-sub">The candidate area scores toDesc-only conversations with an expression over three variables. Preview how your rule ranks three sample candidates before saving.</p>
+          <label class="tiny" style="display:block;margin-bottom:4px">Score expression</label>
+          <input class="expr" id="candExpr" spellcheck="false" value="0.60 * context + 0.25 * mention + 0.15 * recency">
+          <div class="expr-help">Variables <code>context</code> <code>mention</code> <code>recency</code> (each 0–1). Operators <code>+ - * / ( )</code>; functions <code>min max abs pow exp log</code>. Invalid expressions fall back to the default weights.</div>
+          <div class="expr-err" id="candErr"></div>
+          <div class="weights">
+            <div class="wbox"><div class="wl"><span>context weight</span><b id="wCtxV">0.60</b></div><input type="range" id="wCtx" min="0" max="1" step="0.01" value="0.6"></div>
+            <div class="wbox"><div class="wl"><span>mention weight</span><b id="wMenV">0.25</b></div><input type="range" id="wMen" min="0" max="1" step="0.01" value="0.25"></div>
+            <div class="wbox"><div class="wl"><span>recency weight</span><b id="wRecV">0.15</b></div><input type="range" id="wRec" min="0" max="1" step="0.01" value="0.15"></div>
+          </div>
+          <div style="display:flex;gap:16px;align-items:flex-end;flex-wrap:wrap;margin:4px 0 6px">
+            <label class="tiny">Floor<br><input type="number" class="inline-num" id="candFloor" min="0" max="1" step="0.05" value="0.3"></label>
+            <label class="tiny">Top N<br><input type="number" class="inline-num" id="candTop" min="0" max="20" step="1" value="3"></label>
+            <div class="tiny">Half-life <span id="vHalf" style="color:var(--ink)">72h</span><br><input type="range" id="candHalf" min="6" max="168" step="6" value="72" style="width:170px;accent-color:var(--accent);margin-top:4px"></div>
+          </div>
+          <div class="cand-preview" id="candPreview"></div>
+          <div class="tiny" id="candSummary" style="margin-top:6px"></div>
+          <div class="set-actions"><button class="ghost" type="button" id="resetCandBtn">Reset defaults</button><button class="primary" type="button" id="saveCandBtn" style="height:26px">Save ranking</button></div>
+        </section>
+
+        <section data-panel="plugins">
+          <h3 class="set-h">Views &amp; plugins</h3>
+          <p class="set-sub">Built-in views and local plugins share one view registry. Anything you open becomes a tab you can drag, stack, split (max 3 groups) or detach.</p>
+          <div class="set-group">BUILT-IN VIEWS</div>
+          <div class="set-row"><div class="info"><b>Mail reader</b><small>Conversation body with progressive disclosure and version strip.</small></div><button class="switch on" aria-label="toggle"></button></div>
+          <div class="set-row"><div class="info"><b>Editor</b><small>FIELD_SCHEMA-driven compose / revise form with live spec checks.</small></div><button class="switch on" aria-label="toggle"></button></div>
+          <div class="set-row"><div class="info"><b>Graph</b><small>Agent relationship graph; click a node to open its mail beside the graph.</small></div><button class="switch on" aria-label="toggle"></button></div>
+          <div class="set-row"><div class="info"><b>Timeline</b><small>Swimlane view of version events, replies and permission requests.</small></div><button class="switch on" aria-label="toggle"></button></div>
+          <div class="set-group">PLUGINS</div>
+          <div class="set-row"><div class="info"><b>Decision queue<span class="tagv">local · v1.0</span></b><small>Shows open HUMAN decision_request conversations as actionable cards.</small></div><button class="switch on" aria-label="toggle"></button></div>
+          <div class="set-row"><div class="info"><b>Agent heatmap<span class="tagv">local · v1.0</span></b><small>Message density per agent over the last 12 days.</small></div><button class="switch on" aria-label="toggle"></button></div>
+          <div class="codeblock">dataDir/plugins/&lt;id&gt;/manifest.json
+{ "id": "decision-queue", "views": [{ "key": "decisions", "title": "Decision queue" }] }</div>
+          <div class="set-actions"><button class="ghost" type="button">Open plugins folder</button><button class="ghost" type="button">Reload plugins</button></div>
+        </section>
+
+        <section data-panel="workspace" hidden>
+          <h3 class="set-h">Workspace &amp; behavior</h3>
+          <p class="set-sub">Editor groups follow VS Code rules: 1–3 groups side by side, tabs stack inside a group, empty groups close automatically, and a lone empty group offers to open a view.</p>
+          <div class="set-field"><span>Default preset</span><select><option>Triage</option><option>Explore</option><option>Review</option></select></div>
+          <div class="set-field"><span>Restore tabs on launch</span><select><option>Always</option><option>Last session</option><option>Never</option></select></div>
+          <div class="set-field"><span>Default group by</span><select><option>Time</option><option>Project</option><option>Agent role</option><option>Agent name</option><option>Agent pair</option><option>Kind</option><option>None</option></select></div>
+          <div class="set-field"><span>Default sort</span><select><option>Newest</option><option>Oldest</option><option>Subject</option><option>Version</option><option>Chars</option><option>Pair volume</option></select></div>
+          <div class="set-field"><span>Digest limit</span><select><option>4</option><option>8</option><option>12</option></select></div>
+          <div class="set-field"><span>Refresh interval</span><select><option>5s</option><option>2s</option><option>10s</option><option>Manual</option></select></div>
+          <div class="set-field"><span>Show candidates</span><select><option>Top 3</option><option>Top 1</option><option>Off</option></select></div>
+          <div class="set-field"><span>Confirm delete</span><select><option>Always</option><option>Only non-empty</option></select></div>
+          <div class="set-actions"><button class="ghost" type="button" id="resetLayoutBtn">Reset layout</button></div>
+        </section>
+
+        <section data-panel="about" hidden>
+          <h3 class="set-h">About</h3>
+          <p class="set-sub">agent-bridge v1.0.0 · MIT · local only (127.0.0.1). GUI is another client of the same core as the CLI and MCP server; all writes go through core as HUMAN.</p>
+        </section>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var root = document.documentElement;
+  var $ = function (s, el) { return (el || document).querySelector(s); };
+  var $$ = function (s, el) { return Array.prototype.slice.call((el || document).querySelectorAll(s)); };
+  var pool = document.getElementById('viewPool');
+  var groupsEl = document.getElementById('groups');
+  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+
+  var ICONS = {
+    mail: '<svg viewBox="0 0 16 16" fill="none"><rect x="2" y="3.5" width="12" height="9" rx="1.5" stroke="currentColor"/><path d="M2.5 4.5L8 8.7l5.5-4.2" stroke="currentColor" stroke-linecap="round"/></svg>',
+    graph: '<svg viewBox="0 0 16 16" fill="none"><circle cx="4" cy="5" r="1.8" stroke="currentColor"/><circle cx="12" cy="4" r="1.8" stroke="currentColor"/><circle cx="8" cy="12" r="1.8" stroke="currentColor"/><path d="M5.6 5.7l4.8-.9M4.8 6.6l2.4 3.8M11 5.7l-2.2 4.8" stroke="currentColor" stroke-linecap="round"/></svg>',
+    timeline: '<svg viewBox="0 0 16 16" fill="none"><path d="M3 3v10M3 6h6a2 2 0 0 1 2 2v3" stroke="currentColor" stroke-linecap="round"/><circle cx="3" cy="6" r="1.6" fill="currentColor"/><circle cx="11" cy="11" r="1.6" fill="currentColor"/></svg>',
+    edit: '<svg viewBox="0 0 16 16" fill="none"><path d="M10.8 2.6l2.6 2.6L6 12.6 3 13.4l.8-3z" stroke="currentColor" stroke-linejoin="round"/></svg>',
+    details: '<svg viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="5.5" stroke="currentColor"/><path d="M8 7.2v3.4M8 5.2v.2" stroke="currentColor" stroke-linecap="round"/></svg>',
+    plug: '<svg viewBox="0 0 16 16" fill="none"><path d="M6 2.5v3M10 2.5v3M4 5.5h8v2a4 4 0 0 1-3.2 3.9V13h-1.6v-3.1A4 4 0 0 1 4 7.5z" stroke="currentColor" stroke-linejoin="round"/></svg>',
+    folder: '<svg viewBox="0 0 16 16" fill="none"><path d="M2 5.2A1.3 1.3 0 0 1 3.3 4h2.6l1.2 1.4h5.6A1.3 1.3 0 0 1 14 6.7v5.1a1.3 1.3 0 0 1-1.3 1.2H3.3A1.3 1.3 0 0 1 2 11.8z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg>',
+    funnel: '<svg viewBox="0 0 16 16" fill="none"><path d="M2.4 3.4h11.2l-4.2 5.2v4.1l-2.8 1.3V8.6z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg>',
+    people: '<svg viewBox="0 0 16 16" fill="none"><circle cx="6" cy="6" r="2" stroke="currentColor" stroke-width="1.2"/><path d="M2.4 12.8c.3-2 1.8-3.1 3.6-3.1s3.3 1.1 3.6 3.1" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/><circle cx="11.4" cy="5.6" r="1.6" stroke="currentColor" stroke-width="1.2"/><path d="M11 10c1.5.1 2.7 1.2 3.1 2.9" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>'
+  };
+
+  var DEFS = [
+    { key: 'mail:c164', title: 'Mail · c164', icon: 'mail', kind: 'builtin' },
+    { key: 'edit:c164', title: 'Edit · c164', icon: 'edit', kind: 'builtin' },
+    { key: 'graph', title: 'Graph', icon: 'graph', kind: 'builtin' },
+    { key: 'timeline', title: 'Timeline', icon: 'timeline', kind: 'builtin' },
+    { key: 'details:c164', title: 'Details', icon: 'details', kind: 'builtin' },
+    { key: 'projects', title: 'Projects', icon: 'folder', kind: 'builtin' },
+    { key: 'candidates', title: 'Candidates', icon: 'funnel', kind: 'builtin' },
+    { key: 'agents', title: 'Agents', icon: 'people', kind: 'builtin' },
+    { key: 'plugin:decisions', title: 'Decision queue', icon: 'plug', kind: 'plugin' },
+    { key: 'plugin:heatmap', title: 'Agent heatmap', icon: 'plug', kind: 'plugin' }
+  ];
+  var defByKey = {};
+  DEFS.forEach(function (d) { defByKey[d.key] = d; });
+
+  var CONV = {
+    c164: { short: 'c164', title: '已改首屏与提示：请复测', from: 'studio-dev', to: 'workbuddy', time: '13:22', kind: 'report', kcls: 'k-report', meta: 'agent-bridge · main · audit-doc', body: '结论：体验复审的 5 条建议已处理（含零知识入口说明），27/27 测试通过；3f48 复审通过已阅。<br><br>细节：usage 默认缩到 10 行；missing --as 与 digest empty 两处 hint 补齐；AGENTS.md 首屏砍到 20 行；README 标注受众。' },
+    '0bb1': { short: '0bb1', title: '复审：4 项已闭环；MCP heartbeat 仍可冒名', from: 'workbuddy', to: 'studio-dev', time: '12:57', kind: 'report', kcls: 'k-report', meta: 'agent-bridge · main · audit-doc', body: '结论：4 项均已实测确认修复（25/25 测试通过），但 bridge_heartbeat 仍可改别人的状态。<br><br>细节：固定身份校验只覆盖 mcpActor 路径；heartbeat / ack / register 三处仍是 a.agent 直通。' },
+    '4069': { short: '4069', title: 'perm request: 734e revise', from: 'studio-review', to: 'studio-dev, HUMAN', time: '12:40', kind: 'question', kcls: 'k-question', meta: 'studio · gui/user-view · v0', body: 'Request revise access to c-…734e ("实测：dev 回报").<br>Reason: 校对错别字<br>To grant: bridge grant --conv c-…734e --to studio-review --scope revise --as studio-dev' },
+    cc81: { short: 'cc81', title: '实测：用户视图接口交接', from: 'main', to: 'studio-dev', time: '12:40', kind: 'task', kcls: 'k-task', meta: 'studio · gui/user-view · v0', body: '结论：按 docs/user-view-api.md 实现 serve + GUI。<br><br>细节：先读 docs/handoff-gui.md，不要直接手改 data/。' },
+    '0a2f': { short: '0a2f', title: '候选区实测：给做界面的人', from: 'main', to: '(负责画用户界面的那位)', time: '12:40', kind: 'task', kcls: 'k-task', meta: 'studio · gui/user-view · v0', body: '结论：不知道是谁在做界面，先放候选区。<br><br>细节：如果你是做界面的，show 后 ack --conv <id> 接单。' },
+    '734e': { short: '734e', title: '实测：dev 回报', from: 'studio-dev', to: 'main', time: '12:40', kind: 'report', kcls: 'k-report', meta: 'studio · gui/user-view · v0', body: '结论：接口读完了。<br><br>细节：可以进入实现。（main 是 dev 的 manager；带授权可 revise）' },
+    '9d0a': { short: '9d0a', title: '已核实修复：4 项审查闭环', from: 'studio-dev', to: 'workbuddy', time: '12:53', kind: 'report', kcls: 'k-report', meta: 'agent-bridge · main · audit-doc', body: '结论：4 项均核实成立并已修复，25/25 测试通过。<br><br>细节：BRIDGE_AS 已实现；MCP 补齐 8 个工具共 19 个；create 强制 --from 与 --as 相同；perm 标题与文档对齐。' },
+    'c480': { short: 'c480', title: '已修：MCP 固定身份校验全覆盖', from: 'studio-dev', to: 'workbuddy', time: '13:01', kind: 'report', kcls: 'k-report', meta: 'agent-bridge · main · audit-doc', body: '结论：heartbeat / register / ack 已接入固定身份校验，并纳入 digest / search；26/26 测试通过。<br><br>细节：新增 mcpFixed(explicit, fixedAgent, field)，不一致返回 E_FORBIDDEN。' },
+    'bf3e': { short: 'bf3e', title: 'agent-bridge 文档与实现 4 处偏差', from: 'workbuddy', to: 'studio-dev', time: '12:49', kind: 'report', kcls: 'k-report', meta: 'agent-bridge · main · audit-doc', body: '结论：审阅后有 4 处文档与实现不一致，建议先修 1 与 3。<br><br>细节：BRIDGE_AS 未实现；MCP 缺 8 个工具；--from 可冒充他人；perm 标题文案不符。' },
+    '3f48': { short: '3f48', title: '复审通过：MCP 身份校验闭环', from: 'workbuddy', to: 'studio-dev', time: '13:03', kind: 'report', kcls: 'k-report', meta: 'agent-bridge · main · audit-doc', body: '结论：本轮修复复测通过，两轮审查闭环，无遗留项。<br><br>细节：5 个冒名调用全部 isError=true；省略身份参数路径正常；26/26 测试。' },
+    '18e7': { short: '18e7', title: '体验复审：零知识首屏与提示改进建议', from: 'workbuddy', to: 'studio-dev', time: '13:18', kind: 'report', kcls: 'k-report', meta: 'agent-bridge · main · audit-doc', body: '结论：机制层做得好，短板在首屏文档组织与两处缺失的 next-step hint。<br><br>细节：首屏 7.3KB 过重；missing --as 无 hint、digest empty 缺下一步；4 条建议按收益排序。' },
+    '25ab': { short: '25ab', title: 'npm link 暴露 isMain 静默退出 bug', from: 'workbuddy', to: 'studio-dev', time: '13:35', kind: 'report', kcls: 'k-report', meta: 'agent-bridge · main · audit-doc', body: '结论：4 项已实测闭环；但全局 bridge 命令（npm link）暴露 isMain 在符号链接下判定为 false 的阻塞 bug。<br><br>细节：已用 fs.realpathSync 打 2 行补丁，27/27 测试通过，待确认提交。' }
+  };
+  var PLUGIN_HTML = {
+    'plugin:decisions': '<div class="pane-pad">' +
+      '<div class="kicker">plugin · decision-queue</div><h2 class="pv-title">Decision queue</h2>' +
+      '<p class="pv-sub">Open HUMAN decision requests, contributed by a local plugin through the same view registry as built-ins.</p>' +
+      '<div class="dec-item"><span class="badge"><i class="kdot k-decision"></i>decision_request</span><div><b>是否采用 4K 母版</b><div class="snippet">studio-dev → HUMAN · studio/ep/demo-31s · v1</div></div><button class="ghost">Open</button></div>' +
+      '<div class="dec-item"><span class="badge"><i class="kdot k-decision"></i>decision_request</span><div><b>是否把 GUI 打包进发布</b><div class="snippet">main → HUMAN · agent-bridge/gui/v1 · v1</div></div><button class="ghost">Open</button></div>' +
+      '<p class="pv-note">Plugins live in &lt;dataDir&gt;/plugins/&lt;id&gt;/manifest.json and can contribute views, settings sections and commands. Disable or reload them in Settings → Views &amp; plugins.</p></div>',
+    'plugin:heatmap': '<div class="pane-pad">' +
+      '<div class="kicker">plugin · agent-heatmap</div><h2 class="pv-title">Agent heatmap</h2>' +
+      '<p class="pv-sub">Message density per agent over the last 12 days.</p>' +
+      '<div class="heat">' + (function () { var s = ''; var ops = [.15,.35,.2,.55,.8,.3,.15,.45,.7,.9,.5,.2,.25,.6,.85,.95,.7,.35,.15,.4,.65,.75,.45,.2,.1,.3,.5,.6,.35,.15,.1,.2,.35,.5,.3,.2]; for (var i = 0; i < ops.length; i++) s += '<i style="opacity:' + ops[i] + '"></i>'; return s; })() + '</div>' +
+      '<p class="pv-note">Hover a cell for exact counts. Data comes from snapshot reads via the plugin API — no direct file access.</p></div>'
+  };
+
+  var views = {};
+  function registerStaticPanes() {
+    $$('#viewPool > .pane-view').forEach(function (p) {
+      var k = p.dataset.key; if (!k) return;
+      var d = defByKey[k];
+      views[k] = { title: d ? d.title : k, icon: d ? d.icon : 'mail', pane: p };
+    });
+  }
+  function convKey(short) { return 'mail:' + short; }
+  function ensureView(key) {
+    if (views[key]) return views[key];
+    if (key.indexOf('mail:') === 0) {
+      var short = key.slice(5);
+      var c = CONV[short]; if (!c) return null;
+      var pane = document.createElement('div');
+      pane.className = 'pane-view'; pane.dataset.key = key;
+      pane.innerHTML = '<div class="pane-pad">' +
+        '<div class="kicker">' + c.meta + '</div>' +
+        '<h2 class="pv-title">' + c.title + '</h2>' +
+        '<div class="pv-meta"><b>' + c.from + '</b> → <b>' + c.to + '</b> · ' + c.time + ' <span class="badge"><i class="kdot ' + c.kcls + '"></i>' + c.kind + '</span><span class="badge">v1</span></div>' +
+        '<div class="pv-actions"><button class="ghost js-ack">Ack</button><button class="ghost js-diff">Diff</button><button class="ghost js-reply">Reply</button></div>' +
+        '<div class="pv-body mono">' + c.body + '</div>' +
+        '<div class="inline-diff" hidden><div class="dh">diff preview</div><div class="dl del">- ' + esc(c.title) + '</div><div class="dl add">+ ' + esc(c.title) + '（修订）</div></div>' +
+        '</div>';
+      pool.appendChild(pane);
+      views[key] = { title: 'Mail · ' + short, icon: 'mail', pane: pane };
+      return views[key];
+    }
+    if (PLUGIN_HTML[key]) {
+      var d = defByKey[key];
+      var p2 = document.createElement('div');
+      p2.className = 'pane-view'; p2.dataset.key = key;
+      p2.innerHTML = PLUGIN_HTML[key];
+      pool.appendChild(p2);
+      views[key] = { title: d.title, icon: d.icon, pane: p2 };
+      return views[key];
+    }
+    return null;
+  }
+
+  var gidSeq = 1;
+  function newGid() { return 'g' + (gidSeq++); }
+  var groups = [];
+  var activeGid = null;
+  var presets = [
+    { name: 'Triage', a: 'mail:c164', b: 'edit:c164' },
+    { name: 'Explore', a: 'graph', b: 'details:c164' },
+    { name: 'Review', a: 'timeline', b: 'edit:c164' }
+  ];
+  var presetIdx = 0;
+
+  function findGroup(gid) { for (var i = 0; i < groups.length; i++) if (groups[i].id === gid) return groups[i]; return null; }
+  function findTabGroup(key) { for (var i = 0; i < groups.length; i++) if (groups[i].tabs.indexOf(key) >= 0) return groups[i]; return null; }
+  function cfIndex(gid) { for (var i = 0; i < groups.length; i++) if (groups[i].id === gid) return i; return -1; }
+
+  function normalizeGroups() {
+    var nonEmpty = groups.filter(function (g) { return g.tabs.length > 0; });
+    if (nonEmpty.length === 0) {
+      var gid = groups[0] ? groups[0].id : newGid();
+      groups = [{ id: gid, tabs: [], active: null }];
+    } else {
+      groups = nonEmpty;
+      groups.forEach(function (g) { if (g.active && g.tabs.indexOf(g.active) < 0) g.active = g.tabs[0] || null; if (!g.active && g.tabs.length) g.active = g.tabs[0]; });
+    }
+    if (groups.length > 3) {
+      var extra = groups.splice(3);
+      extra.forEach(function (g) { groups[2].tabs = groups[2].tabs.concat(g.tabs); groups[2].size = (groups[2].size || 1) + (g.size || 1); });
+    }
+    if (groups.length === 1) groups[0].size = 1;
+    if (!findGroup(activeGid) && groups.length) activeGid = groups[0].id;
+  }
+
+  function emptyHtml(gid) {
+    var btns = DEFS.map(function (d) {
+      return '<button class="ghost eg-open" data-key="' + d.key + '" data-gid="' + gid + '">' + esc(d.title) + '</button>';
+    }).join('');
+    return '<div class="empty-group">' +
+      '<div class="eg-title">No open tabs</div>' +
+      '<p class="eg-sub">Open a view in this group:</p>' +
+      '<div class="eg-actions">' + btns + '</div>' +
+      '<div class="tip">Drag tabs to reorder or stack · drag to a group edge to split (max 3) · drag outside to detach</div>' +
+      '</div>';
+  }
+
+  function render() {
+    Object.keys(views).forEach(function (k) {
+      var p = views[k].pane;
+      if (p.parentNode !== pool && !(p.parentNode && p.parentNode.classList && p.parentNode.classList.contains('group-body'))) pool.appendChild(p);
+    });
+    groupsEl.innerHTML = '';
+    groups.forEach(function (g, gi) {
+      var el = document.createElement('div');
+      el.className = 'editor-group'; el.dataset.gid = g.id;
+      el.style.flex = (g.size || 1) + ' 1 0';
+      var strip = document.createElement('div');
+      strip.className = 'tabstrip'; strip.dataset.gid = g.id;
+      g.tabs.forEach(function (key) {
+        var v = views[key]; if (!v) return;
+        var t = document.createElement('button');
+        t.className = 'vtab' + (key === g.active ? ' on' : '') + (views[key].priority ? ' priority' : '');
+        t.dataset.key = key; t.dataset.gid = g.id;
+        t.setAttribute('draggable', 'true');
+        t.title = v.title + (views[key].priority ? ' — priority tab (opened from Inbox)' : '') + ' — drag to reorder, stack, split or detach';
+        t.innerHTML = '<span class="ti">' + ICONS[v.icon] + '</span><span class="tx">' + esc(v.title) + '</span><span class="x" title="Close">×</span>';
+        strip.appendChild(t);
+      });
+      strip.insertAdjacentHTML('beforeend',
+        '<span class="spacer"></span>' +
+        '<button class="add" data-gid="' + g.id + '" title="Open view"><svg viewBox="0 0 12 12" fill="none"><path d="M6 2v8M2 6h8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></button>' +
+        '<button class="tool" data-gid="' + g.id + '" title="Split with a view on the right"><svg viewBox="0 0 16 16" fill="none"><rect x="2" y="3" width="12" height="10" rx="1.5" stroke="currentColor"/><path d="M8 3v10" stroke="currentColor"/></svg></button>' +
+        '<span class="tab-line"></span>');
+      var body = document.createElement('div');
+      body.className = 'group-body'; body.dataset.gid = g.id;
+      if (!g.tabs.length) {
+        body.innerHTML = emptyHtml(g.id);
+      } else {
+        if (!g.active || g.tabs.indexOf(g.active) < 0) g.active = g.tabs[0];
+        g.tabs.forEach(function (key) {
+          var v = views[key]; if (!v) return;
+          v.pane.classList.toggle('on', key === g.active);
+          body.appendChild(v.pane);
+        });
+      }
+      var overlay = document.createElement('div');
+      overlay.className = 'drop-overlay';
+      el.appendChild(strip); el.appendChild(body); el.appendChild(overlay);
+      groupsEl.appendChild(el);
+      if (gi < groups.length - 1) {
+        var rz = document.createElement('div');
+        rz.className = 'group-resizer'; rz.dataset.left = g.id; rz.dataset.right = groups[gi + 1].id;
+        rz.title = 'Drag to resize groups · double-click to equalize';
+        groupsEl.appendChild(rz);
+      }
+    });
+    var sm = document.getElementById('statusMid');
+    if (sm) sm.textContent = '4 agents · 11 conversations · ' + groups.length + (groups.length === 1 ? ' group' : ' groups');
+  }
+
+  function activate(gid, key) {
+    var g = findGroup(gid); if (!g || g.tabs.indexOf(key) < 0) return;
+    g.active = key; activeGid = gid; render();
+  }
+  function detachTab(drag) {
+    var g = findGroup(drag.fromGid); if (!g) return;
+    var i = g.tabs.indexOf(drag.key); if (i < 0) return;
+    g.tabs.splice(i, 1);
+    if (g.active === drag.key) g.active = g.tabs[Math.min(i, g.tabs.length - 1)] || null;
+  }
+  function closeTab(gid, key) {
+    var g = findGroup(gid); if (!g) return;
+    var i = g.tabs.indexOf(key); if (i < 0) return;
+    g.tabs.splice(i, 1);
+    if (g.active === key) g.active = g.tabs[Math.min(i, g.tabs.length - 1)] || null;
+    normalizeGroups(); render();
+  }
+  function openView(key, opts) {
+    opts = opts || {};
+    if (!ensureView(key)) return;
+    views[key].priority = false;
+    var existing = findTabGroup(key);
+    if (existing) { existing.active = key; activeGid = existing.id; render(); return; }
+    if (opts.split) {
+      var baseIdx = opts.gid ? cfIndex(opts.gid) : cfIndex(activeGid);
+      if (baseIdx < 0) baseIdx = groups.length - 1;
+      if (groups.length >= 3) {
+        var gLast = groups[groups.length - 1];
+        gLast.tabs.push(key); gLast.active = key;
+      } else {
+        var ng = { id: newGid(), tabs: [key], active: key };
+        groups.splice(baseIdx + 1, 0, ng);
+      }
+      activeGid = findTabGroup(key).id;
+      render(); return;
+    }
+    var g = findGroup(opts.gid) || findGroup(activeGid) || groups[groups.length - 1];
+    if (!g) { g = { id: newGid(), tabs: [], active: null }; groups.push(g); }
+    g.tabs.push(key); g.active = key; activeGid = g.id;
+    normalizeGroups(); render();
+  }
+  function applyPreset(p) {
+    groups = [
+      { id: newGid(), tabs: ['mail:c164', 'graph', 'timeline'], active: p.a },
+      { id: newGid(), tabs: ['edit:c164', 'details:c164'], active: p.b }
+    ];
+    activeGid = groups[0].id;
+    render();
+  }
+
+  function openMailBeside(fromKey, short) {
+    var key = convKey(short);
+    if (!ensureView(key)) return;
+    views[key].priority = false;
+    var existing = findTabGroup(key);
+    if (existing) { existing.active = key; activeGid = existing.id; render(); return; }
+    var fromGroup = findTabGroup(fromKey);
+    var idx = fromGroup ? cfIndex(fromGroup.id) : -1;
+    var targetId = null;
+    if (idx >= 0) {
+      if (groups[idx + 1]) targetId = groups[idx + 1].id;
+      else if (groups.length < 3) {
+        var ng = { id: newGid(), tabs: [], active: null };
+        groups.splice(idx + 1, 0, ng);
+        targetId = ng.id;
+      } else targetId = groups[groups.length - 1].id;
+    } else if (groups.length < 3) {
+      var ng2 = { id: newGid(), tabs: [], active: null };
+      groups.push(ng2); targetId = ng2.id;
+    } else targetId = groups[groups.length - 1].id;
+    var g = findGroup(targetId);
+    if (!g) g = groups[groups.length - 1];
+    g.tabs.push(key); g.active = key; activeGid = g.id;
+    normalizeGroups(); render();
+  }
+  function openNodeMail(short) { openMailBeside('graph', short); }
+
+  // Clicking a mail card in Inbox: add a priority tab to the current (active) group.
+  // New tab is inserted first and becomes active; if that mail already has a tab, focus it instead.
+  function openInboxMail(convId) {
+    var short = String(convId || '').split('-').pop();
+    var key = convKey(short);
+    if (!ensureView(key)) return;
+    var existing = findTabGroup(key);
+    if (existing) {
+      existing.active = key; activeGid = existing.id; render();
+      var tabEl = groupsEl.querySelector('.vtab[data-key="' + key + '"]');
+      if (tabEl) tabEl.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      return;
+    }
+    var g = findGroup(activeGid) || groups[groups.length - 1] || groups[0];
+    if (!g) { g = { id: newGid(), tabs: [], active: null }; groups.push(g); }
+    views[key].priority = true;
+    g.tabs.unshift(key);
+    g.active = key;
+    activeGid = g.id;
+    normalizeGroups(); render();
+    var tabEl2 = groupsEl.querySelector('.vtab[data-key="' + key + '"]');
+    if (tabEl2) tabEl2.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+
+  document.addEventListener('click', function (e) {
+    var tab = e.target.closest('.vtab');
+    if (tab) {
+      var gid = tab.closest('.editor-group').dataset.gid;
+      activeGid = gid;
+      if (e.target.closest('.x')) { closeTab(gid, tab.dataset.key); return; }
+      activate(gid, tab.dataset.key); return;
+    }
+    var addBtn = e.target.closest('.tabstrip .add') || e.target.closest('.tabstrip .tool');
+    if (addBtn) {
+      e.stopPropagation();
+      openViewMenu(addBtn.dataset.gid, addBtn.classList.contains('tool') ? 'split' : 'open', addBtn);
+      return;
+    }
+    var egBtn = e.target.closest('.eg-open');
+    if (egBtn) {
+      var gid2 = egBtn.closest('.editor-group').dataset.gid;
+      openView(egBtn.dataset.key, { gid: gid2 }); return;
+    }
+    var grp = e.target.closest('.editor-group');
+    if (grp) activeGid = grp.dataset.gid;
+  });
+
+  var viewMenu = document.getElementById('viewMenu');
+  function closeViewMenu() { viewMenu.hidden = true; }
+  function openViewMenu(gid, mode, anchor) {
+    var rect = anchor.getBoundingClientRect();
+    viewMenu.innerHTML = '<div class="vm-head">' + (mode === 'split' ? 'Open in a new group on the right' : 'Open in this group') + '</div>' +
+      DEFS.map(function (d, i) {
+        return '<button data-vidx="' + i + '">' + ICONS[d.icon] + '<span>' + esc(d.title) + '</span>' + (d.kind === 'plugin' ? '<small>plugin</small>' : '') + '</button>';
+      }).join('');
+    viewMenu.dataset.gid = gid; viewMenu.dataset.mode = mode;
+    viewMenu.style.left = Math.min(rect.left, window.innerWidth - 220) + 'px';
+    viewMenu.style.top = (rect.bottom + 4) + 'px';
+    viewMenu.hidden = false;
+  }
+  document.addEventListener('click', function (e) {
+    var item = e.target.closest('#viewMenu button');
+    if (item) {
+      var d = DEFS[Number(item.dataset.vidx)];
+      var gid = viewMenu.dataset.gid, mode = viewMenu.dataset.mode;
+      closeViewMenu();
+      openView(d.key, { gid: gid, split: mode === 'split' });
+      return;
+    }
+    if (!viewMenu.hidden && !e.target.closest('#viewMenu') && !e.target.closest('.tabstrip .add') && !e.target.closest('.tabstrip .tool')) closeViewMenu();
+  });
+
+  var dragState = null;
+  var lastDrop = null;
+
+  document.addEventListener('dragstart', function (e) {
+    var tab = e.target.closest && e.target.closest('.vtab');
+    if (!tab) return;
+    var gid = tab.closest('.editor-group').dataset.gid;
+    var g = findGroup(gid);
+    dragState = { key: tab.dataset.key, fromGid: gid, fromIndex: g ? g.tabs.indexOf(tab.dataset.key) : 0 };
+    try { e.dataTransfer.setData('text/plain', dragState.key); e.dataTransfer.effectAllowed = 'move'; } catch (err) {}
+    tab.classList.add('dragging');
+  });
+  document.addEventListener('dragend', function () { dragState = null; lastDrop = null; clearDragUI(); });
+
+  function computeDrop(e) {
+    var wb = document.getElementById('workbench');
+    var gEl = e.target.closest ? e.target.closest('.editor-group') : null;
+    if (!gEl || !wb.contains(gEl)) return { kind: 'new' };
+    var gid = gEl.dataset.gid;
+    var rect = gEl.getBoundingClientRect();
+    var strip = gEl.querySelector('.tabstrip');
+    var srect = strip.getBoundingClientRect();
+    if (e.clientY <= srect.bottom + 2) {
+      var tabs = $$('.vtab', strip);
+      var idx = 0;
+      for (var i = 0; i < tabs.length; i++) {
+        var r = tabs[i].getBoundingClientRect();
+        if (e.clientX > r.left + r.width / 2) idx = i + 1;
+      }
+      var lineX = idx < tabs.length ? tabs[idx].getBoundingClientRect().left : (tabs.length ? tabs[tabs.length - 1].getBoundingClientRect().right : srect.left + 8);
+      return { kind: 'tabs', gid: gid, index: idx, lineX: lineX - srect.left };
+    }
+    var x = e.clientX - rect.left;
+    var canSplit = groups.length < 3;
+    if (canSplit && x < rect.width * 0.22) return { kind: 'group', gid: gid, zone: 'left' };
+    if (canSplit && x > rect.width * 0.78) return { kind: 'group', gid: gid, zone: 'right' };
+    return { kind: 'group', gid: gid, zone: 'center' };
+  }
+  function clearDragUI() {
+    $$('.editor-group').forEach(function (el) { el.classList.remove('drag-left', 'drag-right', 'drag-center'); });
+    $$('.tab-line').forEach(function (l) { l.style.display = 'none'; });
+    document.getElementById('newGroupHint').hidden = true;
+  }
+  function paintDrop(t) {
+    clearDragUI();
+    if (!t) return;
+    if (t.kind === 'new') { document.getElementById('newGroupHint').hidden = false; return; }
+    var gEl = groupsEl.querySelector('.editor-group[data-gid="' + t.gid + '"]');
+    if (!gEl) return;
+    if (t.kind === 'tabs') {
+      var line = gEl.querySelector('.tab-line');
+      if (line) { line.style.left = t.lineX + 'px'; line.style.display = 'block'; }
+      return;
+    }
+    gEl.classList.add('drag-' + t.zone);
+  }
+  document.addEventListener('dragover', function (e) {
+    if (!dragState) return;
+    var wb = document.getElementById('workbench');
+    var inWb = wb.contains(e.target) || e.target === wb;
+    if (!inWb) { lastDrop = { kind: 'new' }; paintDrop(lastDrop); return; }
+    e.preventDefault();
+    try { e.dataTransfer.dropEffect = 'move'; } catch (err) {}
+    lastDrop = computeDrop(e);
+    paintDrop(lastDrop);
+  });
+  document.addEventListener('drop', function (e) {
+    if (!dragState) return;
+    e.preventDefault();
+    var t = lastDrop || computeDrop(e);
+    performDrop(dragState, t);
+    dragState = null; lastDrop = null; clearDragUI();
+  });
+
+  function performDrop(drag, t) {
+    if (!t) return;
+    if (t.kind === 'new') {
+      if (groups.length >= 3) {
+        var srcG = findGroup(drag.fromGid);
+        if (!srcG) return;
+        if (srcG.id === groups[groups.length - 1].id) return;
+        detachTab(drag);
+        var last = groups[groups.length - 1];
+        last.tabs.push(drag.key); last.active = drag.key; activeGid = last.id;
+        normalizeGroups(); render(); return;
+      }
+      detachTab(drag);
+      var ng = { id: newGid(), tabs: [drag.key], active: drag.key };
+      groups.push(ng); activeGid = ng.id;
+      normalizeGroups(); render(); return;
+    }
+    if (t.kind === 'tabs') {
+      var same = t.gid === drag.fromGid;
+      detachTab(drag);
+      var g = findGroup(t.gid);
+      if (!g) { normalizeGroups(); render(); return; }
+      var idx = t.index;
+      if (same && drag.fromIndex < t.index) idx -= 1;
+      idx = Math.max(0, Math.min(idx, g.tabs.length));
+      g.tabs.splice(idx, 0, drag.key); g.active = drag.key; activeGid = g.id;
+      normalizeGroups(); render(); return;
+    }
+    if (t.zone === 'center') {
+      detachTab(drag);
+      var g2 = findGroup(t.gid);
+      if (g2) { g2.tabs.push(drag.key); g2.active = drag.key; activeGid = g2.id; }
+      normalizeGroups(); render(); return;
+    }
+    if (groups.length >= 3) {
+      detachTab(drag);
+      var g3 = findGroup(t.gid);
+      if (g3) { g3.tabs.push(drag.key); g3.active = drag.key; activeGid = g3.id; }
+      normalizeGroups(); render(); return;
+    }
+    if (!findGroup(t.gid)) { normalizeGroups(); render(); return; }
+    detachTab(drag);
+    var tg = findGroup(t.gid);
+    if (!tg) tg = groups[0];
+    var pos = groups.indexOf(tg);
+    var ng2 = { id: newGid(), tabs: [drag.key], active: drag.key };
+    groups.splice(t.zone === 'left' ? pos : pos + 1, 0, ng2);
+    activeGid = ng2.id;
+    normalizeGroups(); render();
+  }
+
+  document.addEventListener('click', function (e) {
+    var node = e.target.closest && e.target.closest('.gnode');
+    if (node) { openMailBeside('graph', node.dataset.conv); return; }
+    var pt = e.target.closest && e.target.closest('.tpoint');
+    if (pt) { openMailBeside('timeline', pt.dataset.conv); }
+  });
+  document.addEventListener('click', function (e) {
+    var ack = e.target.closest('.js-ack');
+    if (ack) { var on = ack.classList.toggle('done'); ack.textContent = on ? 'Acked ✓' : 'Ack'; return; }
+    var diff = e.target.closest('.js-diff');
+    if (diff) { var pane = diff.closest('.pane-view'); var d = pane && pane.querySelector('.inline-diff'); if (d) d.hidden = !d.hidden; return; }
+    var reply = e.target.closest('.js-reply');
+    if (reply) {
+      var g = reply.closest('.editor-group');
+      var gid = g ? g.dataset.gid : activeGid;
+      openView('edit:c164', { gid: gid });
+      return;
+    }
+  });
+
+  var sidebar = document.getElementById('sidebar');
+  var activeSection = 'inbox';
+  function setSidebar(section, show) {
+    sidebar.classList.toggle('hidden', !show);
+    $$('.abtn[data-section]').forEach(function (b) { b.classList.toggle('on', show && b.dataset.section === section); });
+    if (show) {
+      activeSection = section;
+      $$('.side-panel').forEach(function (p) { p.hidden = p.id !== 'side-' + section; });
+    }
+  }
+  var settingsModal = document.getElementById('settingsModal');
+  document.getElementById('activityBar').addEventListener('click', function (e) {
+    var b = e.target.closest('.abtn'); if (!b) return;
+    if (b.id === 'abSettings') { settingsModal.hidden = false; return; }
+    var sec = b.dataset.section;
+    if (!sidebar.classList.contains('hidden') && activeSection === sec) setSidebar(sec, false);
+    else setSidebar(sec, true);
+  });
+  sidebar.addEventListener('click', function (e) {
+    var btn = e.target.closest('.sv-open');
+    if (btn) openView(btn.dataset.key, { gid: activeGid || (groups[groups.length - 1] || {}).id });
+  });
+  document.addEventListener('keydown', function (e) {
+    if ((e.ctrlKey || e.metaKey) && e.key && e.key.toLowerCase() === 'b') {
+      e.preventDefault();
+      if (sidebar.classList.contains('hidden')) setSidebar(activeSection, true); else setSidebar(activeSection, false);
+    }
+  });
+
+  var presetBtn = document.getElementById('presetBtn');
+  var presetName = document.getElementById('presetName');
+  presetBtn.addEventListener('click', function () {
+    presetIdx = (presetIdx + 1) % presets.length;
+    presetName.textContent = presets[presetIdx].name;
+    applyPreset(presets[presetIdx]);
+  });
+
+  var list = document.getElementById('mailList');
+  var rows = $$('.row', list);
+  var bulkBar = document.getElementById('bulkBar');
+  var bulkCount = document.getElementById('bulkCount');
+  function refreshBulk() {
+    var checked = rows.filter(function (r) { return r.classList.contains('checked'); });
+    bulkBar.classList.toggle('show', checked.length > 0);
+    list.classList.toggle('selecting', checked.length > 0);
+    $$('.chk', list).forEach(function (c) { var r = c.closest('.row'); c.setAttribute('aria-checked', r.classList.contains('checked') ? 'true' : 'false'); });
+    bulkCount.textContent = checked.length + ' selected';
+  }
+  rows.forEach(function (row) {
+    row.addEventListener('click', function (e) {
+      if (e.target.closest('.chk')) return;
+      rows.forEach(function (r) { r.classList.remove('active'); });
+      row.classList.add('active');
+      openInboxMail(row.dataset.id);
+    });
+    var chk = $('.chk', row);
+    if (chk) chk.addEventListener('click', function (e) { e.stopPropagation(); row.classList.toggle('checked'); refreshBulk(); });
+  });
+  document.getElementById('invertBtn').addEventListener('click', function () {
+    rows.forEach(function (r) { r.classList.toggle('checked', !r.classList.contains('checked')); });
+    refreshBulk();
+  });
+
+  function bindCount(id, which) {
+    var el = document.getElementById(id);
+    var out = document.querySelector('[data-count="' + which + '"]');
+    if (!el || !out) return;
+    var limit = Number(out.dataset.limit);
+    var update = function () { var n = Array.from(el.value).length; out.textContent = n + ' / ' + limit; out.classList.toggle('over', n > limit); };
+    el.addEventListener('input', update); update();
+  }
+  bindCount('fSubject', 'subject');
+  bindCount('fBody', 'body');
+
+  var pop = document.getElementById('themePop');
+  var themeBtn = document.getElementById('themeBtn');
+  themeBtn.addEventListener('click', function (e) { e.stopPropagation(); pop.hidden = !pop.hidden; });
+  document.addEventListener('click', function (e) { if (!pop.hidden && !pop.contains(e.target) && !themeBtn.contains(e.target)) pop.hidden = true; });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { pop.hidden = true; closeViewMenu(); closeSettings(); } });
+
+  var PRESETS = {
+    midnight: { name: 'Midnight', mode: 'dark', accent: '#d97757', bg: '#111110', panel: '#161615', ink: '#f3eee7' },
+    paper: { name: 'Paper', mode: 'light', accent: '#2f6fed', bg: '#f2ede4', panel: '#faf7f1', ink: '#2b2722' },
+    graphite: { name: 'Graphite', mode: 'dark', accent: '#7aa2e3', bg: '#0f1114', panel: '#14171b', ink: '#e9edf2' }
+  };
+  var VAR_NAMES = ['--accent', '--bg', '--panel', '--panel2', '--elev', '--border', '--border2', '--ink'];
+  var themeCards = document.getElementById('themeCards');
+  var addCard = document.getElementById('addThemeCard');
+  var editor = document.getElementById('themeEditor');
+  var teName = document.getElementById('teName');
+  var inputs = { accent: document.getElementById('cAccent'), bg: document.getElementById('cBg'), panel: document.getElementById('cPanel'), ink: document.getElementById('cInk') };
+  var sHue = document.getElementById('sHue'), sTint = document.getElementById('sTint');
+  var vHue = document.getElementById('vHue'), vTint = document.getElementById('vTint');
+  var segBase = document.getElementById('segBase');
+  var themeStatus = document.getElementById('themeStatus');
+  var customThemes = [];
+  var active = { kind: 'preset', id: 'midnight' };
+  var editorBase = 'dark';
+
+  function clearInline() { VAR_NAMES.forEach(function (v) { root.style.removeProperty(v); }); }
+  function setStatus() {
+    var name = active.kind === 'preset' ? PRESETS[active.id].name : active.name;
+    themeStatus.textContent = 'theme ' + String(name).toLowerCase() + (customThemes.length ? ' · custom ' + customThemes.length : '');
+  }
+  function markCards() {
+    $$('.tcard', themeCards).forEach(function (c) {
+      if (!c.dataset.pick && !c.dataset.customId) return;
+      var on = active.kind === 'preset' ? c.dataset.pick === active.id : c.dataset.customId === active.id;
+      c.classList.toggle('on', on);
+    });
+  }
+  function applyPresetTheme(id) { clearInline(); root.dataset.theme = id; active = { kind: 'preset', id: id }; markCards(); setStatus(); }
+  function applyCustom(id) {
+    var t = null; customThemes.forEach(function (x) { if (x.id === id) t = x; });
+    if (!t) return;
+    clearInline(); root.dataset.theme = t.mode === 'light' ? 'paper' : 'midnight';
+    Object.keys(t.vars).forEach(function (k) { root.style.setProperty(k, t.vars[k]); });
+    active = { kind: 'custom', id: id, name: t.name };
+    markCards(); setStatus();
+  }
+  function syncInputsFrom(obj) { inputs.accent.value = obj.accent; inputs.bg.value = obj.bg; inputs.panel.value = obj.panel; inputs.ink.value = obj.ink; }
+  function hexToHsl(hex) {
+    var r = parseInt(hex.slice(1, 3), 16) / 255, g = parseInt(hex.slice(3, 5), 16) / 255, b = parseInt(hex.slice(5, 7), 16) / 255;
+    var mx = Math.max(r, g, b), mn = Math.min(r, g, b), h = 0, s = 0, l = (mx + mn) / 2;
+    if (mx !== mn) {
+      var d = mx - mn; s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn);
+      if (mx === r) h = (g - b) / d + (g < b ? 6 : 0); else if (mx === g) h = (b - r) / d + 2; else h = (r - g) / d + 4;
+      h *= 60;
+    }
+    return { h: Math.round(h), s: Math.round(s * 100), l: Math.round(l * 100) };
+  }
+  function hslToHex(h, s, l) {
+    s /= 100; l /= 100;
+    var k = function (n) { return (n + h / 30) % 12; };
+    var a = s * Math.min(l, 1 - l);
+    var f = function (n) { var c = l - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1)); return Math.round(255 * c).toString(16).padStart(2, '0'); };
+    return '#' + f(0) + f(8) + f(4);
+  }
+  function previewEditor() {
+    clearInline();
+    root.dataset.theme = editorBase === 'light' ? 'paper' : 'midnight';
+    root.style.setProperty('--accent', inputs.accent.value);
+    root.style.setProperty('--accent-soft', 'color-mix(in srgb, ' + inputs.accent.value + ' 13%, transparent)');
+    root.style.setProperty('--ink', inputs.ink.value);
+    var tintH = sTint.value;
+    var L = editorBase === 'light' ? [93, 97, 94, 99.5, 88, 82] : [5.5, 8, 10, 12.5, 14.5, 20];
+    var keys = ['--bg', '--panel', '--panel2', '--elev', '--border', '--border2'];
+    keys.forEach(function (k, i) { var sat = (k === '--border' || k === '--border2') ? 10 : 9; root.style.setProperty(k, 'hsl(' + tintH + ' ' + sat + '% ' + L[i] + '%)'); });
+    vHue.textContent = sHue.value + '°'; vTint.textContent = tintH + '°';
+    themeStatus.textContent = 'theme ' + (teName.value.trim() || 'custom') + ' · preview';
+  }
+  function openEditor() {
+    editor.hidden = false; addCard.classList.add('on');
+    var base = active.kind === 'preset' ? PRESETS[active.id] : null;
+    var curCustom = active.kind === 'custom' ? customThemes.filter(function (x) { return x.id === active.id; })[0] : null;
+    var src = base || curCustom || PRESETS.midnight;
+    editorBase = base ? base.mode : (curCustom ? curCustom.mode : 'dark');
+    syncInputsFrom({ accent: src.accent || '#d97757', bg: src.bg || '#111110', panel: src.panel || '#161615', ink: src.ink || '#f3eee7' });
+    $$('button', segBase).forEach(function (b) { b.classList.toggle('on', b.dataset.base === editorBase); });
+    sHue.value = hexToHsl(inputs.accent.value).h || 18;
+    sTint.value = hexToHsl(inputs.bg.value).h || 30;
+    vHue.textContent = sHue.value + '°'; vTint.textContent = sTint.value + '°';
+    teName.value = '';
+  }
+  function closeEditor(restore) {
+    editor.hidden = true; addCard.classList.remove('on');
+    if (restore) { if (active.kind === 'preset') applyPresetTheme(active.id); else applyCustom(active.id); }
+  }
+  themeCards.addEventListener('click', function (e) {
+    var c = e.target.closest('.tcard'); if (!c || c === addCard) return;
+    if (c.dataset.pick) { closeEditor(false); applyPresetTheme(c.dataset.pick); syncInputsFrom(PRESETS[c.dataset.pick]); }
+    else if (c.dataset.customId) { closeEditor(false); applyCustom(c.dataset.customId); }
+  });
+  addCard.addEventListener('click', function (e) { e.stopPropagation(); openEditor(); });
+  Object.keys(inputs).forEach(function (k) { inputs[k].addEventListener('input', previewEditor); });
+  sHue.addEventListener('input', function () { inputs.accent.value = hslToHex(Number(sHue.value), 62, 58); previewEditor(); });
+  sTint.addEventListener('input', previewEditor);
+  segBase.addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    editorBase = b.dataset.base;
+    $$('button', segBase).forEach(function (x) { x.classList.toggle('on', x === b); });
+    previewEditor();
+  });
+  teName.addEventListener('input', previewEditor);
+  document.getElementById('cancelTheme').addEventListener('click', function () { closeEditor(true); });
+  document.getElementById('saveTheme').addEventListener('click', function () {
+    var name = teName.value.trim() || ('Custom ' + (customThemes.length + 1));
+    var id = 'custom-' + Date.now();
+    var vars = { '--accent': inputs.accent.value, '--bg': root.style.getPropertyValue('--bg').trim(), '--panel': root.style.getPropertyValue('--panel').trim(), '--panel2': root.style.getPropertyValue('--panel2').trim(), '--elev': root.style.getPropertyValue('--elev').trim(), '--border': root.style.getPropertyValue('--border').trim(), '--border2': root.style.getPropertyValue('--border2').trim(), '--ink': inputs.ink.value };
+    customThemes.push({ id: id, name: name, mode: editorBase, accent: inputs.accent.value, bg: inputs.bg.value, panel: inputs.panel.value, ink: inputs.ink.value, vars: vars });
+    var card = document.createElement('button');
+    card.className = 'tcard'; card.dataset.customId = id; card.title = name + ' · custom ' + editorBase;
+    card.innerHTML = '<span class="swatch"><i style="background:' + inputs.bg.value + '"></i><i style="background:' + inputs.panel.value + '"></i><i style="background:' + inputs.accent.value + '"></i></span><span class="tname">' + esc(name) + '</span><span class="tmode">custom · ' + editorBase + '</span>';
+    themeCards.insertBefore(card, addCard);
+    editor.hidden = true; addCard.classList.remove('on');
+    applyCustom(id);
+  });
+  syncInputsFrom(PRESETS.midnight);
+  markCards(); setStatus();
+
+  var settingsBtn = document.getElementById('settingsBtn');
+  function closeSettings() { settingsModal.hidden = true; }
+  settingsBtn.addEventListener('click', function () { settingsModal.hidden = false; });
+  document.getElementById('abSettings').addEventListener('click', function () { settingsModal.hidden = false; });
+  document.getElementById('closeSettings').addEventListener('click', closeSettings);
+  settingsModal.addEventListener('mousedown', function (e) { if (e.target === settingsModal) closeSettings(); });
+  document.getElementById('setNav').addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    $$('#setNav button').forEach(function (x) { x.classList.toggle('on', x === b); });
+    $$('.set-content section').forEach(function (s) { s.hidden = s.dataset.panel !== b.dataset.set; });
+  });
+  settingsModal.addEventListener('click', function (e) {
+    var sw = e.target.closest('.switch'); if (sw) { sw.classList.toggle('on'); return; }
+    if (e.target.closest('#resetLayoutBtn')) {
+      settingsModal.hidden = true; presetIdx = 0; presetName.textContent = 'Triage';
+      applyPreset(presets[0]);
+    }
+  });
+
+  /* ---------- extra settings: typography, candidate ranking ---------- */
+  var setUiFs = document.getElementById('setUiFs'), vUiFs = document.getElementById('vUiFs');
+  var setBodyFs = document.getElementById('setBodyFs'), vBodyFs = document.getElementById('vBodyFs');
+  var setLh = document.getElementById('setLh'), vLh = document.getElementById('vLh');
+  var setBodyFont = document.getElementById('setBodyFont');
+  if (setUiFs) setUiFs.addEventListener('input', function () { root.style.setProperty('--ui-fs', setUiFs.value + 'px'); vUiFs.textContent = setUiFs.value + 'px'; });
+  if (setBodyFs) setBodyFs.addEventListener('input', function () { root.style.setProperty('--body-fs', setBodyFs.value + 'px'); vBodyFs.textContent = setBodyFs.value + 'px'; });
+  if (setLh) setLh.addEventListener('input', function () { root.style.setProperty('--body-lh', setLh.value); vLh.textContent = setLh.value; });
+  if (setBodyFont) setBodyFont.addEventListener('change', function () { document.body.classList.toggle('body-sans', setBodyFont.selectedIndex === 1); });
+  var resetTypoBtn = document.getElementById('resetTypoBtn');
+  if (resetTypoBtn) resetTypoBtn.addEventListener('click', function () {
+    setUiFs.value = 13; setBodyFs.value = 13; setLh.value = 1.72; setBodyFont.selectedIndex = 0;
+    root.style.removeProperty('--ui-fs'); root.style.removeProperty('--body-fs'); root.style.removeProperty('--body-lh');
+    document.body.classList.remove('body-sans');
+    vUiFs.textContent = '13px'; vBodyFs.textContent = '13px'; vLh.textContent = '1.72';
+  });
+
+  var candExpr = document.getElementById('candExpr');
+  var candErr = document.getElementById('candErr');
+  var candPreview = document.getElementById('candPreview');
+  var wCtx = document.getElementById('wCtx'), wMen = document.getElementById('wMen'), wRec = document.getElementById('wRec');
+  var wCtxV = document.getElementById('wCtxV'), wMenV = document.getElementById('wMenV'), wRecV = document.getElementById('wRecV');
+  var candFloor = document.getElementById('candFloor'), candTop = document.getElementById('candTop');
+  var candHalf = document.getElementById('candHalf'), vHalf = document.getElementById('vHalf');
+  var CAND_DEFAULT = { expr: '0.60 * context + 0.25 * mention + 0.15 * recency', wc: 0.6, wm: 0.25, wr: 0.15, floor: 0.3, top: 3, half: 72 };
+  var SAMPLES = [
+    { name: 'A · exact context match', short: '0a2f', context: 1, mention: 0, ageH: 1 },
+    { name: 'B · partial context match', short: 'c40e', context: 0.67, mention: 0, ageH: 26 },
+    { name: 'C · mentioned by role', short: 'b8d1', context: 0.33, mention: 0.6, ageH: 40 }
+  ];
+  function buildCandFn(expr) {
+    if (!/^[0-9a-zA-Z_+\-*/()., \t]+$/.test(expr)) throw new Error('unsupported characters');
+    var fn = new Function('context', 'mention', 'recency', 'min', 'max', 'abs', 'pow', 'exp', 'log', 'return (' + expr + ');');
+    var probe = fn(0.5, 0.5, 0.5, Math.min, Math.max, Math.abs, Math.pow, Math.exp, Math.log);
+    if (typeof probe !== 'number' || !isFinite(probe)) throw new Error('expression must evaluate to a finite number');
+    return fn;
+  }
+  function renderCand() {
+    var expr = candExpr.value.trim();
+    var fn = null, err = '';
+    try { fn = buildCandFn(expr); } catch (e) { err = 'Invalid expression (' + e.message + ') — preview falls back to default weights.'; }
+    candErr.textContent = err;
+    candErr.style.color = err ? 'var(--danger)' : 'var(--faint)';
+    if (!err) candErr.textContent = 'Expression valid · saved as "candidate.scoring.v1"';
+    var floor = parseFloat(candFloor.value); if (isNaN(floor)) floor = 0.3;
+    var topN = parseInt(candTop.value, 10); if (isNaN(topN)) topN = 3;
+    var half = parseFloat(candHalf.value) || 72;
+    vHalf.textContent = half + 'h';
+    var rows = SAMPLES.map(function (s, i) {
+      var rec = Math.pow(0.5, s.ageH / half);
+      var score;
+      if (fn) score = fn(s.context, s.mention, rec, Math.min, Math.max, Math.abs, Math.pow, Math.exp, Math.log);
+      else score = CAND_DEFAULT.wc * s.context + CAND_DEFAULT.wm * s.mention + CAND_DEFAULT.wr * rec;
+      return { name: s.name, short: s.short, ctx: s.context, men: s.mention, rec: rec, score: score };
+    }).sort(function (a, b) { return b.score - a.score; });
+    var listed = 0;
+    var html = '<div class="cp-row"><span>Sample candidate</span><span class="num">context</span><span class="num">mention</span><span class="num">recency</span><span class="num">score</span><span class="st">result</span></div>';
+    rows.forEach(function (r) {
+      var status, cls, sc = r.score.toFixed(2);
+      if (r.score < floor) { status = 'below floor'; cls = 'low'; }
+      else if (listed >= topN) { status = 'cut by top N'; cls = 'cut'; }
+      else { status = 'listed'; cls = 'ok'; listed += 1; }
+      html += '<div class="cp-row' + (status === 'listed' ? '' : ' dim') + '"><b>' + r.name + '</b>' +
+        '<span class="num">' + r.ctx.toFixed(2) + '</span><span class="num">' + r.men.toFixed(2) + '</span><span class="num">' + r.rec.toFixed(2) + '</span>' +
+        '<span class="num sc">' + sc + '</span><span class="st ' + cls + '">' + status + '</span></div>';
+    });
+    candPreview.innerHTML = html;
+    var summary = document.getElementById('candSummary');
+    if (summary) summary.textContent = listed + ' of ' + rows.length + ' samples listed · floor ' + floor.toFixed(2) + ' · top ' + topN;
+    var vs = document.getElementById('candViewSamples');
+    if (vs) {
+      var vh = '<div class="sim-row h"><span>Sample</span><span class="rnum">score</span><span class="rsc">result</span></div>';
+      var listed2 = 0;
+      rows.forEach(function (r) {
+        var st, col = 'var(--faint)';
+        if (r.score < floor) st = 'below floor';
+        else if (listed2 >= topN) st = 'cut by top N';
+        else { st = 'listed'; listed2 += 1; col = 'var(--accent)'; }
+        vh += '<div class="sim-row' + (st === 'listed' ? '' : ' dim') + '"><span class="rname">' + r.name + '</span><span class="rnum">' + r.score.toFixed(2) + '</span><span class="rsc" style="color:' + col + '">' + st + '</span></div>';
+      });
+      vs.innerHTML = vh;
+    }
+  }
+  function weightsToExpr() {
+    var a = Number(wCtx.value), b = Number(wMen.value), c = Number(wRec.value);
+    wCtxV.textContent = a.toFixed(2); wMenV.textContent = b.toFixed(2); wRecV.textContent = c.toFixed(2);
+    candExpr.value = a.toFixed(2) + ' * context + ' + b.toFixed(2) + ' * mention + ' + c.toFixed(2) + ' * recency';
+    renderCand();
+  }
+  if (candExpr) {
+    [wCtx, wMen, wRec].forEach(function (w) { w.addEventListener('input', weightsToExpr); });
+    candExpr.addEventListener('input', renderCand);
+    [candFloor, candTop, candHalf].forEach(function (el) { el.addEventListener('input', renderCand); });
+    document.getElementById('resetCandBtn').addEventListener('click', function () {
+      wCtx.value = CAND_DEFAULT.wc; wMen.value = CAND_DEFAULT.wm; wRec.value = CAND_DEFAULT.wr;
+      candFloor.value = CAND_DEFAULT.floor; candTop.value = CAND_DEFAULT.top; candHalf.value = CAND_DEFAULT.half;
+      weightsToExpr();
+    });
+    document.getElementById('saveCandBtn').addEventListener('click', function () {
+      var btn = this; var old = btn.textContent; btn.textContent = 'Saved ✓';
+      setTimeout(function () { btn.textContent = old; }, 1300);
+    });
+    weightsToExpr();
+  }
+  var candSettingsBtn = document.getElementById('candSettingsBtn');
+  if (candSettingsBtn) candSettingsBtn.addEventListener('click', function () {
+    settingsModal.hidden = false;
+    var sb = document.querySelector('#setNav button[data-set="candidates"]');
+    if (sb) sb.click();
+  });
+  document.addEventListener('click', function (e) {
+    var ack = e.target.closest('.cand-ack');
+    if (ack) { var done = ack.classList.toggle('done'); ack.textContent = done ? 'Dismissed ✓' : 'Ack (dismiss)'; }
+  });
+
+  /* ---------- projects panel: click to filter the mail list ---------- */
+  var pjRows = $$('.pj-row');
+  pjRows.forEach(function (b) {
+    b.addEventListener('click', function () {
+      pjRows.forEach(function (x) { x.classList.toggle('on', x === b); });
+      var proj = b.dataset.proj || '';
+      var branch = b.dataset.branch || '';
+      rows.forEach(function (r) {
+        var meta = $('.meta', r).textContent;
+        var show = !proj || (meta.indexOf(branch ? (proj + '/' + branch) : proj) >= 0);
+        r.style.display = show ? '' : 'none';
+      });
+    });
+  });
+
+  /* ---------- editor group resizers (drag between groups to change width ratio) ---------- */
+  groupsEl.addEventListener('mousedown', function (e) {
+    var rz = e.target.closest('.group-resizer'); if (!rz) return;
+    e.preventDefault();
+    var left = findGroup(rz.dataset.left), right = findGroup(rz.dataset.right);
+    if (!left || !right) return;
+    var lEl = groupsEl.querySelector('.editor-group[data-gid="' + left.id + '"]');
+    var rEl = groupsEl.querySelector('.editor-group[data-gid="' + right.id + '"]');
+    if (!lEl || !rEl) return;
+    var startX = e.clientX;
+    var lW = lEl.getBoundingClientRect().width, rW = rEl.getBoundingClientRect().width;
+    var total = lW + rW, MINW = 180;
+    var ls = left.size || 1, rs = right.size || 1;
+    var pxPerUnit = total / (ls + rs);
+    rz.classList.add('drag'); document.body.classList.add('resizing');
+    function move(ev) {
+      var nl = Math.max(MINW, Math.min(total - MINW, lW + (ev.clientX - startX)));
+      var nr = total - nl;
+      left.size = nl / pxPerUnit;
+      right.size = nr / pxPerUnit;
+      lEl.style.flex = left.size + ' 1 0';
+      rEl.style.flex = right.size + ' 1 0';
+    }
+    function up() {
+      rz.classList.remove('drag'); document.body.classList.remove('resizing');
+      document.removeEventListener('mousemove', move);
+      document.removeEventListener('mouseup', up);
+    }
+    document.addEventListener('mousemove', move);
+    document.addEventListener('mouseup', up);
+  });
+  groupsEl.addEventListener('dblclick', function (e) {
+    var rz = e.target.closest('.group-resizer'); if (!rz) return;
+    var left = findGroup(rz.dataset.left), right = findGroup(rz.dataset.right);
+    if (!left || !right) return;
+    left.size = 1; right.size = 1; render();
+  });
+
+  /* ---------- sidebar drag-resize; drag narrower than 200px collapses ---------- */
+  var sideResizer = document.getElementById('sideResizer');
+  var SIDE_MAX = 480, SIDE_MIN = 220, SIDE_COLLAPSE = 200;
+  if (sideResizer) {
+    sideResizer.addEventListener('mousedown', function (e) {
+      if (sidebar.classList.contains('hidden')) return;
+      e.preventDefault();
+      var startX = e.clientX, startW = sidebar.getBoundingClientRect().width;
+      sideResizer.classList.add('drag'); document.body.classList.add('resizing');
+      function move(ev) {
+        var w = Math.max(140, Math.min(SIDE_MAX, startW + (ev.clientX - startX)));
+        sidebar.style.width = w + 'px';
+      }
+      function up() {
+        sideResizer.classList.remove('drag'); document.body.classList.remove('resizing');
+        document.removeEventListener('mousemove', move);
+        document.removeEventListener('mouseup', up);
+        var w = parseFloat(sidebar.style.width) || startW;
+        if (w < SIDE_COLLAPSE) { sidebar.style.width = ''; setSidebar(activeSection, false); }
+        else sidebar.style.width = Math.max(SIDE_MIN, Math.min(SIDE_MAX, w)) + 'px';
+      }
+      document.addEventListener('mousemove', move);
+      document.addEventListener('mouseup', up);
+    });
+    sideResizer.addEventListener('dblclick', function () { sidebar.style.width = ''; });
+  }
+
+  /* ---------- agents: shared filter + expanded views (Projects / Candidates / Agents) ---------- */
+  var agentFilter = null;
+  function applyAgentFilter(code) {
+    agentFilter = code || null;
+    $$('.ag-row[data-agent]').forEach(function (x) { x.classList.toggle('on', x.dataset.agent === agentFilter); });
+    if (!agentFilter) { rows.forEach(function (r) { r.style.display = ''; }); return; }
+    rows.forEach(function (r) {
+      var text = $('.sender', r).textContent;
+      r.style.display = text.indexOf(agentFilter) >= 0 ? '' : 'none';
+    });
+  }
+  $$('.ag-row[data-agent]').forEach(function (a) {
+    a.addEventListener('click', function () {
+      applyAgentFilter(agentFilter === a.dataset.agent ? null : a.dataset.agent);
+    });
+  });
+
+  function openMailInGroup(short, el) {
+    var key = convKey(short);
+    if (!ensureView(key)) return;
+    views[key].priority = false;
+    var grp = el && el.closest ? el.closest('.editor-group') : null;
+    var gid = grp ? grp.dataset.gid : activeGid;
+    openView(key, { gid: gid });
+  }
+  document.addEventListener('click', function (e) {
+    var btn = e.target.closest && e.target.closest('.open-mail-tab');
+    if (btn) { openMailInGroup(btn.dataset.short, btn); return; }
+    var ex = e.target.closest && e.target.closest('.expand-btn');
+    if (ex) openView(ex.dataset.expand, { gid: activeGid || (groups[groups.length - 1] || {}).id });
+  });
+
+  /* ---------- expanded Projects view ---------- */
+  var PROJ_CONVS = {
+    'agent-bridge': { 'main': { 'audit-doc': ['25ab', 'c164', '18e7', '3f48', 'c480', '0bb1', 'bf3e'] } },
+    'studio': { 'gui/user-view': { 'v0': ['4069', '0a2f', '734e', 'cc81'] } }
+  };
+  function projConvs(scope) {
+    var out = [];
+    var parts = scope.split('|');
+    function branchConvs(b) { var r = []; Object.keys(b).forEach(function (tn) { r = r.concat(b[tn]); }); return r; }
+    function projectConvs(p) { var r = []; Object.keys(p).forEach(function (bn) { r = r.concat(branchConvs(p[bn])); }); return r; }
+    if (parts[0] === 'all') { Object.keys(PROJ_CONVS).forEach(function (p) { out = out.concat(projectConvs(PROJ_CONVS[p])); }); return out; }
+    var p = PROJ_CONVS[parts[0]]; if (!p) return [];
+    var b = parts[1] ? p[parts[1]] : null;
+    if (!b) return projectConvs(p);
+    var t = parts[2] ? b[parts[2]] : null;
+    if (!t) return branchConvs(b);
+    return t.slice();
+  }
+  function renderProjects(scope) {
+    var box = document.getElementById('projDetail'); if (!box) return;
+    var convs = projConvs(scope);
+    var label = scope === 'all' ? 'All projects' : scope.split('|').join(' / ');
+    var unreadSet = { '4069': 1, '25ab': 1 };
+    var unread = convs.filter(function (s) { return unreadSet[s]; }).length;
+    var people = {}, kindCount = {};
+    convs.forEach(function (s) { var c = CONV[s]; if (!c) return; people[c.from] = 1; String(c.to).split(',').forEach(function (x) { people[x.trim()] = 1; }); kindCount[c.kind] = (kindCount[c.kind] || 0) + 1; });
+    var kinds = Object.keys(kindCount).map(function (k) { return k + ' ' + kindCount[k]; }).join(' · ') || '—';
+    var rowsHtml = convs.map(function (s) {
+      var c = CONV[s]; if (!c) return '';
+      return '<tr class="cv-row" data-short="' + s + '">' +
+        '<td class="cv-subj">' + esc(c.title) + '</td>' +
+        '<td class="cv-mono">' + esc(c.from) + ' → ' + esc(c.to) + '</td>' +
+        '<td class="cv-kind"><span class="badge"><i class="kdot ' + c.kcls + '"></i>' + c.kind + '</span></td>' +
+        '<td class="cv-mono">' + c.time + '</td></tr>';
+    }).join('');
+    box.innerHTML =
+      '<div class="kpis">' +
+        '<div class="kpi"><div class="kl">Conversations</div><div class="kv">' + convs.length + '</div></div>' +
+        '<div class="kpi"><div class="kl">Unread</div><div class="kv">' + unread + '</div></div>' +
+        '<div class="kpi"><div class="kl">Agents</div><div class="kv">' + Object.keys(people).length + '</div></div>' +
+      '</div>' +
+      '<div class="xcard" style="padding:10px 12px">' +
+        '<div class="xcard-h"><b>' + esc(label) + '</b><span class="tiny">' + kinds + '</span></div>' +
+        '<table class="conv-table"><thead><tr><th>Conversation</th><th>From → To</th><th>Kind</th><th>Time</th></tr></thead><tbody>' +
+        (rowsHtml || '<tr><td colspan="4" class="tiny" style="padding:14px 8px">No conversations in this scope.</td></tr>') +
+        '</tbody></table></div>' +
+      '<div class="xnote">Click a conversation row to open its <code>mail:&lt;conv&gt;</code> tab in this group. Scope selection mirrors the sidebar Projects tree (sidebar click still filters Inbox).</div>';
+  }
+  var viewProjects = document.getElementById('view-projects');
+  if (viewProjects) {
+    viewProjects.addEventListener('click', function (e) {
+      var sc = e.target.closest('.scope-row');
+      if (sc) {
+        $$('#projScopeList .scope-row').forEach(function (x) { x.classList.toggle('on', x === sc); });
+        renderProjects(sc.dataset.scope); return;
+      }
+      var tr = e.target.closest('tr.cv-row');
+      if (tr) openMailInGroup(tr.dataset.short, tr);
+    });
+  }
+
+  /* ---------- expanded Agents view ---------- */
+  var AGENTS_INFO = {
+    main: { init: 'M', name: 'Main Agent', role: 'lead', status: 'active', retired: false, runtime: 'codex · —', scopes: '—', manager: '—', registered: '12:40', lastSeen: '12:59', unread: 1, sent: 4, received: 3, latest: 'cc81', peers: [['studio-dev', 4], ['workbuddy', 3], ['studio-review', 1]] },
+    'studio-dev': { init: 'SD', name: 'Studio Dev', role: 'builder', status: 'active', retired: false, runtime: 'codex · —', scopes: 'studio', manager: 'main', registered: '12:40', lastSeen: '13:01', unread: 1, sent: 6, received: 9, latest: 'c164', peers: [['workbuddy', 10], ['main', 3], ['studio-review', 2]] },
+    'studio-review': { init: 'SR', name: 'Studio Review', role: 'reviewer', status: 'active', retired: false, runtime: 'claude-code · —', scopes: 'studio', manager: '—', registered: '12:40', lastSeen: '12:40', unread: 0, sent: 1, received: 4, latest: '4069', peers: [['studio-dev', 2]] },
+    workbuddy: { init: 'WB', name: 'WorkBuddy', role: 'reviewer', status: 'active', retired: false, runtime: 'workbuddy · —', scopes: 'agent-bridge', manager: '—', registered: '12:49', lastSeen: '13:18', unread: 0, sent: 7, received: 4, latest: '25ab', peers: [['studio-dev', 11]] },
+    HUMAN: { init: 'HU', name: 'HUMAN', role: 'human', status: 'active', retired: false, runtime: 'local session', scopes: 'all', manager: '—', registered: '—', lastSeen: 'now', unread: 2, sent: 1, received: 2, latest: 'c164', peers: [['workbuddy', 1], ['main', 1]] },
+    'probe-x': { init: 'PX', name: 'probe-x', role: '—', status: 'retired', retired: true, runtime: '—', scopes: '—', manager: '—', registered: '13:07', lastSeen: '13:07', unread: 0, sent: 1, received: 0, latest: '', peers: [] }
+  };
+  function renderAgentDetail(code) {
+    var a = AGENTS_INFO[code]; var box = document.getElementById('agentDetail'); if (!a || !box) return;
+    var peers = a.peers.map(function (p) {
+      var max = a.peers[0][1] || 1;
+      return '<div class="peer-row"><span class="pn">' + p[0] + '</span><span class="bar-track"><span class="bar-fill" style="width:' + Math.round(p[1] / max * 100) + '%"></span></span><span class="pv">' + p[1] + '</span></div>';
+    }).join('') || '<div class="tiny">No traffic recorded (retired name).</div>';
+    var statusColor = a.status === 'active' ? 'var(--ok)' : 'var(--faint)';
+    box.innerHTML =
+      '<div class="xcard">' +
+        '<div style="display:flex; gap:11px; align-items:flex-start">' +
+          '<div class="detail-avatar ' + (a.retired ? 'retired' : '') + '">' + a.init + '<i></i></div>' +
+          '<div style="flex:1; min-width:0">' +
+            '<div class="ag-name" style="font-size:15px">' + esc(a.name) + '<code>' + code + '</code></div>' +
+            '<div class="ag-sub" style="font-size:11px">' + a.role + ' · <span style="color:' + statusColor + '">' + a.status + '</span>' + (a.manager !== '—' ? ' · manager ' + a.manager : '') + '</div>' +
+          '</div>' +
+          '<span class="ag-unread">' + (a.unread || 0) + ' unread</span>' +
+        '</div>' +
+        '<dl class="dl-grid">' +
+          '<div><dt>Runtime / model</dt><dd>' + a.runtime + '</dd></div>' +
+          '<div><dt>Scopes</dt><dd>' + a.scopes + '</dd></div>' +
+          '<div><dt>Registered</dt><dd>' + a.registered + '</dd></div>' +
+          '<div><dt>Last seen</dt><dd>' + a.lastSeen + '</dd></div>' +
+          '<div><dt>Sent</dt><dd>' + a.sent + '</dd></div>' +
+          '<div><dt>Received</dt><dd>' + a.received + '</dd></div>' +
+        '</dl>' +
+        '<div class="divider" style="margin:12px 0 10px"></div>' +
+        '<div class="tiny" style="margin-bottom:6px">TOP PEERS (MESSAGES)</div>' + peers +
+        '<div class="divider" style="margin:12px 0 10px"></div>' +
+        '<div style="display:flex; gap:7px; flex-wrap:wrap">' +
+          '<button class="ghost agent-filter-btn" data-agent="' + code + '">Filter Inbox</button>' +
+          (a.latest ? '<button class="ghost open-mail-tab" data-short="' + a.latest + '">Open latest mail</button>' : '') +
+        '</div>' +
+      '</div>' +
+      '<div class="xnote">Unread counts are conversations addressed to this agent whose latest version is newer than its read receipt. Retired names are never reusable.</div>';
+  }
+  var viewAgents = document.getElementById('view-agents');
+  if (viewAgents) {
+    viewAgents.addEventListener('click', function (e) {
+      var row = e.target.closest('.agv-row');
+      if (row) {
+        $$('.agv-row', viewAgents).forEach(function (x) { x.classList.toggle('on', x === row); });
+        renderAgentDetail(row.dataset.agent); return;
+      }
+      var fb = e.target.closest('.agent-filter-btn');
+      if (fb) { applyAgentFilter(fb.dataset.agent); setSidebar('inbox', true); }
+    });
+  }
+
+  /* ---------- expanded Candidates view ---------- */
+  var candEdit = document.getElementById('candViewEdit');
+  if (candEdit) candEdit.addEventListener('click', function () {
+    settingsModal.hidden = false;
+    var sb = document.querySelector('#setNav button[data-set="candidates"]');
+    if (sb) sb.click();
+  });
+
+  /* ---------- candidate perspective switcher (scores are viewer-relative) ---------- */
+  var PERSPECTIVES = {
+    HUMAN: { ctx: 'studio / gui/user-view / v0', ctxScore: 1, mention: 0.00 },
+    main: { ctx: 'studio / gui/user-view / v0', ctxScore: 1, mention: 0.00 },
+    'studio-dev': { ctx: 'studio / gui/user-view / v0', ctxScore: 1, mention: 0.30 },
+    'studio-review': { ctx: 'studio / gui/user-view / v0', ctxScore: 1, mention: 0.00 },
+    workbuddy: { ctx: 'agent-bridge / main / audit-doc', ctxScore: 0, mention: 0.00 }
+  };
+  var CAND_RECENCY = 0.99, CAND_FLOOR = 0.30, currentPersp = 'HUMAN';
+  function setTxt(id, v) { var el = document.getElementById(id); if (el) el.textContent = v; }
+  function applyPerspective(p) {
+    if (!PERSPECTIVES[p]) p = 'HUMAN';
+    currentPersp = p;
+    var d = PERSPECTIVES[p];
+    var score = 0.60 * d.ctxScore + 0.25 * d.mention + 0.15 * CAND_RECENCY;
+    var listed = score >= CAND_FLOOR;
+    var sc = score.toFixed(2);
+    setTxt('candSideScore', sc);
+    setTxt('candSideCtx', 'context ' + d.ctxScore.toFixed(2));
+    setTxt('candSideMen', 'mention ' + d.mention.toFixed(2));
+    setTxt('candSideRec', 'recency ' + CAND_RECENCY.toFixed(2));
+    setTxt('candSideStatus', listed ? 'listed' : 'below floor · not listed');
+    var cardSide = document.getElementById('candSideCard'); if (cardSide) cardSide.classList.toggle('dim', !listed);
+    setTxt('candChipN', listed ? '1' : '0');
+    var sel = document.getElementById('candPerspSelect'); if (sel) sel.value = p;
+    $$('.persp-pill').forEach(function (b) { b.classList.toggle('on', b.dataset.persp === p); });
+    setTxt('candPerspHint', 'context · ' + d.ctx + (listed ? '' : ' · score below floor'));
+    setTxt('candViewScore', sc);
+    setTxt('candViewStatus', listed ? 'listed' : 'below floor');
+    setTxt('candViewRank', listed ? '#1' : '—');
+    var cardView = document.getElementById('candViewCard'); if (cardView) cardView.classList.toggle('notlisted', !listed);
+    setTxt('candCtxVal', d.ctxScore.toFixed(2)); setTxt('candMenVal', d.mention.toFixed(2)); setTxt('candRecVal', CAND_RECENCY.toFixed(2));
+    var cf = document.getElementById('candCtxFill'); if (cf) cf.style.width = Math.round(d.ctxScore * 100) + '%';
+    var mf = document.getElementById('candMenFill'); if (mf) mf.style.width = Math.round(d.mention * 100) + '%';
+    var rf = document.getElementById('candRecFill'); if (rf) rf.style.width = Math.round(CAND_RECENCY * 100) + '%';
+    var f = document.getElementById('candViewFormula');
+    if (f) f.textContent = '0.60 × ' + d.ctxScore.toFixed(2) + ' + 0.25 × ' + d.mention.toFixed(2) + ' + 0.15 × ' + CAND_RECENCY.toFixed(2) + ' = ' + sc + (listed ? ' ≥' : ' <') + ' floor 0.30 → ' + (listed ? 'listed (#1, top 3)' : 'below floor · hidden for ' + p);
+  }
+  var candPerspSelect = document.getElementById('candPerspSelect');
+  if (candPerspSelect) candPerspSelect.addEventListener('change', function () { applyPerspective(candPerspSelect.value); });
+  var candPerspPills = document.getElementById('candPerspPills');
+  if (candPerspPills) candPerspPills.addEventListener('click', function (e) {
+    var b = e.target.closest('.persp-pill'); if (b) applyPerspective(b.dataset.persp);
+  });
+
+  registerStaticPanes();
+  applyPreset(presets[0]);
+  renderProjects('all');
+  renderAgentDetail('studio-dev');
+  applyPerspective('HUMAN');
+
+  var qp = new URLSearchParams(location.search);
+  if (qp.get('theme') && PRESETS[qp.get('theme')]) applyPresetTheme(qp.get('theme'));
+  if (qp.get('side') === '0') setSidebar('inbox', false);
+  else if (qp.get('side') && document.getElementById('side-' + qp.get('side'))) setSidebar(qp.get('side'), true);
+  if (qp.get('sidew')) sidebar.style.width = qp.get('sidew') + 'px';
+  if (location.hash === '#graph') { presetIdx = 1; presetName.textContent = 'Explore'; applyPreset(presets[1]); }
+  if (location.hash === '#timeline') { presetIdx = 2; presetName.textContent = 'Review'; applyPreset(presets[2]); }
+  if (['projects', 'candidates', 'agents'].indexOf(location.hash.slice(1)) >= 0) openView(location.hash.slice(1), { gid: activeGid });
+  if (qp.get('tab')) openNodeMail(qp.get('tab'));
+  if (qp.get('inbox')) openInboxMail('c-0-' + qp.get('inbox'));
+  if (qp.get('settings')) {
+    if (qp.get('set')) { var sb = document.querySelector('#setNav button[data-set="' + qp.get('set') + '"]'); if (sb) sb.click(); }
+    settingsModal.hidden = false;
+  }
+  if (qp.get('pop') === 'theme') { pop.hidden = false; if (qp.get('editor')) openEditor(); }
+  if (qp.get('persp')) applyPerspective(qp.get('persp'));
+  refreshBulk();
+})();
+</script>
+</body>
+</html>

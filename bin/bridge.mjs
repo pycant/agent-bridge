@@ -2517,7 +2517,8 @@ export { FIELD_SCHEMA, SPEC_SHORT, SPEC_FULL };
 
 const isMain = (() => {
   try {
-    return path.resolve(process.argv[1] || '') === path.resolve(scriptPath);
+    // realpath so a symlinked/junctioned bin (npm link, global shim) still runs as CLI
+    return fs.realpathSync(process.argv[1] || '') === fs.realpathSync(scriptPath);
   } catch {
     return false;
   }
