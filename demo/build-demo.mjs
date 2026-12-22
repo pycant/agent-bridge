@@ -143,6 +143,7 @@ step(run(['ack', '--agent', 'HUMAN', '--conv', lastEv.conv], { display: `ack --a
 step(run(['decisions']), { comment: '已处理 → 列表清空（加 `--all` 才包含已回执的）。' });
 step(run(['create', '--as', 'main', '--to-desc', '负责渲染的 Agent', '--kind', 'info', '--project', 'studio', '--branch', 'ep/demo-31s', '--task', 'p0-env', '--subject', '找不到对象的消息', '--body', '结论：不知道谁会看，先放进未分派。']), { comment: '不知道收件人是谁 → 用 `--to-desc`，不填 `--to`。' });
 step(run(['digest', '--agent', 'main', '--unrouted']), { comment: '`--unrouted` 兜底列出 toDesc 且没有已注册收件人的对话；这类消息不进任何人的默认未读。' });
+step(run(['digest', '--agent', 'studio-dev', '--project', 'studio', '--branch', 'ep/demo-31s', '--task', 'p0-env']), { comment: '目标侧带上下文跑 digest：toDesc 且 project/branch/task 全匹配的那条消息进「候选区」（`[candidate]`，排在未读/已读列表和页脚之后）。它不算未读、不占 unread 数；`ack --conv` 后消失，出了新版本会再出现。' });
 
 // 12
 section('12. 只有 HUMAN 能导出全量');

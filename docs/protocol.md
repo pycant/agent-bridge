@@ -34,6 +34,13 @@ node bin/bridge.mjs create --as studio-dev --to main --kind task \
 - 不知道收件人是谁：`--to-desc "负责渲染的那个人"`（这种对话不进任何人的未读，主 Agent 可用 `digest --unrouted` 查看）。
 - 回复某条对话：`create ... --reply-to <原 conv>`。
 
+### 不知道对方名字时的「候选区」（`[candidate]`）
+
+- 发件人只写 `--to-desc "描述"` + 与对方一致的 `project/branch/task`；
+- 目标 Agent 带着同样的上下文跑 `digest`（如上面 §1 那条），末尾会多出 `[candidate]` 行；
+- 候选不算未读（不占 unread 数、`ack --all` 不碰它）；`ack --agent <你> --conv <id>` 后消失，出新版会再出现；`--candidates 0` 关闭候选区；
+- 不带 `--project/--branch/--task` 就没有候选区（不会把未分派消息倾倒给你）。
+
 ## 3. 看内容（渐进式披露）
 
 ```bash

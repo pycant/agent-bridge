@@ -601,3 +601,78 @@ test('diff shows field changes and body line diff', () => {
   assert.match(text.out, /diff c-\S+ v1 -> v2/);
   assert.match(text.out, /~ subject/);
 });
+
+// --- 18. candidate area for context-addressed (toDesc) conversations --------
+
+test('digest candidates: toDesc messages matching context show as [candidate], not unread; ack dismisses; no context => none', () => {
+  const d = basic();
+  const cand = mk(d, { as: 'main', to: null, toDesc: 'the agent on studio/ep/x t1', subject: 'context only', project: 'studio', branch: 'ep/x', task: 't1' });
+  const direct = mk(d, { as: 'main', to: 'dev', subject: 'direct one', project: 'studio', branch: 'ep/x', task: 't1' });
+
+  // no context flags: no candidates, only the addressed unread item
+  let r = cli(d, ['digest', '--agent', 'dev']);
+  assert.equal(r.code, 0, r.out + r.err);
+  assert.equal(r.data.items.length, 1);
+  assert.equal(r.data.items[0].conv, direct.conv);
+  assert.equal(r.data.candidates.length, 0);
+  assert.equal(r.data.candidatesTotal, 0);
+
+  // matching context: candidate appears separately, still not unread
+  r = cli(d, ['digest', '--agent', 'dev', '--project', 'studio', '--branch', 'ep/x', '--task', 't1']);
+  assert.equal(r.data.items.length, 1);
+  assert.equal(r.data.totalUnread, 1);
+  assert.equal(r.data.candidates.length, 1);
+  assert.equal(r.data.candidatesTotal, 1);
+  assert.equal(r.data.candidates[0].conv, cand.conv);
+  assert.equal(r.data.candidates[0].candidate, true);
+  assert.equal(r.data.candidates[0].unread, false);
+  assert.ok(!r.data.candidates.some((b) => b.conv === direct.conv));
+
+  const text = cli(d, ['digest', '--agent', 'dev', '--project', 'studio', '--branch', 'ep/x', '--task', 't1'], { json: false });
+  assert.match(text.out, /\[unread\] .* direct one/);
+  assert.match(text.out, /\[candidate\] .* context only/);
+  assert.match(text.out, /candidates 1\/1 \(toDesc matching your context; not unread; ack --conv <id> to dismiss\)/);
+
+  // every provided context field must match
+  r = cli(d, ['digest', '--agent', 'dev', '--project', 'studio', '--branch', 'ep/other']);
+  assert.equal(r.data.candidates.length, 0);
+  r = cli(d, ['digest', '--agent', 'dev', '--project', 'studio', '--task', 't1']);
+  assert.equal(r.data.candidates.length, 1);
+
+  // --candidates 0 turns the candidate area off
+  r = cli(d, ['digest', '--agent', 'dev', '--project', 'studio', '--branch', 'ep/x', '--task', 't1', '--candidates', '0']);
+  assert.equal(r.data.candidates.length, 0);
+
+  // ack --all only acks the addressed unread one; candidate stays
+  let ack = cli(d, ['ack', '--agent', 'dev', '--all']);
+  assert.deepEqual(ack.data.acked, [{ conv: direct.conv, ver: 1 }]);
+  r = cli(d, ['digest', '--agent', 'dev', '--project', 'studio', '--branch', 'ep/x', '--task', 't1']);
+  assert.equal(r.data.items.length, 0);
+  assert.equal(r.data.candidates.length, 1);
+  const emptyText = cli(d, ['digest', '--agent', 'dev', '--project', 'studio', '--branch', 'ep/x', '--task', 't1'], { json: false });
+  assert.match(emptyText.out, /digest empty/);
+  assert.match(emptyText.out, /\[candidate\]/);
+
+  // ack the candidate itself -> dismissed from the candidate area
+  ack = cli(d, ['ack', '--agent', 'dev', '--conv', cand.conv]);
+  assert.equal(ack.code, 0, ack.out + ack.err);
+  r = cli(d, ['digest', '--agent', 'dev', '--project', 'studio', '--branch', 'ep/x', '--task', 't1']);
+  assert.equal(r.data.candidates.length, 0);
+
+  // a new version makes it a candidate again
+  assert.equal(cli(d, ['revise', '--conv', cand.conv, '--base-ver', '1', '--as', 'main', '--body', '结论：v2']).code, 0);
+  r = cli(d, ['digest', '--agent', 'dev', '--project', 'studio', '--branch', 'ep/x', '--task', 't1']);
+  assert.equal(r.data.candidates.length, 1);
+  assert.equal(r.data.candidates[0].version, 2);
+
+  // deleted -> hidden
+  assert.equal(cli(d, ['delete', '--conv', cand.conv, '--base-ver', '2', '--as', 'main']).code, 0);
+  r = cli(d, ['digest', '--agent', 'dev', '--project', 'studio', '--branch', 'ep/x', '--task', 't1']);
+  assert.equal(r.data.candidates.length, 0);
+
+  // unrelated agent with its own context sees nothing
+  reg(d, 'other');
+  r = cli(d, ['digest', '--agent', 'other', '--project', 'studio', '--branch', 'ep/x', '--task', 't1']);
+  assert.equal(r.data.items.length, 0);
+  assert.equal(r.data.candidates.length, 0);
+});

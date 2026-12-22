@@ -465,7 +465,7 @@ function toText(to, toDesc) {
 }
 
 function formatBriefLine(b) {
-  const flag = b.deleted ? '[deleted]' : (b.addressed && b.unread ? '[unread]' : '[read]');
+  const flag = b.deleted ? '[deleted]' : (b.candidate ? '[candidate]' : (b.addressed && b.unread ? '[unread]' : '[read]'));
   return `${flag} ${shortConv(b.conv)} · ${formatTsShort(b.ts)} · ${b.project}/${b.branch} · ${b.task} · ${b.from}→${toText(b.to, b.toDesc)} · ${b.kind} · ${b.subject} · v${b.version}`;
 }
 
@@ -952,7 +952,7 @@ function coreRestore(dir, { actor, conv: convInput, baseVer }) {
   });
 }
 
-function coreDigest(dir, { agent, project, branch, task, limit, all = false, deleted = false, unrouted = false } = {}) {
+function coreDigest(dir, { agent, project, branch, task, limit, candidates, all = false, deleted = false, unrouted = false } = {}) {
   const state = readState(dir);
   const who = normActor(agent);
   if (!who) throw new BridgeError('E_USAGE', 'missing --agent');
@@ -963,6 +963,11 @@ function coreDigest(dir, { agent, project, branch, task, limit, all = false, del
   if (limit !== undefined && limit !== null && limit !== '') {
     lim = Number.parseInt(limit, 10);
     if (!Number.isFinite(lim) || lim < 1) throw new BridgeError('E_USAGE', 'invalid --limit');
+  }
+  let candLim = 2;
+  if (candidates !== undefined && candidates !== null && candidates !== '') {
+    candLim = Number.parseInt(candidates, 10);
+    if (!Number.isFinite(candLim) || candLim < 0) throw new BridgeError('E_USAGE', 'invalid --candidates');
   }
   const ctx = { project, branch, task };
   const pool = [];
@@ -1002,13 +1007,36 @@ function coreDigest(dir, { agent, project, branch, task, limit, all = false, del
     return (Date.parse(b.ts) || 0) - (Date.parse(a.ts) || 0) || String(b.conv).localeCompare(String(a.conv));
   });
   const items = pool.slice(0, lim);
+
+  // Candidate area: toDesc-only conversations matching the caller's context fields.
+  // Pull-only: not unread, never counted in totalUnread, never touched by ack --all.
+  const candPool = [];
+  if (!unrouted && candLim > 0 && (project || branch || task)) {
+    for (const c of state.convs.values()) {
+      const l = c.latest;
+      if (!l || c.deleted) continue;
+      if (toListOf(l).length > 0) continue;
+      if (l.toDesc === null || l.toDesc === undefined || String(l.toDesc).trim() === '') continue;
+      if (project && l.project !== project) continue;
+      if (branch && l.branch !== branch) continue;
+      if (task && l.task !== task) continue;
+      if (c.latestVer <= maxReadVer(state.reads, c.conv, who)) continue;
+      const b = briefOf(c, state, who, false, false);
+      b.candidate = true;
+      candPool.push(b);
+    }
+    candPool.sort((a, b) => (Date.parse(b.ts) || 0) - (Date.parse(a.ts) || 0) || String(b.conv).localeCompare(String(a.conv)));
+  }
+  const candidatesOut = candPool.slice(0, candLim);
   return {
     agent: who,
     items,
     totalUnread: pool.filter((b) => b.addressed && b.unread && !b.deleted).length,
     total: pool.length,
     shown: items.length,
-    unrouted: Boolean(unrouted)
+    unrouted: Boolean(unrouted),
+    candidates: candidatesOut,
+    candidatesTotal: candPool.length
   };
 }
 
@@ -1539,7 +1567,7 @@ function usage() {
     'usage: bridge <command> [options] [--json] [--dir <path>]',
     '',
     'read:',
-    '  digest --agent X [--project P --branch B --task T] [--limit 4] [--all] [--deleted] [--unrouted]',
+    '  digest --agent X [--project P --branch B --task T] [--limit 4] [--candidates 2] [--all] [--deleted] [--unrouted]',
     '  search --as X [--text KW] [--project P --branch B --task T] [--from A --to B --kind K]',
     '         [--status open|deleted|all] [--since 7d] [--limit 5] [--offset N] [--all-versions]',
     '  show <conv> [--ver N] [--next | --from N | --range A-B | --full]',
@@ -1674,6 +1702,7 @@ function runDigest(dir, options) {
     branch: optionalStr(options, 'branch'),
     task: optionalStr(options, 'task'),
     limit: optionalStr(options, 'limit'),
+    candidates: optionalStr(options, 'candidates'),
     all: Boolean(options.all),
     deleted: Boolean(options.deleted),
     unrouted: Boolean(options.unrouted)
@@ -1681,11 +1710,22 @@ function runDigest(dir, options) {
   return {
     data,
     formatter: (d) => {
-      if (!d.items.length) return d.unrouted ? 'no unrouted conversations' : 'digest empty';
-      const lines = d.items.map(formatBriefLine);
-      lines.push(d.unrouted
-        ? `unrouted (toDesc) ${d.total}, shown ${d.shown}`
-        : `unread ${d.totalUnread}, related ${d.total}, shown ${d.shown}; more: digest --all`);
+      const cands = d.candidates || [];
+      if (d.unrouted) {
+        if (!d.items.length) return 'no unrouted conversations';
+        return [...d.items.map(formatBriefLine), `unrouted (toDesc) ${d.total}, shown ${d.shown}`].join('\n');
+      }
+      const lines = [];
+      if (d.items.length) {
+        lines.push(...d.items.map(formatBriefLine));
+        lines.push(`unread ${d.totalUnread}, related ${d.total}, shown ${d.shown}; more: digest --all`);
+      } else {
+        lines.push('digest empty');
+      }
+      if (cands.length) {
+        lines.push(...cands.map(formatBriefLine));
+        lines.push(`candidates ${cands.length}/${d.candidatesTotal} (toDesc matching your context; not unread; ack --conv <id> to dismiss)`);
+      }
       return lines.join('\n');
     }
   };
@@ -1881,8 +1921,8 @@ function mcpToolDefinitions() {
   return [
     {
       name: 'bridge_digest',
-      description: 'Default brief view for an agent: unread addressed to me + conversations I sent, one line each. Sorted: addressed-unread first, then project/branch/task match, then time.',
-      inputSchema: { type: 'object', properties: { agent: { type: 'string' }, project: { type: 'string' }, branch: { type: 'string' }, task: { type: 'string' }, limit: { type: 'number' }, all: { type: 'boolean' }, deleted: { type: 'boolean' }, unrouted: { type: 'boolean' } } }
+      description: 'Default brief view for an agent: unread addressed to me + conversations I sent, one line each. Sorted: addressed-unread first, then project/branch/task match, then time. With context fields (project/branch/task), also returns candidates: toDesc-only conversations matching that context (pull-only, not unread).',
+      inputSchema: { type: 'object', properties: { agent: { type: 'string' }, project: { type: 'string' }, branch: { type: 'string' }, task: { type: 'string' }, limit: { type: 'number' }, candidates: { type: 'number' }, all: { type: 'boolean' }, deleted: { type: 'boolean' }, unrouted: { type: 'boolean' } } }
     },
     {
       name: 'bridge_show',
@@ -1947,7 +1987,7 @@ function callMcpTool(dir, name, rawArgs, fixedAgent) {
     case 'bridge_digest':
       return coreDigest(dir, {
         agent: a.agent || fixedAgent,
-        project: a.project, branch: a.branch, task: a.task, limit: a.limit,
+        project: a.project, branch: a.branch, task: a.task, limit: a.limit, candidates: a.candidates,
         all: Boolean(a.all), deleted: Boolean(a.deleted), unrouted: Boolean(a.unrouted)
       });
     case 'bridge_show': {
