@@ -1,3 +1,44 @@
 {
-  "agents": []
+  "agents": [
+    {
+      "code": "main",
+      "name": "Main Agent",
+      "runtime": "",
+      "model": "",
+      "role": "lead",
+      "scopes": [],
+      "manager": null,
+      "registeredAt": "2026-12-22T04:40:05.451Z",
+      "lastSeenAt": "2026-12-22T04:40:15.748Z",
+      "status": "active"
+    },
+    {
+      "code": "studio-dev",
+      "name": "Studio Dev",
+      "runtime": "codex",
+      "model": "",
+      "role": "builder",
+      "scopes": [
+        "studio"
+      ],
+      "manager": "main",
+      "registeredAt": "2026-12-22T04:40:05.618Z",
+      "lastSeenAt": "2026-12-22T04:40:14.554Z",
+      "status": "active"
+    },
+    {
+      "code": "studio-review",
+      "name": "Studio Review",
+      "runtime": "claude-code",
+      "model": "",
+      "role": "reviewer",
+      "scopes": [
+        "studio"
+      ],
+      "manager": null,
+      "registeredAt": "2026-12-22T04:40:05.774Z",
+      "lastSeenAt": "2026-12-22T04:40:15.441Z",
+      "status": "active"
+    }
+  ]
 }
