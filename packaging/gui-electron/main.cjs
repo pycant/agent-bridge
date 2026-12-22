@@ -16,7 +16,7 @@
  *   BRIDGE_GUI_DEVTOOLS=1  enable F12 / Ctrl+Shift+I devtools
  */
 
-const { app, BrowserWindow, Menu, shell } = require('electron');
+const { app, BrowserWindow, Menu, shell, ipcMain } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -30,6 +30,22 @@ const HEALTH_TIMEOUT_MS = 350;
 const SPAWN_WAIT_MS = 9000;
 const DARK_BG = '#111110';
 const DEVTOOLS = String(process.env.BRIDGE_GUI_DEVTOOLS || '') === '1';
+
+/* ------------------------------------------------------------------ */
+/* Setup-wizard mode                                                   */
+/* The GUI installer extracts this shell to a temp folder and spawns   */
+/* it with BRIDGE_WIZARD_URL=http://127.0.0.1:<port>/ so the install   */
+/* wizard opens in a native window instead of a browser tab.           */
+/* ------------------------------------------------------------------ */
+const WIZARD_URL = String(process.env.BRIDGE_WIZARD_URL || '').trim();
+let WIZARD_ORIGIN = '';
+if (WIZARD_URL) {
+  try { WIZARD_ORIGIN = new URL(WIZARD_URL).origin; } catch { WIZARD_ORIGIN = ''; }
+  // Dedicated Chromium profile: the wizard must not share the single-instance
+  // lock or localStorage with the installed app (which may be launched while
+  // the wizard is still open).
+  try { app.setPath('userData', path.join(path.dirname(process.execPath), 'wizard-profile')); } catch { /* ignore */ }
+}
 
 let mainWindow = null;
 let serviceChild = null;
@@ -174,6 +190,7 @@ async function ensureService(runtime) {
 function isAppUrl(rawUrl) {
   try {
     const u = new URL(rawUrl);
+    if (WIZARD_URL) return !!WIZARD_ORIGIN && rawUrl.startsWith(WIZARD_ORIGIN);
     if (u.protocol === 'file:') return true;
     if (u.protocol !== 'http:') return false;
     if (u.hostname !== '127.0.0.1' && u.hostname !== 'localhost') return false;
@@ -188,6 +205,29 @@ function openExternal(rawUrl) {
     const u = new URL(rawUrl);
     if (u.protocol === 'http:' || u.protocol === 'https:') shell.openExternal(rawUrl);
   } catch { /* ignore */ }
+}
+
+function attachGuards(win) {
+  const wc = win.webContents;
+  wc.setWindowOpenHandler(({ url }) => {
+    if (!isAppUrl(url)) openExternal(url);
+    return { action: 'deny' };
+  });
+  wc.on('will-navigate', (event, url) => {
+    if (isAppUrl(url)) return;
+    event.preventDefault();
+    openExternal(url);
+  });
+  if (DEVTOOLS) {
+    wc.on('before-input-event', (event, input) => {
+      if (input.type !== 'keyDown') return;
+      const key = String(input.key || '');
+      if (key === 'F12' || (input.control && input.shift && key.toLowerCase() === 'i')) {
+        wc.toggleDevTools();
+        event.preventDefault();
+      }
+    });
+  }
 }
 
 function createWindow() {
@@ -214,35 +254,63 @@ function createWindow() {
   win.once('ready-to-show', () => { if (!win.isDestroyed()) win.show(); });
   win.on('page-title-updated', (event) => { event.preventDefault(); });
   win.on('closed', () => { if (mainWindow === win) mainWindow = null; });
-
-  const wc = win.webContents;
-  wc.setWindowOpenHandler(({ url }) => {
-    if (!isAppUrl(url)) openExternal(url);
-    return { action: 'deny' };
-  });
-  wc.on('will-navigate', (event, url) => {
-    if (isAppUrl(url)) return;
-    event.preventDefault();
-    openExternal(url);
-  });
-  if (DEVTOOLS) {
-    wc.on('before-input-event', (event, input) => {
-      if (input.type !== 'keyDown') return;
-      const key = String(input.key || '');
-      if (key === 'F12' || (input.control && input.shift && key.toLowerCase() === 'i')) {
-        wc.toggleDevTools();
-        event.preventDefault();
-      }
-    });
-  }
+  attachGuards(win);
 
   win.loadFile(path.join(__dirname, 'splash.html'));
+  return win;
+}
+
+function createWizardWindow() {
+  const iconPath = path.join(__dirname, 'assets', 'icon.ico');
+  const win = new BrowserWindow({
+    useContentSize: true,
+    width: 916,
+    height: 660,
+    minWidth: 800,
+    minHeight: 600,
+    show: false,
+    backgroundColor: '#0d0d0c',
+    title: '安装 Agent Bridge',
+    icon: fs.existsSync(iconPath) ? iconPath : undefined,
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      spellcheck: false,
+    },
+  });
+  win.setMenuBarVisibility(false);
+  win.once('ready-to-show', () => { if (!win.isDestroyed()) win.show(); });
+  win.on('closed', () => { if (mainWindow === win) mainWindow = null; });
+  attachGuards(win);
+  win.loadURL(WIZARD_URL);
   return win;
 }
 
 /* ------------------------------------------------------------------ */
 /* Startup                                                             */
 /* ------------------------------------------------------------------ */
+function startWizard() {
+  initLog();
+  logLine(`wizard shell (electron ${process.versions.electron})`);
+  mainWindow = createWizardWindow();
+  if (DEVTOOLS) {
+    try { mainWindow.webContents.openDevTools({ mode: 'detach' }); } catch { /* ignore */ }
+  }
+}
+
+function notifyInstallerQuit() {
+  try {
+    const u = new URL('/api/quit', WIZARD_URL);
+    const req = http.request({ hostname: u.hostname, port: u.port, path: u.pathname, method: 'POST', timeout: 800 }, () => {});
+    req.on('error', () => {});
+    req.on('timeout', () => req.destroy());
+    req.end();
+  } catch { /* ignore */ }
+}
+
 async function start() {
   initLog();
   logLine(`desktop shell ${app.getVersion()} (electron ${process.versions.electron})`);
@@ -268,27 +336,41 @@ async function start() {
   }
 }
 
-const gotLock = app.requestSingleInstanceLock();
+ipcMain.on('bridge:close-window', (event) => {
+  const w = BrowserWindow.fromWebContents(event.sender);
+  if (w && !w.isDestroyed()) w.close();
+});
+
+const gotLock = WIZARD_URL ? true : app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();
 } else {
-  app.on('second-instance', () => {
-    if (!mainWindow) return;
-    if (mainWindow.isMinimized()) mainWindow.restore();
-    mainWindow.show();
-    mainWindow.focus();
-  });
+  if (!WIZARD_URL) {
+    app.on('second-instance', () => {
+      if (!mainWindow) return;
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
+      mainWindow.focus();
+    });
+  }
 
   app.whenReady().then(() => {
-    app.setAppUserModelId(APP_USER_MODEL_ID);
+    app.setAppUserModelId(WIZARD_URL ? 'com.agentbridge.setup' : APP_USER_MODEL_ID);
     Menu.setApplicationMenu(null);
-    return start();
+    return WIZARD_URL ? startWizard() : start();
   }).catch((e) => {
     logLine('fatal: ' + String((e && e.stack) || e));
     app.quit();
   });
 
   app.on('window-all-closed', () => {
+    if (WIZARD_URL) {
+      // Closing the wizard window must also stop the setup process (and let it
+      // delete its temp runtime folder).
+      notifyInstallerQuit();
+      setTimeout(() => app.quit(), 300);
+      return;
+    }
     app.quit();
   });
 

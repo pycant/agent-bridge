@@ -23,7 +23,10 @@
 ## 2. 安装程序形态
 
 - 双击 `agent-bridge-*-setup.exe`：为 **PE GUI 子系统**（无黑框控制台），内部是 Node SEA 运行时。
-- 启动后在本机回环地址起一个临时 HTTP 服务（随机端口），自动用默认浏览器打开安装向导（深色、与 GUI 同设计语言）：
+- 启动后在回环地址起一个临时 HTTP 服务（随机端口）承载向导页面：
+  - **GUI 版：向导在自己的桌面窗口里打开**（Electron 窗口，无浏览器 / 无地址栏 / 无标签页）。安装器把内嵌的 Electron 运行时解压到 `%TEMP%\agent-bridge-setup-<pid>\`（约 1 s），带 `BRIDGE_WIZARD_URL=http://127.0.0.1:<port>/` 启动 `agent-bridge-gui.exe` 的**向导模式**（独立临时 profile，不与已安装应用抢单实例锁）。点「完成 / 取消」或关闭窗口 → 窗口关闭 → 安装器收到 `/api/quit` 退出，并重试删除临时目录（通常 1–2 s 内清掉）；上次异常退出残留的 `agent-bridge-setup-*` 目录会在下次启动时回收。解压/启动失败时自动退回默认浏览器。
+  - **CLI 版**：仍用默认浏览器打开同一向导页面（CLI 版不内嵌 Electron，以保持安装包小）。
+- 向导页面（深色、与 GUI 同设计语言）：
   1. 欢迎页（版本、版本特性、共享数据目录说明）
   2. 选项页（安装位置可改、CLI: 加 PATH / 开始菜单 / 参考插件；GUI: 桌面 / 开始菜单 / 参考插件 / 安装后启动）
   3. 安装中（进度条 + 逐步状态：创建目录 → 复制 runtime → Web 资源 → 参考插件 → 桌面应用/卸载程序 → PATH 或快捷方式 → 卸载注册）
@@ -70,9 +73,11 @@ bridge plugins list|validate|scaffold|enable|disable
   7. 日志追加到 `%LOCALAPPDATA%\agent-bridge\gui.log`（>512 KB 轮转 `.1`）；界面偏好（主题、布局、候选区权重等）存于 `%APPDATA%\Agent Bridge`（Electron userData 的 localStorage）。
 - **调试/测试开关**：
   - `BRIDGE_RUNTIME_EXE=<bridge.exe 路径>`、`BRIDGE_INSTALL_DIR=<安装根>`：显式指定运行时（开发/测试用）
+  - `BRIDGE_WIZARD_URL=<向导 URL>`：安装向导模式 —— 不启动/复用本地服务，只开一个加载该 URL 的窗口（`com.agentbridge.setup`，profile 在运行时同目录 `wizard-profile`），窗口关闭时通知安装器退出
   - `BRIDGE_GUI_DEVTOOLS=1`：允许 `F12` / `Ctrl+Shift+I` 打开 DevTools（默认关闭）
   - 标准 Chromium 开关也可直接作为参数传入，例如 `--remote-debugging-port=9333`（自动化验证用）
-- **说明**：安装器向导本身仍在浏览器里（临时回环页面），这是安装向导，不是应用界面；安装完成后启动的是上述桌面窗口。
+  - 安装器侧：`--no-open`（不自动打开向导；自动化用）、`--port <n>`、`--install-dir <path>`、`--wizard-debug-port <n>`（配合 `--no-open` 仅开原生向导并附带来调试端口）
+- **说明**：GUI 版安装向导也已是独立桌面窗口；只有 CLI 版安装器仍用浏览器临时页面。安装器自身运行日志写在 `%LOCALAPPDATA%\agent-bridge\installer.log`（原生向导耗时、关闭、临时目录清理重试次数），桌面应用日志在 `gui.log`。
 
 ## 5. 构建（复现）
 
@@ -113,3 +118,9 @@ node packaging/build-installers.mjs
 - **GUI 卸载**：`uninstall.ps1 -PurgeData` 后安装目录、桌面/开始菜单快捷方式、`AgentBridgeGUI` 注册项、数据目录、`%APPDATA%\Agent Bridge` 全部消失，无残留进程。
 - **CLI 版冒烟（载荷拆分后）**：安装 7 步 done、`bridge.exe --version → agent-bridge 0.3.0`、用户 PATH 追加 `<install>\bin`；`uninstall.ps1 -PurgeData` 后安装目录、注册项移除且 PATH 不再含测试路径。
 - **单元测试**：`npm test` 42/42 通过（新增 1 条：`serve` 自动初始化缺失数据目录）。
+- **原生安装向导窗口（GUI 版，最终构建实测）**：
+  - 双击安装器后不再弹浏览器：`installer.log` 记录 `native wizard opened in ~1.0 s`（解压内嵌 Electron 到 `%TEMP%\agent-bridge-setup-<pid>\` 并启动向导窗口）；CDP 核对窗口页面为 `http://127.0.0.1:<port>/`、标题 `安装 Agent Bridge`、916×660、无横向滚动条；截图确认为完整向导界面（欢迎 / 选项 / 安装中 / 完成 四页）。
+  - 用真实点击驱动（`#btnNext` → `#btnInstall` → `#btnFinish`）：安装 2.7 s 完成，完成页显示安装位置 / 数据目录 / 快捷方式 / 参考插件与 `启动 Agent Bridge`、`完成` 按钮；`launchAfter` 默认勾选时安装好的桌面应用同时在 4173 正常运行（向导窗口与已装应用各自独立的 Electron profile，不抢单实例锁）。
+  - 点「完成」：向导窗口关闭 → 安装器 `/api/quit` 退出（1.5 s 内）→ `%TEMP%` 中临时目录被清掉（日志：`temp remove attempt 1 failed: EBUSY ...` → `temp removed after 3 tries`，因关闭中的 Electron/安全软件短暂占用做 0.5s 级重试）；再次启动安装器会回收上次异常退出遗留的 `agent-bridge-setup-*`。
+  - 异常/回退路径：`--no-open` 且非调试模式不弹向导（自动化安装）；`IS_CLI` 或解压失败时退回浏览器打开同一页面。
+  - 最终状态（本机保留的正式安装）：`%LOCALAPPDATA%\Programs\agent-bridge-gui`，桌面/开始菜单快捷方式、`AgentBridgeGUI` 卸载项（`DisplayIcon` 指向安装目录 `icon.ico`）、参考插件 2 个，应用窗口 `Agent Bridge` 正在 4173 运行，无临时目录残留。

@@ -50,9 +50,11 @@ const argv = process.argv.slice(2);
 let NO_OPEN = argv.includes('--no-open');
 let PORT_ARG = 0;
 let INSTALL_DIR_PREFILL = '';
+let WIZARD_DEBUG_PORT = 0;
 for (let i = 0; i < argv.length; i++) {
   if (argv[i] === '--port' && argv[i + 1]) { PORT_ARG = Number(argv[i + 1]) || 0; i++; }
   else if (argv[i] === '--install-dir' && argv[i + 1]) { INSTALL_DIR_PREFILL = String(argv[i + 1]); i++; }
+  else if (argv[i] === '--wizard-debug-port' && argv[i + 1]) { WIZARD_DEBUG_PORT = Number(argv[i + 1]) || 0; i++; }
   else if (argv[i] === '--no-open') NO_OPEN = true;
 }
 
@@ -542,6 +544,126 @@ function wizardHtml() {
   return wizardHtmlCache;
 }
 
+/* ------------------------------------------------------------------ */
+/* Native wizard window (Electron) instead of a browser tab            */
+/* The GUI installer embeds the Electron runtime (payload/gui/**). On   */
+/* start it extracts that runtime into a temp folder and spawns the     */
+/* desktop shell with BRIDGE_WIZARD_URL=<wizard URL>, so the wizard     */
+/* page opens in its own desktop window; the installer HTTP API is      */
+/* unchanged. Fallback: default browser.                                */
+/* ------------------------------------------------------------------ */
+let wizardTempDir = '';
+
+function installerLog(msg) {
+  try {
+    const base = path.join(LOCAL_APP_DATA, 'agent-bridge');
+    fs.mkdirSync(base, { recursive: true });
+    fs.appendFileSync(path.join(base, 'installer.log'), `[${new Date().toISOString()}] ${msg}\n`, 'utf8');
+  } catch { /* ignore */ }
+}
+
+// Delete leftover wizard runtimes from installers that were closed abruptly.
+function cleanupStaleWizardDirs() {
+  try {
+    const prefix = 'agent-bridge-setup-';
+    for (const name of fs.readdirSync(os.tmpdir())) {
+      if (!name.startsWith(prefix)) continue;
+      const pid = Number(name.slice(prefix.length));
+      if (!Number.isInteger(pid) || pid <= 0 || pid === process.pid) continue;
+      let alive = false;
+      try { process.kill(pid, 0); alive = true; } catch { alive = false; }
+      if (alive) continue;
+      try { fs.rmSync(path.join(os.tmpdir(), name), { recursive: true, force: true, maxRetries: 2 }); } catch { /* ignore */ }
+    }
+  } catch { /* ignore */ }
+}
+
+let wizardCleanupBusy = false;
+let wizardCleanupWaiters = [];
+
+function cleanupWizardTemp(done) {
+  if (done) wizardCleanupWaiters.push(done);
+  if (wizardCleanupBusy) return; // another call is already retrying; callers wait for it
+  const dir = wizardTempDir;
+  wizardTempDir = '';
+  if (!dir) {
+    const waiting = wizardCleanupWaiters.splice(0);
+    waiting.forEach((fn) => { try { fn(); } catch { /* ignore */ } });
+    return;
+  }
+  wizardCleanupBusy = true;
+  let attempts = 0;
+  let lastErr = '';
+  const finish = (ok) => {
+    installerLog(ok ? ('temp removed after ' + attempts + ' tries') : ('temp remove gave up: ' + dir + (lastErr ? ' — ' + lastErr : '')));
+    wizardCleanupBusy = false;
+    const waiting = wizardCleanupWaiters.splice(0);
+    waiting.forEach((fn) => { try { fn(); } catch { /* ignore */ } });
+  };
+  const step = () => {
+    attempts++;
+    try {
+      if (fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true, maxRetries: 2 });
+      lastErr = '';
+    } catch (e) {
+      lastErr = String((e && e.message) || e);
+      if (attempts === 1) installerLog('temp remove attempt 1 failed: ' + lastErr.replace(/\s+/g, ' ').slice(0, 200));
+    }
+    let remains = false;
+    try { remains = fs.existsSync(dir); } catch { remains = false; }
+    if (!remains) return finish(true);
+    if (attempts >= 60) return finish(false);
+    setTimeout(step, attempts < 10 ? 500 : 1000);
+  };
+  step();
+}
+// Last-resort best effort (normal paths call cleanupWizardTemp(cb) before exiting).
+process.on('exit', () => {
+  if (!wizardTempDir) return;
+  try { fs.rmSync(wizardTempDir, { recursive: true, force: true }); } catch { /* ignore */ }
+});
+
+function tryOpenNativeWizard(url) {
+  if (IS_CLI) return false; // CLI installer does not embed the Electron runtime
+  const base = path.join(os.tmpdir(), 'agent-bridge-setup-' + process.pid);
+  try {
+    cleanupStaleWizardDirs();
+    const keys = payloadKeys().filter((k) => k.startsWith('payload/gui/'));
+    if (!keys.length) return false;
+    fs.rmSync(base, { recursive: true, force: true });
+    const t0 = Date.now();
+    for (const k of keys) {
+      const rel = k.slice('payload/gui/'.length);
+      const dest = path.join(base, ...rel.split('/'));
+      fs.mkdirSync(path.dirname(dest), { recursive: true });
+      fs.writeFileSync(dest, assetPayload(k));
+    }
+    const exe = path.join(base, 'agent-bridge-gui.exe');
+    if (!fs.existsSync(exe)) throw new Error('wizard runtime missing');
+    wizardTempDir = base;
+    const args = [];
+    if (WIZARD_DEBUG_PORT) args.push('--remote-debugging-port=' + WIZARD_DEBUG_PORT);
+    const child = spawn(exe, args, {
+      cwd: base,
+      detached: true,
+      stdio: 'ignore',
+      windowsHide: false,
+      env: { ...process.env, BRIDGE_WIZARD_URL: url },
+    });
+    child.on('error', () => {});
+    child.unref();
+    console.log(`wizard window opened (native Electron, ${Date.now() - t0} ms)`);
+    installerLog('native wizard opened in ' + (Date.now() - t0) + ' ms (temp ' + base + ')');
+    return true;
+  } catch (e) {
+    console.log('native wizard unavailable, falling back to browser: ' + String((e && e.message) || e));
+    installerLog('native wizard failed: ' + String((e && e.message) || e));
+    try { fs.rmSync(base, { recursive: true, force: true }); } catch { /* ignore */ }
+    wizardTempDir = '';
+    return false;
+  }
+}
+
 const server = http.createServer(async (req, res) => {
   touch();
   try {
@@ -586,7 +708,11 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'POST' && p === '/api/quit') {
       sendJson(res, 200, { ok: true });
-      setTimeout(() => { try { server.close(); } catch {} process.exit(0); }, 120);
+      setTimeout(() => {
+        try { server.close(); } catch { /* ignore */ }
+        installerLog('quit requested');
+        cleanupWizardTemp(() => process.exit(0));
+      }, 120);
       return undefined;
     }
     res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
@@ -611,7 +737,9 @@ server.on('listening', () => {
   const port = addr && typeof addr === 'object' ? addr.port : PORT_ARG;
   const url = `http://127.0.0.1:${port}/`;
   console.log(`agent-bridge installer (${EDITION_LABEL} ${APP_VERSION_SAFE}) wizard: ${url}`);
-  if (!NO_OPEN) {
+  let openedNative = false;
+  if (!NO_OPEN || WIZARD_DEBUG_PORT) openedNative = tryOpenNativeWizard(url);
+  if (!NO_OPEN && !openedNative) {
     try {
       const child = spawn('cmd.exe', ['/c', 'start', '', url], { detached: true, stdio: 'ignore', windowsHide: true });
       child.unref();
@@ -624,7 +752,7 @@ setInterval(() => {
   const idle = Date.now() - lastActivity;
   if (idle > 15 * 60 * 1000 || (state.done && idle > 3 * 60 * 1000)) {
     try { server.close(); } catch {}
-    process.exit(0);
+    cleanupWizardTemp(() => process.exit(0));
   }
 }, 15000).unref();
 

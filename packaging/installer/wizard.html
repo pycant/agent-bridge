@@ -414,6 +414,11 @@
 
   function quit() {
     fetch('/api/quit', { method: 'POST' }).catch(function () {});
+    // Desktop wizard window (Electron): close the installer window right away.
+    if (window.bridgeDesktop && typeof window.bridgeDesktop.close === 'function') {
+      window.bridgeDesktop.close();
+      return;
+    }
     setTimeout(function () {
       document.body.innerHTML = '<div style="color:#a19a90;font:13px sans-serif;text-align:center;padding:40px">安装程序已退出，可以关闭此标签页。</div>';
     }, 250);
