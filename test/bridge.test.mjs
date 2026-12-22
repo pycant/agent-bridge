@@ -544,7 +544,7 @@ test('exit codes: unknown command 1, missing dir 2, reserved serve/gui 5; corrup
 
 // --- 15. MCP ----------------------------------------------------------------
 
-test('MCP: initialize, tools/list has 11 tools, create+digest round-trip', () => {
+test('MCP: initialize, tools/list has 19 tools, create+digest+spec round-trip', () => {
   const d = fresh();
   reg(d, 'main');
   reg(d, 'dev');
@@ -553,20 +553,26 @@ test('MCP: initialize, tools/list has 11 tools, create+digest round-trip', () =>
     JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list' }),
     JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'bridge_create', arguments: { from: 'main', to: ['dev'], kind: 'task', subject: 'mcp hi', body: '结论：hi', project: 'studio', branch: 'ep/x', task: 't1' } } }),
     JSON.stringify({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'bridge_digest', arguments: { agent: 'dev' } } }),
+    JSON.stringify({ jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'bridge_spec', arguments: { full: false } } }),
     ''
   ].join('\n');
   const r = spawnSync(process.execPath, [BIN, 'mcp', '--dir', d], { input, encoding: 'utf8' });
   const replies = r.stdout.split('\n').filter((l) => l.trim()).map((l) => JSON.parse(l));
   assert.equal(replies[0].result.serverInfo.name, 'agent-bridge');
   const tools = replies[1].result.tools.map((t) => t.name);
-  assert.equal(tools.length, 11);
+  assert.equal(tools.length, 19);
   assert.ok(tools.includes('bridge_search') && tools.includes('bridge_grant') && tools.includes('bridge_show'));
+  for (const t of ['bridge_register', 'bridge_retire', 'bridge_delete', 'bridge_restore', 'bridge_heartbeat', 'bridge_diff', 'bridge_decisions', 'bridge_spec']) {
+    assert.ok(tools.includes(t), `missing ${t}`);
+  }
   assert.equal(replies[2].result.isError, false);
   const created = JSON.parse(replies[2].result.content[0].text);
   assert.equal(created.ver, 2 - 1);
   const digest = JSON.parse(replies[3].result.content[0].text);
   assert.equal(digest.items.length, 1);
   assert.equal(digest.items[0].subject, 'mcp hi');
+  const spec = JSON.parse(replies[4].result.content[0].text);
+  assert.match(spec.text, /WRITE SPEC \(short\)/);
 });
 
 // --- 16. HUMAN actor --------------------------------------------------------
@@ -752,4 +758,37 @@ test('candidate ranking is continuous: 0.60*context + 0.25*mention + 0.15*recenc
   assert.equal(cf.rank.mention, 1);
   assert.ok(cf.score > 0.99, `exact mention + full context should be ~1.0, got ${cf.score}`);
   assert.ok(cf.score > ce.score);
+});
+
+// --- 19. identity: BRIDGE_AS env, --from == --as, MCP fixed-agent guard ----
+
+test('identity: BRIDGE_AS fills --as; --from must equal --as; MCP fixed agent rejects a different actor', () => {
+  const d = fresh();
+  reg(d, 'main');
+  reg(d, 'dev');
+
+  // BRIDGE_AS env is used when --as is absent
+  const args = ['create', '--to', 'dev', '--kind', 'task', '--project', 'studio', '--branch', 'ep/x', '--task', 't1', '--subject', 'env actor', '--body', '结论：env', '--dir', d, '--json'];
+  const r1 = spawnSync(process.execPath, [BIN, ...args], { encoding: 'utf8', env: { ...process.env, BRIDGE_AS: 'main' } });
+  assert.equal(r1.status, 0, r1.stderr || r1.stdout);
+  const ev = JSON.parse(r1.stdout);
+  assert.equal(ev.from, 'main');
+  assert.equal(ev.actor.name, 'main');
+
+  // --as dev --from main is rejected (exit 6); equal is allowed
+  const spoof = cli(d, ['create', '--as', 'dev', '--from', 'main', '--to', 'main', '--kind', 'task', '--project', 'studio', '--branch', 'ep/x', '--task', 't1', '--subject', 'spoof', '--body', '结论：spoof']);
+  assert.equal(spoof.code, 6);
+  assert.equal(spoof.data.error.code, 'E_FORBIDDEN');
+  assert.equal(spoof.data.error.details.from, 'main');
+  assert.equal(spoof.data.error.details.as, 'dev');
+  const ok = cli(d, ['create', '--as', 'dev', '--from', 'dev', '--to', 'main', '--kind', 'task', '--project', 'studio', '--branch', 'ep/x', '--task', 't1', '--subject', 'self', '--body', '结论：self']);
+  assert.equal(ok.code, 0, ok.out + ok.err);
+  assert.equal(ok.data.from, 'dev');
+
+  // MCP fixed agent: a different actor/from is refused before coreCreate
+  const input = `${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'bridge_create', arguments: { from: 'main', to: ['dev'], kind: 'task', subject: 'mcp spoof', body: '结论：x', project: 'studio', branch: 'ep/x', task: 't1' } } })}\n`;
+  const mr = spawnSync(process.execPath, [BIN, 'mcp', '--dir', d, '--agent', 'dev'], { input, encoding: 'utf8' });
+  const reply = JSON.parse(mr.stdout.split('\n').find((l) => l.trim()));
+  assert.equal(reply.result.isError, true);
+  assert.match(reply.result.content[0].text, /must equal fixed --agent/);
 });

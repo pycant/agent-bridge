@@ -3,3 +3,4 @@ data/.lock
 data/*.tmp*
 data/state/
 *.log
+.workbuddy/

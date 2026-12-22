@@ -23,7 +23,7 @@
       ],
       "manager": "main",
       "registeredAt": "2026-12-22T04:40:05.618Z",
-      "lastSeenAt": "2026-12-22T04:40:14.554Z",
+      "lastSeenAt": "2026-12-22T04:53:58.825Z",
       "status": "active"
     },
     {
@@ -38,6 +38,20 @@
       "manager": null,
       "registeredAt": "2026-12-22T04:40:05.774Z",
       "lastSeenAt": "2026-12-22T04:40:15.441Z",
+      "status": "active"
+    },
+    {
+      "code": "workbuddy",
+      "name": "WorkBuddy",
+      "runtime": "workbuddy",
+      "model": "",
+      "role": "reviewer",
+      "scopes": [
+        "agent-bridge"
+      ],
+      "manager": null,
+      "registeredAt": "2026-12-22T04:49:07.178Z",
+      "lastSeenAt": "2026-12-22T04:49:31.795Z",
       "status": "active"
     }
   ]

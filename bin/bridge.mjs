@@ -330,6 +330,22 @@ function optionalStr(options, key) {
   return String(value);
 }
 
+// CLI --as beats env BRIDGE_AS; both mean "the actor performing this write".
+function asOption(options) {
+  const v = optionalStr(options, 'as');
+  if (v !== undefined) return v;
+  const env = process.env.BRIDGE_AS;
+  if (env === undefined || env === null) return undefined;
+  const s = String(env).trim();
+  return s === '' ? undefined : s;
+}
+
+function requireAs(options) {
+  const v = asOption(options);
+  if (v === undefined) throw new BridgeError('E_USAGE', 'missing --as (or env BRIDGE_AS)');
+  return v;
+}
+
 // ---------------------------------------------------------------------------
 // Data dir & storage
 // ---------------------------------------------------------------------------
@@ -1791,13 +1807,19 @@ function runRegister(dir, options) {
 }
 
 function runRetire(dir, options) {
-  const target = coreRetire(dir, { code: requireOption(options, 'code'), actor: requireOption(options, 'as') });
+  const target = coreRetire(dir, { code: requireOption(options, 'code'), actor: requireAs(options) });
   return { data: target, formatter: (a) => `retired ${a.code}` };
 }
 
 function runCreate(dir, options) {
-  const asName = optionalStr(options, 'as');
+  const asName = asOption(options);
   const from = optionalStr(options, 'from') || asName;
+  if (asName && from && normActor(from) !== normActor(asName)) {
+    throw new BridgeError('E_FORBIDDEN', `--from (${from}) must equal --as (${asName})`, {
+      hint: 'agents may only create as themselves; omit --from or set it equal to --as',
+      details: { from: normActor(from), as: normActor(asName) }
+    });
+  }
   const toRaw = options.to !== undefined && options.to !== true ? splitCsv(String(options.to)) : [];
   const subject = optionalStr(options, 'subject') !== undefined ? optionalStr(options, 'subject') : optionalStr(options, 'title');
   const input = {
@@ -1818,7 +1840,7 @@ function runCreate(dir, options) {
 }
 
 function runRevise(dir, options) {
-  const actor = requireOption(options, 'as');
+  const actor = requireAs(options);
   const patch = {};
   const pairs = [['subject', 'subject'], ['title', 'subject'], ['body', 'body'], ['project', 'project'], ['branch', 'branch'], ['task', 'task'], ['to-desc', 'toDesc'], ['toDesc', 'toDesc'], ['kind', 'kind'], ['priority', 'priority']];
   for (const [opt, field] of pairs) {
@@ -1838,7 +1860,7 @@ function runRevise(dir, options) {
 
 function runDelete(dir, options) {
   const ev = coreDelete(dir, {
-    actor: requireOption(options, 'as'),
+    actor: requireAs(options),
     conv: requireOption(options, 'conv'),
     baseVer: requireOption(options, 'base-ver'),
     reason: optionalStr(options, 'reason')
@@ -1848,7 +1870,7 @@ function runDelete(dir, options) {
 
 function runRestore(dir, options) {
   const ev = coreRestore(dir, {
-    actor: requireOption(options, 'as'),
+    actor: requireAs(options),
     conv: requireOption(options, 'conv'),
     baseVer: requireOption(options, 'base-ver')
   });
@@ -1856,7 +1878,7 @@ function runRestore(dir, options) {
 }
 
 function runDigest(dir, options) {
-  const agent = optionalStr(options, 'agent') || optionalStr(options, 'as');
+  const agent = optionalStr(options, 'agent') || asOption(options);
   if (!agent) throw new BridgeError('E_USAGE', 'missing --agent');
   const data = coreDigest(dir, {
     agent,
@@ -1914,7 +1936,7 @@ function runShow(dir, options, positionals) {
 
 function runSearch(dir, options) {
   const data = coreSearch(dir, {
-    as: optionalStr(options, 'as'),
+    as: asOption(options),
     text: optionalStr(options, 'text'),
     project: optionalStr(options, 'project'),
     branch: optionalStr(options, 'branch'),
@@ -1940,7 +1962,7 @@ function runSearch(dir, options) {
 }
 
 function runAck(dir, options) {
-  const agent = optionalStr(options, 'agent') || optionalStr(options, 'as');
+  const agent = optionalStr(options, 'agent') || asOption(options);
   if (!agent) throw new BridgeError('E_USAGE', 'missing --agent');
   const data = coreAck(dir, { agent, convInput: optionalStr(options, 'conv'), ver: optionalStr(options, 'ver'), all: Boolean(options.all) });
   return {
@@ -1951,7 +1973,7 @@ function runAck(dir, options) {
 
 function runRequestPerm(dir, options) {
   const data = coreRequestPerm(dir, {
-    actor: requireOption(options, 'as'),
+    actor: requireAs(options),
     conv: requireOption(options, 'conv'),
     scope: optionalStr(options, 'scope'),
     note: optionalStr(options, 'note')
@@ -1961,7 +1983,7 @@ function runRequestPerm(dir, options) {
 
 function runGrant(dir, options) {
   const data = coreGrant(dir, {
-    actor: requireOption(options, 'as'),
+    actor: requireAs(options),
     conv: requireOption(options, 'conv'),
     to: requireOption(options, 'to'),
     scope: optionalStr(options, 'scope'),
@@ -1973,7 +1995,7 @@ function runGrant(dir, options) {
 
 function runRevoke(dir, options) {
   const data = coreRevoke(dir, {
-    actor: requireOption(options, 'as'),
+    actor: requireAs(options),
     conv: requireOption(options, 'conv'),
     to: requireOption(options, 'to'),
     scope: optionalStr(options, 'scope'),
@@ -1994,7 +2016,7 @@ function runSpec(options) {
 
 function runLog(dir, options) {
   const rows = coreLog(dir, {
-    actor: optionalStr(options, 'as'),
+    actor: asOption(options),
     conv: optionalStr(options, 'conv'),
     project: optionalStr(options, 'project'),
     branch: optionalStr(options, 'branch'),
@@ -2020,7 +2042,7 @@ function runDecisions(dir, options) {
 }
 
 function runHeartbeat(dir, options) {
-  const agent = optionalStr(options, 'agent') || optionalStr(options, 'as');
+  const agent = optionalStr(options, 'agent') || asOption(options);
   if (!agent) throw new BridgeError('E_USAGE', 'missing --agent');
   const a = coreHeartbeat(dir, { agent, status: optionalStr(options, 'status'), note: optionalStr(options, 'note') });
   return { data: a, formatter: (x) => `heartbeat ${x.code} status=${x.status}${x.note ? ` note=${x.note}` : ''}` };
@@ -2032,7 +2054,7 @@ function runStatus(dir) {
 }
 
 function runSnapshot(dir, options) {
-  const snapshot = coreSnapshot(dir, { actor: optionalStr(options, 'as') });
+  const snapshot = coreSnapshot(dir, { actor: asOption(options) });
   return { data: snapshot, formatter: (s) => JSON.stringify(s, null, 2), forceJson: true };
 }
 
@@ -2135,12 +2157,59 @@ function mcpToolDefinitions() {
       name: 'bridge_revoke',
       description: 'Revoke granted revise/delete on a conversation (owner or HUMAN only).',
       inputSchema: { type: 'object', properties: { actor: { type: 'string' }, conv: { type: 'string' }, to: { type: 'string' }, scope: { type: 'string' }, note: { type: 'string' } }, required: ['conv', 'to'] }
+    },
+    {
+      name: 'bridge_register',
+      description: 'Register an agent name, or resume with resume=true. Names are unique, lowercase, never reused once retired.',
+      inputSchema: { type: 'object', properties: { code: { type: 'string' }, name: { type: 'string' }, runtime: { type: 'string' }, model: { type: 'string' }, role: { type: 'string' }, scopes: { type: 'array', items: { type: 'string' } }, manager: { type: 'string' }, resume: { type: 'boolean' } } }
+    },
+    {
+      name: 'bridge_retire',
+      description: 'Retire an agent name (self or HUMAN only). Retired names are never reused.',
+      inputSchema: { type: 'object', properties: { actor: { type: 'string' }, code: { type: 'string' } }, required: ['code'] }
+    },
+    {
+      name: 'bridge_delete',
+      description: 'Delete a conversation as a tombstone version (owner/HUMAN/grant delete). Needs baseVer = current latest version.',
+      inputSchema: { type: 'object', properties: { actor: { type: 'string' }, conv: { type: 'string' }, baseVer: { type: ['number', 'string'] }, reason: { type: 'string' } }, required: ['conv', 'baseVer'] }
+    },
+    {
+      name: 'bridge_restore',
+      description: 'Restore a deleted conversation (adds a restore version from the last live version). Needs baseVer.',
+      inputSchema: { type: 'object', properties: { actor: { type: 'string' }, conv: { type: 'string' }, baseVer: { type: ['number', 'string'] } }, required: ['conv', 'baseVer'] }
+    },
+    {
+      name: 'bridge_heartbeat',
+      description: 'Update an agent liveness: status active|idle|blocked|done and optional note.',
+      inputSchema: { type: 'object', properties: { agent: { type: 'string' }, status: { type: 'string', enum: ['active', 'idle', 'blocked', 'done'] }, note: { type: 'string' } } }
+    },
+    {
+      name: 'bridge_diff',
+      description: 'Compare two versions of a conversation: changed fields + line-level body diff.',
+      inputSchema: { type: 'object', properties: { conv: { type: 'string' }, a: { type: ['number', 'string'] }, b: { type: ['number', 'string'] } }, required: ['conv', 'a', 'b'] }
+    },
+    {
+      name: 'bridge_decisions',
+      description: 'List HUMAN decision_request conversations: open un-acked by default; all=true includes acked.',
+      inputSchema: { type: 'object', properties: { all: { type: 'boolean' } } }
+    },
+    {
+      name: 'bridge_spec',
+      description: 'Write spec: short (default) or full=true.',
+      inputSchema: { type: 'object', properties: { full: { type: 'boolean' } } }
     }
   ];
 }
 
 function mcpActor(args, fixedAgent) {
-  return args?.actor || args?.as || args?.agent || args?.from || fixedAgent || undefined;
+  const explicit = args?.actor || args?.as || args?.agent || args?.from || undefined;
+  if (fixedAgent && explicit && normActor(explicit) !== normActor(fixedAgent)) {
+    throw new BridgeError('E_FORBIDDEN', `actor (${explicit}) must equal fixed --agent (${fixedAgent})`, {
+      hint: 'omit actor/from or use the fixed agent',
+      details: { actor: normActor(explicit), fixed: normActor(fixedAgent) }
+    });
+  }
+  return explicit || fixedAgent || undefined;
 }
 
 function callMcpTool(dir, name, rawArgs, fixedAgent) {
@@ -2194,6 +2263,29 @@ function callMcpTool(dir, name, rawArgs, fixedAgent) {
       return coreGrant(dir, { actor: mcpActor(a, fixedAgent), conv: a.conv, to: a.to, scope: a.scope, for: a.for, note: a.note });
     case 'bridge_revoke':
       return coreRevoke(dir, { actor: mcpActor(a, fixedAgent), conv: a.conv, to: a.to, scope: a.scope, note: a.note });
+    case 'bridge_register': {
+      const code = a.code || fixedAgent;
+      if (!code) throw new BridgeError('E_USAGE', 'missing code');
+      const scopes = Array.isArray(a.scopes) ? a.scopes.map(String) : (a.scopes !== undefined ? splitScopes(a.scopes) : undefined);
+      return coreRegister(dir, { code, name: a.name, runtime: a.runtime, model: a.model, role: a.role, scopes, manager: a.manager, resume: Boolean(a.resume) });
+    }
+    case 'bridge_retire':
+      return coreRetire(dir, { code: a.code, actor: mcpActor(a, fixedAgent) });
+    case 'bridge_delete':
+      return coreDelete(dir, { actor: mcpActor(a, fixedAgent), conv: a.conv, baseVer: a.baseVer, reason: a.reason });
+    case 'bridge_restore':
+      return coreRestore(dir, { actor: mcpActor(a, fixedAgent), conv: a.conv, baseVer: a.baseVer });
+    case 'bridge_heartbeat': {
+      const agent = a.agent || fixedAgent;
+      if (!agent) throw new BridgeError('E_USAGE', 'missing agent');
+      return coreHeartbeat(dir, { agent, status: a.status, note: a.note });
+    }
+    case 'bridge_diff':
+      return coreDiff(dir, { conv: a.conv, a: a.a, b: a.b });
+    case 'bridge_decisions':
+      return coreDecisions(dir, { all: Boolean(a.all) });
+    case 'bridge_spec':
+      return coreSpec(Boolean(a.full));
     default:
       throw new BridgeError('E_USAGE', `unknown tool: ${name}`);
   }

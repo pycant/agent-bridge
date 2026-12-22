@@ -18,7 +18,7 @@ node bin/bridge.mjs <command> ... --as <你的名字>
 
 ## 硬规则（违反会被拒绝或留痕）
 
-- **写操作必须带 `--as <你>`**（或环境变量 `BRIDGE_AS`；MCP 用启动参数 `--agent` 固定）。`create` 的 `--from` 省略时等于 `--as`。
+- **写操作必须带 `--as <你>`**（或环境变量 `BRIDGE_AS`；MCP 用启动参数 `--agent` 固定，且工具里的 actor/from 必须与之相同）。`create` 的 `--from` 可省略（等于 `--as`）；若同时给出，必须与 `--as` 相同，不能用 `--from` 冒充他人。MCP 工具共 19 个，覆盖 register/retire/create/revise/delete/restore/digest/show/search/ack/diff/spec/decisions/heartbeat/status/escalate/request_perm/grant/revoke。
 - **只能改自己创建的对话（owner）**。改别人的必须先拿授权：owner 或 HUMAN 执行 `grant`；或发 `request-perm --conv <C> --scope revise --as <你> --note "原因"`。直属 `manager` 可改下属的对话，但不能删、不能授权。
 - **修改不是原地改**：`revise --conv <C> --base-ver <最新版本号> --as <你> ...`。`base-ver` 必须是当前最新版，否则报 `E_CONFLICT`（退出码 3）——按提示 `show` 重读后再写。
 - **回复别人 = 新对话 + `--reply-to <原 conv>`**，不要 revise 别人的对话。

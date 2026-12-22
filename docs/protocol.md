@@ -73,7 +73,7 @@ node bin/bridge.mjs restore --conv <conv> --base-ver 4 --as studio-dev
 ```bash
 # 想改 dev 创建的对话：
 node bin/bridge.mjs request-perm --conv <conv> --scope revise --as studio-review --note "校对错别字"
-# 会自动给 owner 与 HUMAN 各发一条 question（标题含 "申请 <短id> revise 权限"）
+# 会自动给 owner 与 HUMAN 各发一条 question（标题为 "perm request: <短id> <scope>"，如 "perm request: 1f1b revise"）
 
 # owner 或 HUMAN 同意：
 node bin/bridge.mjs grant  --conv <conv> --to studio-review --scope revise --as studio-dev --note "校对"
