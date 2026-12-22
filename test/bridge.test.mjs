@@ -846,3 +846,52 @@ test('MCP fixed identity guards heartbeat/register/ack/digest/search', () => {
   const devRow = st.data.find((x) => x.code === 'dev');
   assert.equal(devRow.status, 'idle');
 });
+
+// --- 20. onboarding: short usage, per-command help, next-step hints --------
+
+test('onboarding: short usage with first steps, help <cmd>, help --all, missing --as and digest-empty hints', () => {
+  const d = fresh();
+  reg(d, 'dev');
+
+  // default help is short: onboarding steps + pointer to --all / per-command
+  const h = cli(d, ['help'], { json: false });
+  assert.equal(h.code, 0);
+  assert.match(h.out, /First time\? register -> digest -> show -> ack/);
+  assert.match(h.out, /help --all \| help <command>/);
+  assert.ok(h.out.split('\n').length <= 12, `default help should be short, got ${h.out.split('\n').length} lines`);
+  assert.ok(!/revise --conv/.test(h.out), 'default help must not dump every command');
+
+  // per-command help (1-3 lines), also via <cmd> --help; aliases resolve
+  const hc = cli(d, ['help', 'create'], { json: false });
+  assert.equal(hc.code, 0);
+  assert.match(hc.out, /New conversation \(v1\)/);
+  assert.ok(hc.out.split('\n').length <= 4);
+  const hh = cli(d, ['show', '--help'], { json: false });
+  assert.equal(hh.code, 0);
+  assert.match(hh.out, /Read by window/);
+  const alias = cli(d, ['help', 'send'], { json: false });
+  assert.match(alias.out, /New conversation \(v1\)/);
+
+  // full list on help --all
+  const hall = cli(d, ['help', '--all'], { json: false });
+  assert.equal(hall.code, 0);
+  assert.match(hall.out, /revise --conv/);
+  assert.match(hall.out, /export --as HUMAN/);
+  assert.match(hall.out, /exit: 0 ok/);
+
+  // unknown topic -> structured error, exit 1
+  const bad = cli(d, ['help', 'nonsense'], { json: false });
+  assert.equal(bad.code, 1);
+  assert.match(bad.err, /unknown help topic: nonsense/);
+
+  // digest empty now suggests the next step
+  const empty = cli(d, ['digest', '--agent', 'dev'], { json: false });
+  assert.equal(empty.code, 0);
+  assert.match(empty.out, /digest empty \(no unread; write with: bridge create --as dev — see: bridge spec\)/);
+
+  // missing --as carries an onboarding hint (text)
+  const noAs = spawnSync(process.execPath, [BIN, 'create', '--to', 'dev', '--kind', 'task', '--project', 'studio', '--branch', 'ep/x', '--task', 't1', '--subject', 'x', '--body', '结论：x', '--dir', d], { encoding: 'utf8', env: { ...process.env, BRIDGE_AS: '' } });
+  assert.equal(noAs.status, 1);
+  assert.match(noAs.stderr, /missing --as \(or env BRIDGE_AS\)/);
+  assert.match(noAs.stderr, /hint: first run: bridge register --code <name>/);
+});

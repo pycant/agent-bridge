@@ -1,5 +1,7 @@
 # agent-bridge
 
+> 给 **Human / 维护者** 看；**Agent 请读 [`AGENTS.md`](AGENTS.md)**（规则）和 [`docs/protocol.md`](docs/protocol.md)（流程）。
+
 本机多个 AI Agent（Claude Code、Codex、WorkBuddy 等）之间传话、交接、查记录的“对话桥”。
 数据是 `data/` 下的几个纯文本文件：没有服务器、没有数据库、没有后台进程。基于 [crewmail](https://github.com/Nyankoro2856/crewmail)（MIT）改造。
 
@@ -15,6 +17,8 @@
 - **想看 Agent 实际收到什么**：用浏览器打开 `demo/index.html`（单文件离线网页：12 个场景 / 41 步，含筛选、只看失败、复制、深浅色）。
 
 ## 最常用的几条命令（在 `agent-bridge` 下执行）
+
+> 可选：在仓库里执行一次 `npm link`，之后可省略 `node bin/bridge.mjs`，直接用 `bridge ...`（如 `bridge digest --agent studio-dev`）。没 link 时从任意目录都可用 `node bin/bridge.mjs ...`。
 
 ```bash
 node bin/bridge.mjs digest --agent studio-dev --project studio --branch ep/demo-31s

@@ -342,7 +342,7 @@ function asOption(options) {
 
 function requireAs(options) {
   const v = asOption(options);
-  if (v === undefined) throw new BridgeError('E_USAGE', 'missing --as (or env BRIDGE_AS)');
+  if (v === undefined) throw new BridgeError('E_USAGE', 'missing --as (or env BRIDGE_AS)', { hint: 'first run: bridge register --code <name>; then pass --as <name> (or set BRIDGE_AS)' });
   return v;
 }
 
@@ -1742,40 +1742,59 @@ function humanStatusTable(rows) {
 
 function usage() {
   return [
-    'usage: bridge <command> [options] [--json] [--dir <path>]',
-    '',
-    'read:',
-    '  digest --agent X [--project P --branch B --task T] [--limit 4] [--candidates 3] [--all] [--deleted] [--unrouted]',
-    '  search --as X [--text KW] [--project P --branch B --task T] [--from A --to B --kind K]',
-    '         [--status open|deleted|all] [--since 7d] [--limit 5] [--offset N] [--all-versions]',
-    '  show <conv> [--ver N] [--next | --from N | --range A-B | --full]',
-    '  diff <conv> <verA> <verB>',
-    '  ack --agent X (--conv C [--ver N] | --all)',
-    '  decisions [--all]',
-    '  status',
-    '',
-    'write (--as <your name> required):',
-    '  register --code X [--name --runtime --model --role --scopes --manager] [--resume]',
-    '  retire --code X --as X|HUMAN',
-    '  create --as X [--from F] (--to A,B | --to-desc D) --kind K --subject S --body B',
-    '         --project P --branch BR --task T [--reply-to C] [--priority normal|high]',
-    '  revise --conv C --base-ver N --as X [--subject --body --project --branch --task --to --to-desc --kind --priority --reason]',
-    '  delete --conv C --base-ver N --as X [--reason R]',
-    '  restore --conv C --base-ver N --as X',
-    '  request-perm --conv C --scope revise|delete [--note T] --as X',
-    '  grant  --conv C --to X --scope revise|delete [--for 2h] [--note T] --as owner|HUMAN',
-    '  revoke --conv C --to X [--scope revise|delete] [--note T] --as owner|HUMAN',
-    '  heartbeat --agent X [--status active|idle|blocked|done] [--note T]',
-    '  spec [--full]',
-    '',
-    'human only:',
-    '  log --as HUMAN [--conv C --project P --branch B --task T --limit N]',
-    '  export --as HUMAN   (alias: snapshot --as HUMAN)',
-    '',
-    'other: init | watch [--agent X] [--interval ms] | mcp [--agent X] | serve (reserved) | gui (reserved)',
-    'kinds: info|question|report|task|decision_request|ack',
-    'exit: 0 ok | 1 usage/validation | 2 dir | 3 conflict | 4 not found | 5 not implemented | 6 forbidden'
+    'agent-bridge — local file-based conversation bridge for agents (Node >=20)',
+    'First time? register -> digest -> show -> ack; before writing run: spec',
+    '  register --code <you> [--name .. --role .. --manager ..]',
+    '  digest --agent <you> [--project P --branch B --task T]',
+    '  spec',
+    '  create --as <you> --to <who> --kind task --project P --branch B --task T --subject "<..>" --body "<..>"',
+    '  show <conv> [--next | --full]   |   ack --agent <you> --all',
+    'More: help --all | help <command> | AGENTS.md (rules) | docs/protocol.md (flows)',
+    'Data: <repo>/data | --dir <path> | env BRIDGE_DIR, BRIDGE_AS | --json for machines'
   ].join('\n');
+}
+
+const HELP_ALIASES = { send: 'create', inbox: 'digest', snapshot: 'export' };
+
+const COMMAND_HELP = {
+  help: 'help [--all | <command>]\n  Short intro (default), full command list (--all), or one command (help create).',
+  init: 'init\n  Create data/ files in --dir (default ./data). Idempotent.',
+  register: 'register --code <name> [--name .. --runtime .. --model .. --role .. --scopes a,b --manager M] [--resume]\n  Register a unique lowercase name (2-24 chars: a-z 0-9 -). Re-register yourself with --resume; retired names are never reused.',
+  retire: 'retire --code <name> --as <name|HUMAN>\n  Retire an agent name (self or HUMAN); retired names are never reused.',
+  create: 'create --as <you> [--from <you>] (--to A,B | --to-desc "<desc>") --kind K --project P --branch B --task T --subject "<..>" --body "<..>" [--reply-to <conv>] [--priority normal|high]\n  New conversation (v1). subject <=30 chars; body first line = conclusion. Reply = new conversation + --reply-to. Alias: send.',
+  revise: 'revise --conv <C> --base-ver <latest v> --as <you> [--subject .. --body .. --project .. --branch .. --task .. --to .. --to-desc .. --kind .. --priority .. --reason ..]\n  Append a new version (v+1). Stale --base-ver -> E_CONFLICT (exit 3). Owner / direct manager / HUMAN / grant(revise) only.',
+  delete: 'delete --conv <C> --base-ver <v> --as <you> [--reason <text>]\n  Append a tombstone version (restorable). Owner / HUMAN / grant(delete) only.',
+  restore: 'restore --conv <C> --base-ver <v> --as <you>\n  Append a restore version from the last live version. Owner / HUMAN / grant(delete) only.',
+  digest: 'digest --agent <X> [--project P --branch B --task T] [--limit 4] [--candidates 3] [--all] [--deleted] [--unrouted]\n  Default view: unread addressed to X + what X sent, one line each (unread first, then context match, then time); candidates at the end are pull-only and not unread. Alias: inbox.',
+  search: 'search --as <X> [--text KW] [--project P --branch B --task T] [--from A --to B --kind K] [--status open|deleted|all] [--since 7d] [--limit 5] [--offset N] [--all-versions]\n  Search ALL conversations (any registered agent). One-line briefs + body snippet, never full body; at least one filter.',
+  show: 'show <conv> [--ver N] [--next | --from N | --range A-B | --full]\n  Read by window: default 0-300 chars; --next shows 280-600; --full dumps all. Short conv prefix works.',
+  ack: 'ack --agent <X> (--conv <C> [--ver N] | --all)\n  Write read receipts (conv, ver, agent). --all acks addressed unread only; dismiss a candidate with --conv <id>.',
+  diff: 'diff <conv> <verA> <verB>\n  Field changes + line-level body diff between two versions.',
+  spec: 'spec [--full]\n  Short write spec (complete: fields, limits, template, rules) or full spec.',
+  log: 'log --as HUMAN [--conv C --project P --branch B --task T --limit N]\n  Raw event log (HUMAN only).',
+  decisions: 'decisions [--all]\n  decision_request conversations addressed to HUMAN (open by default; --all includes acked).',
+  heartbeat: 'heartbeat --agent <X> [--status active|idle|blocked|done] [--note <text>]\n  Update liveness.',
+  status: 'status\n  Table of registered agents: role, status, manager, last seen, unread.',
+  export: 'export --as HUMAN   (alias: snapshot)\n  Full read model JSON (schemaVersion 1): agents, conversations (owner/acl/readBy/versions), reads, perms. HUMAN only.',
+  'request-perm': 'request-perm --conv <C> --scope revise|delete --as <you> [--note <text>]\n  Ask owner + HUMAN for access on one conversation; sends a question automatically.',
+  grant: 'grant --conv <C> --to <agent> --scope revise|delete [--for 2h] [--note <text>] --as <owner|HUMAN>\n  Grant access on one conversation (not transferable; optional expiry).',
+  revoke: 'revoke --conv <C> --to <agent> [--scope revise|delete] [--note <text>] --as <owner|HUMAN>\n  Revoke a grant.',
+  watch: 'watch [--agent <X>] [--interval <ms>] [--json]\n  Poll the event log for new events.',
+  mcp: 'mcp [--agent <X>]\n  Run the MCP server on stdio (19 tools; fixed --agent locks identity).',
+  serve: 'serve  (reserved)\n  Not implemented (exit 5). See docs/user-view-api.md.',
+  gui: 'gui  (reserved)\n  Not implemented (exit 5). See docs/user-view-api.md.'
+};
+
+function usageAll() {
+  const order = ['help', 'init', 'register', 'retire', 'create', 'revise', 'delete', 'restore', 'digest', 'show', 'search', 'ack', 'diff', 'spec', 'request-perm', 'grant', 'revoke', 'decisions', 'heartbeat', 'status', 'log', 'export', 'watch', 'mcp', 'serve', 'gui'];
+  const lines = ['agent-bridge — all commands (Node >=20)', ''];
+  for (const k of order) {
+    for (const l of COMMAND_HELP[k].split('\n')) lines.push(`  ${l}`);
+    lines.push('');
+  }
+  lines.push('kinds: info|question|report|task|decision_request|ack');
+  lines.push('exit: 0 ok | 1 usage/validation | 2 dir | 3 conflict | 4 not found | 5 not implemented | 6 forbidden');
+  return lines.join('\n');
 }
 
 // ---------------------------------------------------------------------------
@@ -1813,7 +1832,7 @@ function runRetire(dir, options) {
 
 function runCreate(dir, options) {
   const asName = asOption(options);
-  if (!asName) throw new BridgeError('E_USAGE', 'missing --as (or env BRIDGE_AS)');
+  if (!asName) throw new BridgeError('E_USAGE', 'missing --as (or env BRIDGE_AS)', { hint: 'first run: bridge register --code <name>; then: create --as <name> ... (or set BRIDGE_AS)' });
   const from = optionalStr(options, 'from') || asName;
   if (asName && from && normActor(from) !== normActor(asName)) {
     throw new BridgeError('E_FORBIDDEN', `--from (${from}) must equal --as (${asName})`, {
@@ -1905,7 +1924,9 @@ function runDigest(dir, options) {
         lines.push(...d.items.map(formatBriefLine));
         lines.push(`unread ${d.totalUnread}, related ${d.total}, shown ${d.shown}; more: digest --all`);
       } else {
-        lines.push('digest empty');
+        lines.push(cands.length
+          ? 'digest empty'
+          : `digest empty (no unread; write with: bridge create --as ${d.agent} — see: bridge spec)`);
       }
       if (cands.length) {
         lines.push(...cands.map(formatBriefLine));
@@ -2371,6 +2392,20 @@ export async function run(argv = process.argv.slice(2), opts = {}) {
   };
 
   if (!command || command === 'help' || options.help) {
+    if (command === 'help' && options.all) {
+      io.stdout(`${usageAll()}\n`);
+      return { ok: true, code: 0 };
+    }
+    const topicRaw = command === 'help' ? positionals[0] : command;
+    if (topicRaw && topicRaw !== 'help') {
+      const topic = HELP_ALIASES[topicRaw] || topicRaw;
+      if (COMMAND_HELP[topic]) {
+        io.stdout(`${COMMAND_HELP[topic]}\n`);
+        return { ok: true, code: 0 };
+      }
+      io.stderr(`error [E_USAGE]: unknown help topic: ${topicRaw}\nhint: try: bridge help --all\n`);
+      return { ok: false, code: 1 };
+    }
     io.stdout(`${usage()}\n`);
     return { ok: true, code: 0 };
   }
