@@ -1,0 +1,590 @@
+/**
+ * Detail feature — Edit / Details views (`web/src/features/detail/**`).
+ * Shared mockup v10 base classes (.field/.two/.to-box/.checks/.d-head/
+ * .meta-grid/.acl-row/.ver-list/.modal/.banner/.badge ...) already live in
+ * src/styles/base.css; only feature-specific additions are declared here.
+ * The workbench wraps views in `.pane-view.on` (absolute + scroll), so
+ * `.detail-view` is normal-flow content and must NOT create its own
+ * absolute scroll container.
+ */
+
+.detail-view {
+  min-width: 0;
+}
+
+/* Container-only wrapper around the scrolling content: the modal dialogs stay
+   outside it so `position: fixed` is never re-anchored by containment. */
+.detail-body {
+  container-type: inline-size;
+  min-width: 0;
+}
+
+.detail-pad {
+  padding: 14px 16px 26px;
+  max-width: 920px;
+}
+
+/* ---------------- edit: mode toggle + header ---------------- */
+
+.mode-toggle {
+  display: inline-flex;
+  gap: 2px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  padding: 2px;
+  margin-bottom: 10px;
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+
+.mode-btn {
+  font-size: 11.5px;
+  padding: 3px 10px;
+  border-radius: var(--r-sm);
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  line-height: 1.5;
+}
+.mode-btn:hover {
+  color: var(--ink);
+  background: var(--panel2);
+}
+.mode-btn.on {
+  background: var(--elev);
+  color: var(--ink);
+  box-shadow: 0 0 0 1px var(--border2) inset;
+}
+
+.detail-view .form-head {
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.detail-view .form-head .tiny {
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.draft-hint {
+  color: var(--accent);
+  margin: -4px 0 8px;
+}
+
+.replyto-line {
+  color: var(--faint);
+  margin: 0 0 10px;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+
+/* ---------------- edit: banner ---------------- */
+
+.detail-view .banner {
+  margin-bottom: 11px;
+  align-items: flex-start;
+}
+.detail-view .banner-hint {
+  margin-top: 3px;
+  line-height: 1.5;
+  opacity: 0.9;
+  overflow-wrap: anywhere;
+}
+.detail-view .banner-actions {
+  margin-top: 6px;
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.detail-view .banner-x {
+  color: inherit;
+  opacity: 0.7;
+  font-size: 15px;
+  line-height: 1;
+  padding: 1px 4px;
+  border-radius: 4px;
+  flex: none;
+}
+.detail-view .banner-x:hover {
+  opacity: 1;
+  background: rgba(127, 127, 127, 0.16);
+}
+
+/* ---------------- edit: form ---------------- */
+
+.detail-view .compose {
+  min-width: 0;
+}
+.detail-view .field {
+  min-width: 0;
+}
+.detail-view .field .lbl {
+  gap: 8px;
+  align-items: baseline;
+}
+.detail-view .field .lbl > span:first-child {
+  display: inline-flex;
+  align-items: baseline;
+  white-space: nowrap;
+}
+.detail-view .field .lbl .tiny {
+  text-align: right;
+  overflow-wrap: anywhere;
+  font-weight: 400;
+}
+.detail-view .field input,
+.detail-view .field select,
+.detail-view .field textarea {
+  min-width: 0;
+  max-width: 100%;
+}
+.detail-view .field .hint {
+  overflow-wrap: anywhere;
+}
+.detail-view .field .err,
+.detail-view .field-error {
+  color: var(--danger);
+  font-size: 11px;
+  margin-top: 3px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.detail-view .field.invalid .lbl > span:first-child {
+  color: var(--danger);
+}
+.detail-view .field.invalid .to-box {
+  border-color: var(--danger);
+}
+
+/* To box + chips */
+.detail-view .to-box {
+  min-height: 34px;
+  padding: 4px 7px;
+  min-width: 0;
+}
+.detail-view .to-box:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+.to-chip {
+  max-width: 100%;
+}
+.to-chip b {
+  overflow-wrap: anywhere;
+}
+.to-x {
+  color: inherit;
+  opacity: 0.65;
+  font-size: 13px;
+  line-height: 1;
+  padding: 0 2px;
+  border-radius: 3px;
+  flex: none;
+}
+.to-x:hover {
+  opacity: 1;
+  background: rgba(127, 127, 127, 0.2);
+}
+.to-add-select {
+  background: transparent;
+  border: 0;
+  color: var(--faint);
+  font-size: 11.5px;
+  padding: 1px 2px;
+  outline: none;
+  cursor: pointer;
+  max-width: 150px;
+  min-width: 0;
+}
+.to-add-select:hover {
+  color: var(--accent);
+}
+.to-add-select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  border-radius: 4px;
+}
+.to-add-select option {
+  background: var(--panel);
+  color: var(--ink);
+}
+.to-desc-toggle {
+  margin-top: 4px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.to-desc-toggle .link {
+  font-size: 11px;
+}
+
+/* Body */
+.detail-view textarea.body-input {
+  min-height: 128px;
+  resize: vertical;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.6;
+}
+body.body-sans .detail-view textarea.body-input {
+  font-family: var(--font-ui);
+}
+.body-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.loading-note {
+  color: var(--accent);
+}
+
+/* Checks row */
+.detail-view .checks {
+  gap: 6px 12px;
+  margin: 6px 0 12px;
+}
+.detail-view .check {
+  flex-wrap: wrap;
+  line-height: 1.5;
+}
+.detail-view .check.bad {
+  color: var(--danger);
+}
+
+/* Actions */
+.detail-view .actions {
+  flex-wrap: wrap;
+  align-items: center;
+}
+.detail-view .actions .primary {
+  min-width: 86px;
+  justify-content: center;
+}
+.detail-view .actions .ghost {
+  height: 30px;
+}
+
+/* ---------------- conflict modal ---------------- */
+
+.detail-modal {
+  z-index: 80;
+}
+.detail-modal .modal-card {
+  width: 468px;
+}
+.conflict-card .modal-head .tiny {
+  margin-right: 12px;
+}
+.conflict-text {
+  margin: 0 0 10px;
+  overflow-wrap: anywhere;
+}
+.conflict-meta {
+  margin-top: 4px;
+  gap: 8px 14px;
+}
+.conflict-meta dd {
+  overflow-wrap: anywhere;
+}
+.detail-modal .modal-actions .btn.primary {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: transparent;
+  font-weight: 500;
+}
+.detail-modal .modal-actions .btn.primary:hover {
+  background: var(--accent);
+  color: var(--accent-ink);
+  filter: brightness(1.06);
+}
+.detail-modal .modal-actions .btn.primary.danger,
+.btn.primary.danger {
+  background: var(--danger);
+  color: var(--bg);
+  border-color: transparent;
+  font-weight: 500;
+}
+.detail-modal .modal-actions .btn.primary.danger:hover,
+.btn.primary.danger:hover {
+  background: var(--danger);
+  color: var(--bg);
+}
+
+/* ---------------- details view ---------------- */
+
+.d-head {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+.conv-id {
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+.copy-btn {
+  font-size: 11px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+.copy-btn:hover {
+  text-decoration: underline;
+}
+.deleted-badge {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+.detail-view .d-title {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.detail-view .meta-grid {
+  margin-top: 12px;
+}
+.detail-view .meta-grid dd {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  min-width: 0;
+  line-height: 1.5;
+}
+.meta-prio.high {
+  color: var(--warn);
+  font-weight: 500;
+}
+.acl-readby-lbl {
+  margin-left: 4px;
+}
+.read-chip {
+  color: var(--ok);
+}
+.link-chip {
+  cursor: pointer;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+  text-align: left;
+  font-family: var(--font-mono);
+}
+.link-chip:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.sec-label {
+  margin-bottom: 6px;
+}
+
+/* perm request box */
+.perm-box {
+  margin-top: 12px;
+  border: 1px dashed var(--warn);
+  border-radius: 9px;
+  padding: 10px 11px;
+  background: rgba(224, 178, 90, 0.06);
+  min-width: 0;
+}
+.perm-title {
+  color: var(--warn);
+  margin-bottom: 6px;
+}
+.perm-meta {
+  margin: 0 0 6px;
+  gap: 6px 14px;
+}
+.perm-meta dd {
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+.perm-note {
+  line-height: 1.5;
+  margin-top: 2px;
+  overflow-wrap: anywhere;
+}
+.perm-actions {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+.perm-actions .primary {
+  height: 28px;
+  padding: 0 11px;
+}
+
+/* versions */
+.ver-list {
+  gap: 2px;
+  margin-top: 0;
+  min-width: 0;
+}
+.ver-item-wrap {
+  min-width: 0;
+}
+.ver-item.ver-btn {
+  width: 100%;
+  text-align: left;
+  padding: 4px 6px;
+  border-radius: 6px;
+  gap: 5px 7px;
+  flex-wrap: wrap;
+  min-width: 0;
+  cursor: pointer;
+}
+.ver-item.ver-btn:hover {
+  background: var(--panel2);
+  color: var(--ink);
+}
+.ver-item.ver-btn.on {
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+.ver-item .badge {
+  flex: none;
+}
+.ver-meta {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+.ver-preview {
+  margin: 4px 0 8px 6px;
+  border: 1px solid var(--border);
+  border-left: 2px solid var(--accent);
+  border-radius: 0 8px 8px 0;
+  background: var(--panel);
+  padding: 8px 10px;
+  min-width: 0;
+}
+.ver-preview-text {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  max-height: 200px;
+  overflow: auto;
+}
+
+/* actions row */
+.d-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.d-actions .ghost {
+  height: 27px;
+}
+
+/* dialogs */
+.detail-dialog-card {
+  width: 440px;
+}
+.detail-dialog-card .modal-body {
+  padding: 12px 16px 6px;
+}
+.detail-dialog-card .field {
+  margin-bottom: 9px;
+}
+.detail-dialog-card .field .lbl {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 11px;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+.detail-dialog-card .field .lbl i {
+  color: var(--accent);
+  font-style: normal;
+}
+.detail-dialog-card .field select,
+.detail-dialog-card .field input,
+.detail-dialog-card .field textarea {
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 6px 9px;
+  font-size: 12.5px;
+  color: var(--ink);
+  outline: none;
+  line-height: 1.5;
+  min-width: 0;
+}
+.detail-dialog-card .field select:focus,
+.detail-dialog-card .field input:focus,
+.detail-dialog-card .field textarea:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+.detail-dialog-card .field .hint {
+  font-size: 10.5px;
+  color: var(--faint);
+  margin-top: 3px;
+}
+.detail-dialog-card .dialog-text {
+  margin: 0 0 10px;
+  line-height: 1.55;
+}
+.detail-dialog-card .textarea.dialog-reason {
+  min-height: 56px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+.dlg-err {
+  color: var(--danger);
+  font-size: 11.5px;
+  margin-top: 4px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+/* empty / not-found / loading cards */
+.detail-empty {
+  border: 1px dashed var(--border2);
+  border-radius: 10px;
+  padding: 16px 14px;
+  color: var(--muted);
+  font-size: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  line-height: 1.5;
+}
+.detail-empty b {
+  color: var(--ink);
+  font-weight: 500;
+  font-size: 13px;
+}
+
+/* ---------------- narrow editor groups (≥180px) ---------------- */
+
+@container (max-width: 420px) {
+  .detail-view .two {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+  .detail-view .meta-grid {
+    grid-template-columns: 1fr;
+  }
+  .detail-pad {
+    padding: 12px 10px 22px;
+  }
+  .detail-view .actions {
+    justify-content: stretch;
+  }
+  .detail-view .actions .primary {
+    flex: 1;
+  }
+  .detail-modal .modal-card,
+  .detail-dialog-card {
+    max-width: calc(100vw - 24px);
+  }
+}

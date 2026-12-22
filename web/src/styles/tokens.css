@@ -1,0 +1,79 @@
+/* =====================================================================
+   tokens.css — design tokens for the agent-bridge GUI
+   Theme colors are copied verbatim from docs/gui/mockup.html (v10).
+   Themes: <html data-theme="midnight|paper|graphite"> (custom themes are
+   applied as inline CSS vars on top of the base of their mode, see
+   src/core/theme.ts).
+   ===================================================================== */
+
+:root,
+[data-theme="midnight"] {
+  color-scheme: dark;
+  --bg: #111110; --panel: #161615; --panel2: #1b1a19; --elev: #201f1d;
+  --border: #262422; --border2: #34312d;
+  --ink: #f3eee7; --muted: #a19a90; --faint: #6f6a63;
+  --accent: #d97757; --accent-ink: #1c0f0a; --accent-soft: rgba(217,119,87,.13);
+  --ok: #8fbf9a; --warn: #e0b25a; --danger: #e88282; --info: #aab4f5; --pink: #f27bbd; --teal: #6fc7bd; --blue: #86a8ea;
+}
+
+[data-theme="paper"] {
+  color-scheme: light;
+  --bg: #f2ede4; --panel: #faf7f1; --panel2: #f3ede3; --elev: #fffdf9;
+  --border: #e4dbcd; --border2: #d5c9b6;
+  --ink: #2b2722; --muted: #7c7469; --faint: #a49a8b;
+  --accent: #2f6fed; --accent-ink: #ffffff; --accent-soft: rgba(47,111,237,.09);
+  --ok: #2f7d4f; --warn: #a2711a; --danger: #c04343; --info: #4457c8; --pink: #b44f8f; --teal: #1f8279; --blue: #2f6fed;
+}
+
+[data-theme="graphite"] {
+  color-scheme: dark;
+  --bg: #0f1114; --panel: #14171b; --panel2: #191d22; --elev: #1e2329;
+  --border: #242a31; --border2: #303841;
+  --ink: #e9edf2; --muted: #939ca8; --faint: #67707c;
+  --accent: #7aa2e3; --accent-ink: #0a1322; --accent-soft: rgba(122,162,227,.14);
+  --ok: #7fb98b; --warn: #d9b061; --danger: #e08585; --info: #b1b9f9; --pink: #e58ac0; --teal: #6fc7bd; --blue: #7aa2e3;
+}
+
+/* Typography + layout tokens (src/settings/settingsStore.ts sets --ui-fs /
+   --body-fs / --body-lh inline on <html> when appearance settings change). */
+:root {
+  --ui-fs: 13px;
+  --body-fs: 13px;
+  --body-lh: 1.72;
+
+  --font-ui: "Inter", "Segoe UI", system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Code", Consolas, "SF Mono", ui-monospace, monospace;
+  --font-body: var(--font-mono);
+
+  /* spacing scale (multiples of 4) */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+
+  /* radii (§5: controls 7–8px, cards 12px) */
+  --r-xs: 4px;
+  --r-sm: 6px;
+  --r-ctl: 7px;
+  --r-md: 8px;
+  --r-lg: 10px;
+  --r-card: 12px;
+  --r-pill: 999px;
+
+  /* fixed chrome sizes (§6) */
+  --topbar-h: 46px;
+  --activity-w: 46px;
+  --tabstrip-h: 34px;
+  --statusbar-h: 26px;
+  --sidebar-w: 304px;
+
+  /* semantic kind dot colors (§5) */
+  --k-task: var(--info);
+  --k-report: var(--ok);
+  --k-question: var(--warn);
+  --k-info: var(--muted);
+  --k-decision: var(--pink);
+  --k-ack: var(--faint);
+}

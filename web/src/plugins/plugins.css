@@ -1,0 +1,48 @@
+/* =====================================================================
+   plugins.css — plugin iframe host + saved view (custom:<id>) tab.
+   ===================================================================== */
+
+.plugin-host {
+  position: absolute; inset: 0; display: flex; flex-direction: column;
+  background: var(--bg); min-height: 0;
+}
+.plugin-frame {
+  flex: 1 1 auto; width: 100%; height: 100%; min-height: 0; border: 0;
+  display: block; background: var(--bg);
+}
+.plugin-loading {
+  position: absolute; left: 14px; bottom: 12px; pointer-events: none;
+  color: var(--faint); background: var(--panel); border: 1px solid var(--border);
+  border-radius: 6px; padding: 2px 8px;
+}
+.plugin-card { max-width: 760px; }
+.plugin-card .banner .ghost { flex: none; height: 26px; }
+
+/* --- saved view tab (custom:<id>) ------------------------------------ */
+.saved-view { max-width: 1180px; }
+.sv-head { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 10px; }
+.sv-icon {
+  width: 34px; height: 34px; border-radius: 9px; flex: none;
+  background: var(--panel); border: 1px solid var(--border);
+  display: grid; place-items: center; color: var(--accent);
+}
+.sv-icon svg { width: 17px; height: 17px; display: block; }
+.saved-view .pv-title { margin: 2px 0 6px; }
+.saved-view .sv-chips { margin-bottom: 0; }
+.sv-section { margin-bottom: 14px; }
+.sv-group-label {
+  display: flex; align-items: center; justify-content: space-between;
+  font-size: 10.5px; color: var(--faint); padding: 8px 2px 4px;
+}
+.sv-group-label .count { font-family: "JetBrains Mono", Consolas, monospace; font-size: 10px; }
+.sv-table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 9px; background: var(--panel); }
+.saved-view .conv-table th { padding: 7px 10px; white-space: nowrap; }
+.saved-view .conv-table td { padding: 8px 10px; }
+.saved-view .conv-table tbody tr:last-child td { border-bottom: 0; }
+.saved-view .conv-table .cv-subj { max-width: 320px; }
+.saved-view .conv-table .cv-mono { max-width: 320px; overflow: hidden; text-overflow: ellipsis; }
+.sv-empty {
+  border: 1px dashed var(--border2); border-radius: 10px; padding: 28px 16px;
+  display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center;
+}
+.saved-view .pv-note { margin-top: 14px; }

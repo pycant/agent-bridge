@@ -9,13 +9,16 @@
   },
   "files": [
     "bin",
+    "web/dist",
     "docs/protocol.md"
   ],
   "engines": {
     "node": ">=20"
   },
   "scripts": {
-    "test": "node --test test/bridge.test.mjs"
+    "test": "node --test test/bridge.test.mjs test/serve.test.mjs",
+    "test:cli": "node --test test/bridge.test.mjs",
+    "test:serve": "node --test test/serve.test.mjs"
   },
   "keywords": [
     "ai-agents",

@@ -1,0 +1,104 @@
+/* =====================================================================
+   sidebar-views.css — expanded Projects / Candidates / Agents tab views.
+   Base classes (.xv-head, .xv-body, .xcard, .kpis, .scope-row,
+   .conv-table, .comp-row, .formula, .sim-table, .agv-row, .peer-row,
+   .detail-avatar, .dl-grid, .persp-bar, .persp-pills, .rank, .score-big,
+   .cand-major-*, .xnote) are ported in src/styles/base.css from the mockup.
+   Additions here: fill the editor-group body, stack columns on narrow
+   widths, wrap long values, keep buttons/tables from clipping.
+   ===================================================================== */
+
+.sidebar-view {
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border2) transparent;
+  container-type: inline-size;
+}
+.sidebar-view .xv-head { flex-wrap: wrap; row-gap: 8px; }
+.sidebar-view .xv-head-text { flex: 1 1 220px; min-width: 0; }
+.sidebar-view .view-tools { flex-wrap: wrap; }
+
+/* ---------- column sizing (mockup: columns share the row, right column capped) ---------- */
+.xv-col-tree { flex: 1 1 0; max-width: 250px; min-width: 0; }
+.xv-col-agents { flex: 1 1 0; max-width: 330px; min-width: 0; }
+.xv-col-main { flex: 1 1 0; min-width: 0; }
+.xv-col-side { flex: 1 1 0; max-width: 360px; min-width: 0; }
+
+.sidebar-view .xcard { min-width: 0; }
+.xcard.tight { padding: 8px 6px; }
+.xcard.tight .xcard-h { padding: 0 4px 6px; margin-bottom: 2px; }
+.xv-col-tree .xnote { margin-top: 0; }
+.xv-col-tree .xcard { margin-bottom: 10px; }
+
+/* ---------- Projects view ---------- */
+button.scope-row {
+  background: transparent;
+  border: 0;
+  font: inherit;
+  color: var(--ink);
+  width: 100%;
+  text-align: left;
+}
+.scope-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.scope-row .sn { min-width: 0; }
+.scope-row .pj-dot { margin-left: 1px; }
+.table-scroll { overflow-x: auto; max-width: 100%; }
+.table-scroll .conv-table { width: 100%; min-width: 360px; }
+.table-scroll .conv-table .cv-subj { max-width: 170px; }
+.table-scroll .conv-table .cv-mono { max-width: 130px; }
+.sidebar-view .kpi { min-width: 72px; padding: 6px 8px; }
+.conv-table .cv-empty { padding: 14px 8px; white-space: normal; line-height: 1.55; }
+.conv-table tr.cv-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.conv-table .cv-mono { max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+.conv-table .cv-subj { max-width: 260px; }
+.xv-col-main .xnote { margin-top: 0; }
+
+/* ---------- Candidates view ---------- */
+.xv-col-main .comp-row { grid-template-columns: 62px minmax(56px, 1fr) 42px 60px; }
+.comp-row .cs { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cand-major-meta { overflow-wrap: anywhere; }
+.cand-major-meta .badge { vertical-align: 1px; }
+.cand-major-snip { overflow-wrap: anywhere; }
+.formula { overflow-wrap: anywhere; }
+.cand-major-actions { flex-wrap: wrap; }
+.cand-major-actions .ghost:disabled, .view-tools .ghost:disabled { opacity: .5; cursor: not-allowed; }
+.sim-table { grid-template-columns: minmax(0, 1fr) 44px 84px; }
+.sim-row .rsc { white-space: nowrap; }
+.sim-foot { margin-top: 8px; line-height: 1.55; }
+.why-body { line-height: 1.65; overflow-wrap: anywhere; }
+.persp-pill:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.xv-head + .persp-bar { padding-top: 0; }
+
+/* ---------- Agents view ---------- */
+button.agv-row {
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  font: inherit;
+  color: var(--ink);
+}
+.agv-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.agv-row.is-retired { opacity: .72; }
+.agent-head { display: flex; gap: 11px; align-items: flex-start; }
+.agent-head-info { flex: 1; min-width: 0; }
+.detail-name { font-size: 15px; white-space: normal; overflow: visible; overflow-wrap: anywhere; text-overflow: clip; }
+.detail-sub { font-size: 11px; white-space: normal; overflow: visible; overflow-wrap: anywhere; text-overflow: clip; }
+.agent-head .ag-unread { margin-top: 2px; white-space: nowrap; }
+.dl-grid > div { min-width: 0; }
+.dl-grid dd { overflow-wrap: anywhere; }
+.agent-actions { display: flex; gap: 7px; flex-wrap: wrap; }
+.agent-actions .ghost:disabled { opacity: .5; cursor: not-allowed; }
+.xv-col-main .peer-row { grid-template-columns: 84px minmax(40px, 1fr) 34px; }
+.ag-name code { overflow-wrap: anywhere; }
+
+/* ---------- narrow groups: stack the columns (container query on the view itself) ---------- */
+@container (max-width: 520px) {
+  .sidebar-view .xv-body { flex-wrap: wrap; padding: 4px 12px 20px; gap: 10px; }
+  .xv-col-tree, .xv-col-agents, .xv-col-side { max-width: none; flex-basis: 100%; }
+  .xv-col-main { flex-basis: 100%; }
+  .xv-col-side { order: 2; }
+}

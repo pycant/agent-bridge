@@ -1,0 +1,41 @@
+{
+  "id": "decision-queue",
+  "name": "Decision queue",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "description": "Open HUMAN decision_request conversations as actionable cards.",
+  "author": "local",
+  "main": "index.html",
+  "icon": "plug",
+  "permissions": ["open-mail", "ack"],
+  "contributes": {
+    "views": [
+      {
+        "key": "decisions",
+        "title": "Decision queue",
+        "description": "Open HUMAN decision requests",
+        "icon": "plug"
+      }
+    ],
+    "settings": [
+      {
+        "id": "decision-queue",
+        "title": "Decision queue",
+        "fields": [
+          {
+            "key": "hideAcked",
+            "label": "Hide acknowledged requests",
+            "type": "toggle",
+            "default": true
+          }
+        ]
+      }
+    ],
+    "commands": [
+      {
+        "id": "open-decisions",
+        "title": "Open Decision queue"
+      }
+    ]
+  }
+}

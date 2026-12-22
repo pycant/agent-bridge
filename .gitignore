@@ -4,3 +4,5 @@ data/*.tmp*
 data/state/
 *.log
 .workbuddy/
+data/plugins/
+.tmp/

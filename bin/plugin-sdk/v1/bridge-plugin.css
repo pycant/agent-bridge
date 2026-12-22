@@ -1,0 +1,356 @@
+/* agent-bridge Plugin SDK v1 — base tokens + controls for sandboxed plugin views.
+ * Served by `bridge serve` at /plugin-sdk/v1/bridge-plugin.css.
+ * All colours come from --bp-* custom properties written by ctx.applyTheme();
+ * the :root blocks below are only fallbacks (midnight for dark, paper for light)
+ * so a plugin stays readable before host:init and with partial custom themes. */
+
+:root,
+[data-theme="dark"] {
+  --bp-bg: #111110;
+  --bp-panel: #161615;
+  --bp-panel2: #1b1a19;
+  --bp-elev: #201f1d;
+  --bp-border: #262422;
+  --bp-border2: #34312d;
+  --bp-ink: #f3eee7;
+  --bp-muted: #a19a90;
+  --bp-faint: #6f6a63;
+  --bp-accent: #d97757;
+  --bp-accent-ink: #1c0f0a;
+  --bp-accent-soft: rgba(217, 119, 87, 0.13);
+  --bp-ok: #8fbf9a;
+  --bp-warn: #e0b25a;
+  --bp-danger: #e88282;
+  --bp-info: #aab4f5;
+  --bp-pink: #f27bbd;
+  --bp-teal: #6fc7bd;
+  --bp-blue: #86a8ea;
+  color-scheme: dark;
+}
+
+[data-theme="light"] {
+  --bp-bg: #f2ede4;
+  --bp-panel: #faf7f1;
+  --bp-panel2: #f3ede3;
+  --bp-elev: #fffdf9;
+  --bp-border: #e4dbcd;
+  --bp-border2: #d5c9b6;
+  --bp-ink: #2b2722;
+  --bp-muted: #7c7469;
+  --bp-faint: #a49a8b;
+  --bp-accent: #2f6fed;
+  --bp-accent-ink: #ffffff;
+  --bp-accent-soft: rgba(47, 111, 237, 0.09);
+  --bp-ok: #2f7d4f;
+  --bp-warn: #a2711a;
+  --bp-danger: #c04343;
+  --bp-info: #4457c8;
+  --bp-pink: #b44f8f;
+  --bp-teal: #1f8279;
+  --bp-blue: #2f6fed;
+  color-scheme: light;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background: transparent;
+  color: var(--bp-ink);
+  font-family: "Inter", "Segoe UI", system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-size: 13px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  overflow-wrap: break-word;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+::selection {
+  background: var(--bp-accent-soft);
+}
+
+:focus-visible {
+  outline: 2px solid var(--bp-accent);
+  outline-offset: 1px;
+}
+
+/* ------------------------------ layout ---------------------------------- */
+
+.bp-wrap {
+  padding: 16px 22px 30px;
+}
+
+/* Entry container used by `bridge plugins scaffold` templates. */
+.bp-root {
+  display: block;
+  padding: 16px 22px;
+}
+
+.bp-head {
+  margin: 0 0 14px;
+}
+
+.bp-title {
+  margin: 0 0 4px;
+  font-size: 20px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--bp-ink);
+}
+
+.bp-sub {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--bp-muted);
+}
+
+.bp-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 0 0 10px;
+}
+
+.bp-spacer {
+  flex: 1 1 auto;
+}
+
+.bp-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* ------------------------------ typography ------------------------------ */
+
+.bp-mono,
+.bp-kicker {
+  font-family: "JetBrains Mono", "Cascadia Code", Consolas, "SF Mono", ui-monospace, monospace;
+}
+
+.bp-kicker {
+  margin: 0 0 4px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--bp-faint);
+  letter-spacing: 0.01em;
+}
+
+.bp-muted {
+  color: var(--bp-muted);
+}
+
+.bp-faint {
+  color: var(--bp-faint);
+}
+
+.bp-note {
+  margin: 10px 0 0;
+  font-size: 11px;
+  line-height: 1.55;
+  color: var(--bp-faint);
+}
+
+.bp-error-text {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--bp-danger);
+}
+
+.bp-pre {
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  background: var(--bp-panel2);
+  border: 1px solid var(--bp-border);
+  border-radius: 8px;
+  color: var(--bp-ink);
+  font-family: "JetBrains Mono", "Cascadia Code", Consolas, "SF Mono", ui-monospace, monospace;
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* ------------------------------ card / badge ---------------------------- */
+
+.bp-card {
+  background: var(--bp-panel);
+  border: 1px solid var(--bp-border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  min-width: 0;
+}
+
+.bp-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  max-width: 100%;
+  padding: 0 5px;
+  line-height: 16px;
+  font-size: 10.5px;
+  color: var(--bp-muted);
+  background: var(--bp-panel2);
+  border: 1px solid var(--bp-border);
+  border-radius: 4px;
+  white-space: nowrap;
+}
+
+.bp-badge.plug {
+  border-style: dashed;
+  color: var(--bp-faint);
+}
+
+.bp-badge.ok {
+  color: var(--bp-ok);
+}
+
+.bp-badge.warn {
+  color: var(--bp-warn);
+}
+
+.bp-badge.danger {
+  color: var(--bp-danger);
+}
+
+.bp-dot {
+  display: inline-block;
+  flex: none;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.bp-dot.accent {
+  background: var(--bp-accent);
+}
+
+/* ------------------------------ buttons --------------------------------- */
+
+.bp-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--bp-border);
+  border-radius: 6px;
+  background: var(--bp-panel);
+  color: var(--bp-muted);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  transition: color 0.12s ease, border-color 0.12s ease, background 0.12s ease;
+}
+
+.bp-btn:hover:not(:disabled) {
+  color: var(--bp-ink);
+  border-color: var(--bp-border2);
+  background: var(--bp-panel2);
+}
+
+.bp-btn:active:not(:disabled) {
+  background: var(--bp-elev);
+}
+
+.bp-btn.primary {
+  background: var(--bp-accent);
+  border-color: var(--bp-accent);
+  color: var(--bp-accent-ink);
+}
+
+.bp-btn.primary:hover:not(:disabled) {
+  background: var(--bp-accent);
+  border-color: var(--bp-accent);
+  color: var(--bp-accent-ink);
+  filter: brightness(1.06);
+}
+
+.bp-btn.sm {
+  height: 23px;
+  padding: 0 8px;
+  font-size: 11px;
+}
+
+.bp-btn.ghost {
+  background: transparent;
+}
+
+.bp-btn.danger {
+  color: var(--bp-danger);
+}
+
+/* ------------------------------ states ---------------------------------- */
+
+.bp-empty {
+  padding: 28px 16px;
+  border: 1px dashed var(--bp-border);
+  border-radius: 10px;
+  color: var(--bp-muted);
+  font-size: 12px;
+  line-height: 1.6;
+  text-align: center;
+}
+
+.bp-empty .bp-faint,
+.bp-empty small {
+  display: block;
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--bp-faint);
+}
+
+.bp-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 0 0 10px;
+  padding: 9px 11px;
+  background: var(--bp-panel);
+  border: 1px solid var(--bp-border);
+  border-radius: 10px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--bp-danger);
+}
+
+.bp-banner > span {
+  flex: 1 1 180px;
+  min-width: 0;
+}

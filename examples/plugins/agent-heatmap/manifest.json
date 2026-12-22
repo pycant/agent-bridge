@@ -1,0 +1,42 @@
+{
+  "id": "agent-heatmap",
+  "name": "Agent heatmap",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "description": "Message density per agent over the last 12 days.",
+  "author": "local",
+  "main": "index.html",
+  "icon": "plug",
+  "permissions": ["storage"],
+  "contributes": {
+    "views": [
+      {
+        "key": "heatmap",
+        "title": "Agent heatmap",
+        "description": "Message density per agent over the last 12 days",
+        "icon": "plug"
+      }
+    ],
+    "settings": [
+      {
+        "id": "agent-heatmap",
+        "title": "Agent heatmap",
+        "fields": [
+          {
+            "key": "days",
+            "label": "Window (days)",
+            "type": "select",
+            "options": [7, 12, 30],
+            "default": 12
+          }
+        ]
+      }
+    ],
+    "commands": [
+      {
+        "id": "open-heatmap",
+        "title": "Open Agent heatmap"
+      }
+    ]
+  }
+}

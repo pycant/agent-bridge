@@ -51,7 +51,7 @@
       ],
       "manager": null,
       "registeredAt": "2026-12-22T04:49:07.178Z",
-      "lastSeenAt": "2026-12-22T05:18:54.975Z",
+      "lastSeenAt": "2026-12-22T08:47:30.696Z",
       "status": "active"
     },
     {
@@ -65,6 +65,76 @@
       "registeredAt": "2026-12-22T05:07:07.611Z",
       "lastSeenAt": "2026-12-22T05:07:07.887Z",
       "status": "retired"
+    },
+    {
+      "code": "gui-back",
+      "name": "gui-back",
+      "runtime": "",
+      "model": "",
+      "role": "builder",
+      "scopes": [
+        "agent-bridge"
+      ],
+      "manager": null,
+      "registeredAt": "2026-12-22T08:34:42.211Z",
+      "lastSeenAt": "2026-12-22T08:34:42.211Z",
+      "status": "active"
+    },
+    {
+      "code": "gui-shell",
+      "name": "gui-shell",
+      "runtime": "",
+      "model": "",
+      "role": "builder",
+      "scopes": [
+        "agent-bridge"
+      ],
+      "manager": null,
+      "registeredAt": "2026-12-22T08:34:42.641Z",
+      "lastSeenAt": "2026-12-22T08:34:42.641Z",
+      "status": "active"
+    },
+    {
+      "code": "gui-list",
+      "name": "gui-list",
+      "runtime": "",
+      "model": "",
+      "role": "builder",
+      "scopes": [
+        "agent-bridge"
+      ],
+      "manager": null,
+      "registeredAt": "2026-12-22T08:34:43.074Z",
+      "lastSeenAt": "2026-12-22T08:34:43.074Z",
+      "status": "active"
+    },
+    {
+      "code": "gui-canvas",
+      "name": "gui-canvas",
+      "runtime": "",
+      "model": "",
+      "role": "builder",
+      "scopes": [
+        "agent-bridge"
+      ],
+      "manager": null,
+      "registeredAt": "2026-12-22T08:34:43.502Z",
+      "lastSeenAt": "2026-12-22T08:34:43.502Z",
+      "status": "active"
+    },
+    {
+      "code": "gui-edit",
+      "name": "gui-edit",
+      "runtime": "",
+      "model": "",
+      "role": "builder",
+      "scopes": [
+        "agent-bridge"
+      ],
+      "manager": null,
+      "registeredAt": "2026-12-22T08:34:43.948Z",
+      "lastSeenAt": "2026-12-22T08:34:43.948Z",
+      "status": "active"
     }
   ]
 }

@@ -522,7 +522,7 @@ test('decisions: decision_request to HUMAN, ack by HUMAN closes; heartbeat rejec
 
 // --- 14. errors / exit codes / robustness ----------------------------------
 
-test('exit codes: unknown command 1, missing dir 2, reserved serve/gui 5; corrupt JSONL skipped', () => {
+test('exit codes: unknown command 1, missing dir 2, reserved gui 5, serve validates --port; corrupt JSONL skipped', () => {
   const d = basic();
   assert.equal(cli(d, ['nonsense']).code, 1);
   assert.equal(cli(d, ['digest', '--agent', 'dev']).code, 0);
@@ -532,10 +532,12 @@ test('exit codes: unknown command 1, missing dir 2, reserved serve/gui 5; corrup
   assert.equal(nodir.code, 2);
   assert.equal(nodir.data.error.code, 'E_DIR');
 
-  const serve = cli(d, ['serve']);
-  assert.equal(serve.code, 5);
-  assert.equal(serve.data.error.code, 'E_NOT_IMPLEMENTED');
+  // serve is implemented (bin/serve.mjs, tested in test/serve.test.mjs); bad --port fails fast without binding.
+  const badServe = cli(d, ['serve', '--port', 'nope']);
+  assert.equal(badServe.code, 1);
+  assert.equal(badServe.data.error.code, 'E_USAGE');
   assert.equal(cli(d, ['gui']).code, 5);
+  assert.equal(cli(d, ['gui']).data.error.code, 'E_NOT_IMPLEMENTED');
 
   fs.appendFileSync(path.join(d, 'mail.jsonl'), 'this is not json\n', 'utf8');
   const still = cli(d, ['digest', '--agent', 'dev', '--all']);

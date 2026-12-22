@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Decision queue</title>
+<link rel="stylesheet" href="/plugin-sdk/v1/bridge-plugin.css">
+<style>
+  .dec-card { display: flex; flex-direction: column; gap: 8px; padding: 11px 12px; }
+  .dec-card.is-acked { opacity: .72; }
+  .dec-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .dec-body { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 8px 10px; }
+  .dec-main { flex: 1 1 220px; min-width: 0; }
+  .dec-subject { margin: 0 0 2px; font-size: 13px; font-weight: 500; line-height: 1.4; color: var(--bp-ink); overflow-wrap: anywhere; }
+  .dec-meta { font-size: 11.5px; line-height: 1.5; color: var(--bp-muted); overflow-wrap: anywhere; }
+  .dec-actions { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+  .dec-preview { min-width: 0; }
+  .dec-preview .bp-pre { margin-top: 0; }
+  .dec-loading { font-size: 11.5px; color: var(--bp-muted); line-height: 1.5; }
+  .dec-err { margin-top: -2px; }
+</style>
+</head>
+<body>
+<div id="app" class="bp-wrap">
+  <div class="bp-empty" role="status">Loading decisions…</div>
+</div>
+<script type="module" src="./view.js"></script>
+</body>
+</html>

@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="midnight">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>agent-bridge</title>
+<script>
+/* Pre-paint: apply the saved theme (and appearance vars) before first paint to avoid a flash.
+   Theme ids: preset:<midnight|paper|graphite> | custom:<id> (custom themes live in bridge.themes.v1).
+   Keep this logic in sync with src/core/theme.ts (loadThemeState/applyThemeState). */
+(function () {
+  var d = document.documentElement;
+  try {
+    var stored = localStorage.getItem('bridge.theme') || 'preset:midnight';
+    var key = String(stored).indexOf(':') >= 0 ? String(stored) : 'preset:' + stored;
+    if (key.indexOf('custom:') === 0) {
+      var cid = key.slice(7);
+      var list = [];
+      try { list = JSON.parse(localStorage.getItem('bridge.themes.v1') || '[]'); } catch (e) { list = []; }
+      var ct = null;
+      if (Object.prototype.toString.call(list) === '[object Array]') {
+        for (var i = 0; i < list.length; i++) { if (list[i] && list[i].id === cid) { ct = list[i]; break; } }
+      }
+      if (ct && ct.vars && typeof ct.vars === 'object') {
+        d.dataset.theme = (ct.mode === 'light' || ct.base === 'light') ? 'paper' : 'midnight';
+        for (var k in ct.vars) {
+          if (Object.prototype.hasOwnProperty.call(ct.vars, k) && k.indexOf('--') === 0 && /^(#[0-9a-fA-F]{3,8}|rgba?\([\d.,\s]+\)|hsla?\([\d.,%\sdeg]+\))$/.test(String(ct.vars[k]).trim())) {
+            d.style.setProperty(k, String(ct.vars[k]).trim());
+          }
+        }
+      } else {
+        d.dataset.theme = 'midnight';
+      }
+    } else {
+      var pid = key.indexOf('preset:') === 0 ? key.slice(7) : 'midnight';
+      d.dataset.theme = (pid === 'paper' || pid === 'graphite') ? pid : 'midnight';
+    }
+  } catch (e) {
+    d.dataset.theme = 'midnight';
+  }
+  /* appearance: ui font size / body font size / line height / body font / density */
+  try {
+    var raw = localStorage.getItem('bridge.settings.v1');
+    if (raw) {
+      var s = JSON.parse(raw);
+      var a = s && s.appearance;
+      if (a && typeof a === 'object') {
+        if (typeof a.uiFontSize === 'number') d.style.setProperty('--ui-fs', a.uiFontSize + 'px');
+        if (typeof a.bodyFontSize === 'number') d.style.setProperty('--body-fs', a.bodyFontSize + 'px');
+        if (typeof a.lineHeight === 'number') d.style.setProperty('--body-lh', String(a.lineHeight));
+        if (a.uiFont) d.dataset.uiFont = a.uiFont;
+        if (a.density) d.dataset.density = a.density;
+        if (a.reduceMotion) d.dataset.reduceMotion = a.reduceMotion;
+      }
+    }
+  } catch (e) { /* ignore */ }
+})();
+</script>
+  <script type="module" crossorigin src="/assets/index-Bf3r68zd.js"></script>
+  <link rel="stylesheet" crossorigin href="/assets/index-ZNkgf3wD.css">
+</head>
+<body>
+<div id="root"></div>
+</body>
+</html>

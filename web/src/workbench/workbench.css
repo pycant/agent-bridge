@@ -1,0 +1,102 @@
+/* =====================================================================
+   workbench.css — shell chrome owned by the workbench agent.
+   Base tokens/components live in styles/tokens.css + styles/base.css
+   (ported from docs/gui/mockup.html). This file only adds what the React
+   shell needs on top: input styling, scrollable tab strips, drop target
+   helpers, theme popover extras, status bar badges.
+   ===================================================================== */
+
+/* --- topbar ---------------------------------------------------------- */
+.brand { min-width: 0; }
+.brand-path { max-width: 190px; overflow: hidden; text-overflow: ellipsis; }
+.search { min-width: 0; }
+.search input {
+  flex: 1; min-width: 0; width: 100%; height: 100%; padding: 0;
+  background: transparent; border: 0; outline: none;
+  color: var(--ink); font-size: 12px;
+}
+.search input::placeholder { color: var(--faint); }
+.search input:focus-visible { outline: none; }
+.search:focus-within { border-color: var(--accent); color: var(--ink); }
+.search:focus-within kbd { color: var(--muted); border-color: var(--border2); }
+.search kbd { margin-left: 0; }
+.icon-btn.on { background: var(--panel2); color: var(--ink); border-color: var(--border); }
+.top-preset { white-space: nowrap; }
+.top-preset:active { transform: translateY(0.5px); }
+
+/* --- activity bar ---------------------------------------------------- */
+.abtn svg { display: block; }
+.abtn[aria-pressed="true"] { color: var(--ink); background: var(--panel2); }
+
+/* --- sidebar shell --------------------------------------------------- */
+.sidebar { overflow: hidden; }
+.side-resizer { touch-action: none; }
+
+/* --- editor groups / tabs -------------------------------------------- */
+.tabs-scroll {
+  display: flex; align-items: stretch; flex: 0 1 auto; min-width: 0;
+  position: relative; overflow-x: auto; overflow-y: hidden;
+  scrollbar-width: none; -ms-overflow-style: none; touch-action: pan-x;
+}
+.tabs-scroll::-webkit-scrollbar { display: none; width: 0; height: 0; }
+.tabs-scroll .vtab { flex: 0 0 auto; }
+.tabstrip .spacer { flex: 1 1 2px; min-width: 0; }
+.tabstrip .add, .tabstrip .tool { align-self: stretch; height: auto; }
+.vtab .tx { min-width: 0; }
+.vtab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.vtab .x { font-size: 14px; line-height: 1; display: inline-grid; place-items: center; width: 16px; height: 16px; }
+
+.editor-group > .drop-overlay { border-radius: 0; }
+.empty-group { overflow-y: auto; scrollbar-width: thin; }
+.eg-actions .ghost { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.pane-view { overscroll-behavior: contain; }
+.pane-view.on { display: block; }
+.pane-fallback { max-width: 560px; }
+
+/* --- view menu ------------------------------------------------------- */
+.view-menu { max-height: min(72vh, 520px); overflow-y: auto; scrollbar-width: thin; }
+.view-menu .vm-head { font-size: 10px; color: var(--faint); padding: 4px 8px 3px; }
+.view-menu .vm-group { height: 1px; background: var(--border); margin: 4px 2px; }
+.view-menu button { gap: 7px; }
+.view-menu button .vm-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.view-menu button small { margin-left: 0; flex: none; }
+
+/* --- group resizer helpers ------------------------------------------- */
+.group-resizer { touch-action: none; }
+.group-resizer:focus-visible, .side-resizer:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
+
+/* --- status bar ------------------------------------------------------ */
+.statusbar > span { flex: none; }
+.statusbar .spacer { flex: 1 1 0; min-width: 4px; }
+.statusbar .sb-item { overflow: hidden; text-overflow: ellipsis; }
+.statusbar .badge { height: 16px; line-height: 14px; font-size: 9.5px; padding: 0 5px; }
+.statusbar .badge.sb-mock { color: var(--warn); border-color: var(--warn); background: transparent; }
+
+/* --- toasts ---------------------------------------------------------- */
+.toast { word-break: break-word; }
+
+/* --- theme popover extras -------------------------------------------- */
+.theme-pop { max-height: calc(100vh - 68px); overflow-y: auto; scrollbar-width: thin; }
+.tcard { position: relative; color: var(--ink); }
+.tcard .tcard-del {
+  position: absolute; top: 2px; right: 2px; width: 16px; height: 16px; border-radius: 4px;
+  display: none; place-items: center; font-size: 11px; line-height: 1; padding: 0;
+  color: var(--muted); background: var(--elev); border: 1px solid var(--border);
+}
+.tcard:hover .tcard-del, .tcard:focus-within .tcard-del { display: grid; }
+.tcard .tcard-del:hover { color: var(--danger); border-color: var(--danger); }
+.tcard .swatch i { min-width: 0; }
+.tcard .tname, .tcard .tmode { text-align: left; }
+.theme-editor .te-row input[type="text"] { min-width: 0; }
+.te-slider input[type="range"] { min-width: 0; }
+.te-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; }
+.theme-contrast { font-size: 10.5px; line-height: 1.5; margin: 4px 0 0; }
+.theme-contrast.warn { color: var(--warn); }
+.theme-contrast.ok { color: var(--faint); }
+
+/* --- generic helpers used by the shell ------------------------------- */
+.muted { color: var(--muted); }
+.faint { color: var(--faint); }
+.nowrap { white-space: nowrap; }
+.row-flex.wrap { flex-wrap: wrap; }
+.stack { display: flex; flex-direction: column; gap: 8px; }

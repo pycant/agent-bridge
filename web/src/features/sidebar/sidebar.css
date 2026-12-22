@@ -1,0 +1,196 @@
+/* =====================================================================
+   sidebar.css — additions for the five sidebar panels
+   (features/sidebar). Base classes (.side-head, .chips, .chip, .row,
+   .badge, .cand-card, .pj-row, .ag-row, .sv-row, .bulk, ...) live in
+   src/styles/base.css (ported from docs/gui/mockup.html v10).
+   Goal: works from 220px (min sidebar) to 480px — chips/tools wrap,
+   row text truncates, buttons never clip.
+   ===================================================================== */
+
+.sidebar-panel { min-width: 0; overflow: hidden; }
+.sidebar-panel .side-head { flex-wrap: wrap; row-gap: 4px; }
+.sidebar-panel .side-head .pill-count { flex: none; }
+
+/* ---------- selects inside .select-like (group/sort/filters) ---------- */
+.select-like { cursor: default; max-width: 100%; min-width: 0; }
+.select-like > span { flex: none; color: var(--faint); }
+.select-like select {
+  appearance: auto;
+  background: transparent;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  color: var(--ink);
+  font-size: 11.5px;
+  max-width: 112px;
+  min-width: 0;
+  text-overflow: ellipsis;
+  outline: none;
+  cursor: pointer;
+}
+.select-like select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 4px; }
+.select-like select option { background: var(--bg); color: var(--ink); }
+.select-like svg { flex: none; width: 10px; height: 10px; color: var(--faint); pointer-events: none; }
+.select-like:focus-within { border-color: var(--border2); color: var(--ink); }
+
+/* ---------- filter strip (q + project/branch/task/agent/kind + unread) ---------- */
+.side-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px 8px;
+  flex: none;
+}
+.side-q {
+  flex: 1 1 110px;
+  min-width: 84px;
+  height: 25px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0 8px;
+  font-size: 11.5px;
+  color: var(--ink);
+  outline: none;
+}
+.side-q::placeholder { color: var(--faint); }
+.side-q:focus { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.side-clear { font-size: 11px; padding: 2px 2px; }
+
+/* ---------- list tools: master checkbox + selects ---------- */
+.list-tools { row-gap: 6px; }
+.chk.master {
+  opacity: 1;
+  cursor: pointer;
+  margin-top: 0;
+  flex: none;
+  background: transparent;
+}
+.chk.master.checked { background: var(--accent); border-color: var(--accent); }
+.chk.master.checked svg { opacity: 1; }
+.chk.master.indeterminate { border-color: var(--accent); background: var(--accent-soft); }
+.chk.master .dash { display: block; width: 8px; height: 2px; border-radius: 1px; background: var(--accent); }
+.chk.master:disabled { opacity: .4; cursor: default; }
+.row .chk { cursor: pointer; }
+
+/* ---------- bulk bar (wraps on narrow sidebars) ---------- */
+.bulk.show { flex-wrap: wrap; row-gap: 4px; column-gap: 10px; }
+.bulk .act { text-align: left; font-size: 11.5px; }
+.bulk .act:disabled { opacity: .45; cursor: not-allowed; text-decoration: none; }
+
+/* ---------- group headers (collapsible + select group) ---------- */
+.group-head { gap: 6px; }
+.group-head .gh {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  color: var(--muted);
+  font-size: 11px;
+  padding: 0;
+}
+.group-head .gh:hover { color: var(--ink); }
+.gh-caret { width: 10px; height: 10px; display: grid; place-items: center; color: var(--faint); flex: none; }
+.gh-caret svg { width: 9px; height: 9px; display: block; transition: transform .12s; }
+.gh-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gh-pick {
+  font-size: 9.5px;
+  line-height: 14px;
+  color: var(--faint);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0 4px;
+  opacity: 0;
+  flex: none;
+  white-space: nowrap;
+}
+.group-head:hover .gh-pick, .gh-pick:focus-visible { opacity: 1; }
+.gh-pick:hover { color: var(--accent); border-color: var(--accent); }
+.group-head .count { flex: none; }
+
+/* ---------- rows: wrap badges instead of clipping them at 220px ---------- */
+.row .meta { flex-wrap: wrap; white-space: normal; overflow: visible; row-gap: 3px; }
+.row .meta .badge { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.badge.high { color: var(--warn); border-color: var(--warn); }
+.row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+/* mockup places `.time` inline inside `.row-main`; anchor it to the row's top-right like the intended design */
+.row .time { position: absolute; top: 8px; right: 8px; margin-top: 0; line-height: 1.4; pointer-events: none; }
+body.density-compact .row .time { top: 5px; }
+
+/* ---------- empty / loading / notes ---------- */
+.side-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+  padding: 26px 14px;
+  color: var(--muted);
+}
+.side-empty .se-title { font-size: 12.5px; font-weight: 500; color: var(--ink); line-height: 1.45; }
+.side-empty .se-sub { font-size: 11.5px; line-height: 1.55; color: var(--muted); }
+.side-empty .se-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; margin-top: 4px; }
+.side-empty .se-actions .ghost { height: 24px; font-size: 11px; }
+.side-more { text-align: center; padding: 8px 6px 4px; color: var(--faint); }
+.side-note {
+  padding: 6px 14px 8px;
+  border-top: 1px solid var(--border);
+  flex: none;
+  line-height: 1.5;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- projects panel ---------- */
+.pj-row { cursor: pointer; }
+.pj-caret { cursor: pointer; border-radius: 3px; }
+.pj-caret:hover { color: var(--ink); }
+.pj-caret:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.pj-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.pj-node, .pj-branch { display: block; }
+.pj-name { min-width: 0; }
+
+/* ---------- agents panel ---------- */
+.ag-row { cursor: pointer; }
+.ag-row.is-retired { opacity: .72; }
+.ag-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.ag-av.blocked i, .detail-avatar.blocked i { background: var(--danger); }
+.ag-row .ag-role { white-space: nowrap; }
+
+/* ---------- candidates panel ---------- */
+.cand-empty {
+  margin: 4px 12px 10px;
+  padding: 14px 12px;
+  border: 1px dashed var(--border2);
+  border-radius: 10px;
+  text-align: center;
+}
+.cand-empty-title { font-size: 12.5px; font-weight: 500; color: var(--ink); line-height: 1.4; }
+.cand-empty-sub { font-size: 11.5px; color: var(--muted); line-height: 1.55; margin-top: 4px; }
+.cand-card .cand-actions { flex-wrap: wrap; }
+.cand-card .cand-actions .ghost:disabled { opacity: .5; cursor: not-allowed; }
+.cand-parts .badge { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.cand-note .link { font-size: 11px; margin-top: 4px; }
+.persp-row select.persp-select { min-width: 0; cursor: pointer; }
+.persp-row > span { flex: none; white-space: nowrap; }
+
+/* ---------- views panel ---------- */
+button.sv-row {
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  font: inherit;
+}
+.sv-row.disabled, .sv-row:disabled { opacity: .45; cursor: not-allowed; }
+.sv-row.disabled::after, .sv-row:disabled::after { display: none; }
+.sv-row.disabled:hover, .sv-row:disabled:hover { background: transparent; }
+.sv-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.sv-empty { padding: 4px 14px 10px; font-size: 11px; color: var(--faint); line-height: 1.55; }
+.sv-row .info b { display: flex; align-items: center; gap: 0; min-width: 0; }
+.sv-row .info b .tagv { flex: none; }

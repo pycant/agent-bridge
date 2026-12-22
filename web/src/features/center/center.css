@@ -1,0 +1,396 @@
+/* =====================================================================
+   center.css — Mail reader, Graph and Timeline (features/center)
+   Ports / extends the mockup classes already defined in styles/base.css
+   (.center-inner, .kicker, .mail-meta, .verbar, .vbtn, .vstate, .body,
+   .inline-diff, .view-head, .canvas, .legend, .gnode, .tpoint ...).
+   Only center-specific additions and overrides live here.
+   ===================================================================== */
+
+/* container queries so the views stay readable when a group gets narrow */
+.center-view {
+  container-type: inline-size;
+  container-name: center-pane;
+  color: var(--ink);
+}
+
+/* Graph / Timeline: fill the tab body with head → canvas → legend */
+.center-view.canvas-view {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.center-view.canvas-view .view-head {
+  flex: none;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  row-gap: 8px;
+}
+.center-view .view-head-text {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.center-view .view-tools {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.center-view .view-tools .ghost {
+  height: 26px;
+  padding: 0 9px;
+}
+.center-view.canvas-view .canvas {
+  flex: 1 1 auto;
+  min-height: 280px;
+  height: auto;
+  padding: 0 14px 8px;
+  overflow: auto;
+  position: relative;
+}
+.center-view.canvas-view .canvas svg {
+  width: 100%;
+  height: 100%;
+  min-width: 500px;
+  min-height: 280px;
+  display: block;
+}
+.center-view.canvas-view .legend {
+  flex: none;
+  padding: 6px 20px 14px;
+  row-gap: 6px;
+}
+.center-view .legend .leg-note {
+  color: var(--faint);
+}
+.center-view .legend i {
+  flex: none;
+}
+
+/* empty / loading / note blocks */
+.center-empty {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-align: center;
+  padding: 36px 24px;
+  color: var(--muted);
+}
+.center-empty h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink);
+}
+.center-empty p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  max-width: 400px;
+}
+.center-note {
+  flex: none;
+  padding: 0 20px 8px;
+  font-size: 11.5px;
+  color: var(--faint);
+  line-height: 1.5;
+}
+
+/* ---------------------------------------------------------------------
+   Mail reader
+   --------------------------------------------------------------------- */
+
+.center-view .center-inner {
+  padding: 18px 24px 32px;
+  max-width: 840px;
+}
+.center-view .center-inner h1 {
+  overflow-wrap: anywhere;
+}
+.center-view .mail-meta {
+  row-gap: 6px;
+  line-height: 1.5;
+}
+.center-view .mail-meta .badge {
+  line-height: 17px;
+}
+.center-view .badge.badge-high {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+.center-view .mail-banner {
+  margin: 12px 0 0;
+  align-items: center;
+}
+.center-view .mail-banner code {
+  margin-left: 4px;
+  color: var(--muted);
+}
+
+/* version bar + actions */
+.center-view .verbar {
+  flex-wrap: wrap;
+  row-gap: 6px;
+  column-gap: 6px;
+}
+.center-view .vbtns {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+}
+.center-view .vbtn {
+  font-family: var(--font-mono);
+  line-height: 18px;
+}
+.center-view .vbtn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.center-view .vstate {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.center-view .mail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  justify-content: flex-end;
+}
+.center-view .mail-actions .ghost {
+  height: 24px;
+  padding: 0 9px;
+}
+
+/* inline diff */
+.center-view .inline-diff {
+  margin: 0 0 16px;
+}
+.center-view .inline-diff .dh {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.center-view .inline-diff .dh.dh-sub {
+  background: var(--bg);
+  color: var(--muted);
+}
+.center-view .inline-diff .dl {
+  overflow-wrap: anywhere;
+}
+.center-view .inline-diff .dl.ctx {
+  color: var(--muted);
+}
+.center-view .inline-diff .diff-note {
+  padding: 8px 9px;
+}
+.center-view .inline-diff .diff-err {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--danger);
+}
+
+/* body */
+.center-view .body {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.center-view .body p,
+.center-view .body .item {
+  white-space: pre-wrap;
+}
+.center-view .body p:last-child,
+.center-view .body .item:last-child {
+  margin-bottom: 0;
+}
+.center-view .body code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 11.5px;
+}
+.center-view .body .body-empty {
+  color: var(--muted);
+  font-style: italic;
+}
+
+/* footer (progressive disclosure) */
+.center-view .body-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  line-height: 1.6;
+}
+.center-view .body-foot .foot-dot {
+  color: var(--faint);
+}
+.center-view .body-foot .foot-btn {
+  color: var(--accent);
+  font-size: 11.5px;
+  border-radius: 4px;
+  padding: 0;
+}
+.center-view .body-foot .foot-btn:hover:not(:disabled) {
+  text-decoration: underline;
+}
+.center-view .body-foot .foot-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.center-view .body-foot .foot-end {
+  color: var(--accent);
+}
+
+/* loading skeleton */
+.center-view .sk {
+  background: linear-gradient(90deg, var(--panel2) 0%, var(--elev) 50%, var(--panel2) 100%);
+  background-size: 220% 100%;
+  border-radius: 6px;
+  height: 11px;
+  margin-bottom: 10px;
+  animation: center-sk 1.5s ease-in-out infinite;
+}
+.center-view .sk-kicker { width: 170px; height: 10px; }
+.center-view .sk-title { width: 62%; height: 22px; margin: 10px 0 12px; }
+.center-view .sk-meta { width: 44%; height: 12px; }
+.center-view .sk-bar { height: 24px; margin: 16px 0 18px; border-radius: 7px; opacity: 0.6; }
+.center-view .sk-line { width: 100%; }
+.center-view .sk-line.short { width: 46%; }
+.center-view .sk-line.mid { width: 74%; }
+@keyframes center-sk {
+  0% { background-position: 100% 0; }
+  100% { background-position: -120% 0; }
+}
+
+/* ---------------------------------------------------------------------
+   Graph
+   --------------------------------------------------------------------- */
+
+.center-view .gnode {
+  cursor: pointer;
+  outline: none;
+}
+.center-view .gnode.retired {
+  opacity: 0.55;
+}
+.center-view .gnode.retired:hover {
+  opacity: 0.85;
+}
+.center-view .gnode .svg-label,
+.center-view .gnode .svg-sub,
+.center-view .gnode .svg-init {
+  pointer-events: none;
+  user-select: none;
+}
+.center-view .gnode:focus-visible circle:first-of-type {
+  stroke-width: 3;
+  stroke: var(--accent);
+}
+.center-view .gnode.selected .svg-label {
+  font-weight: 600;
+}
+.center-view .gnode .gnode-ring {
+  pointer-events: none;
+}
+
+/* ---------------------------------------------------------------------
+   Timeline
+   --------------------------------------------------------------------- */
+
+.center-view .tl-lane-name {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  fill: var(--ink);
+}
+.center-view .tl-lane-role {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  fill: var(--faint);
+}
+.center-view .tl-label {
+  paint-order: stroke;
+  stroke: var(--bg);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+  user-select: none;
+}
+.center-view .tpoint {
+  outline: none;
+}
+.center-view .tpoint .tpoint-ring {
+  pointer-events: none;
+}
+.center-view .tpoint:focus-visible circle:nth-child(2) {
+  stroke: var(--accent);
+  stroke-width: 2.4;
+}
+.center-view .tpoint.sel circle:nth-child(2) {
+  stroke: var(--accent);
+  stroke-width: 2.4;
+}
+.center-view .tpoint text {
+  pointer-events: none;
+}
+
+/* ---------------------------------------------------------------------
+   Narrow panes (container queries; the tab can be one of 3 groups)
+   --------------------------------------------------------------------- */
+
+@container center-pane (max-width: 520px) {
+  .center-view .center-inner {
+    padding: 14px 16px 26px;
+  }
+  .center-view .center-inner h1 {
+    font-size: 18px;
+  }
+  .center-view .view-head {
+    padding: 12px 14px 8px;
+  }
+  .center-view .view-head h2 {
+    font-size: 14px;
+  }
+  .center-view.canvas-view .canvas {
+    padding: 0 8px 6px;
+  }
+  .center-view.canvas-view .legend {
+    padding: 6px 14px 12px;
+    gap: 10px;
+  }
+  .center-view .mail-meta {
+    gap: 6px;
+    font-size: 11.5px;
+  }
+  .center-view .verbar {
+    margin: 12px 0 14px;
+  }
+  .center-view .center-note {
+    padding: 0 14px 6px;
+  }
+}
+
+@container center-pane (max-width: 380px) {
+  .center-view .center-inner {
+    padding: 12px 12px 22px;
+  }
+  .center-view .mail-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+  .center-view .verbar .spacer {
+    display: none;
+  }
+}
+
+/* reduced motion for the skeleton shimmer (base.css only kills animations on html[data-reduce-motion]) */
+@media (prefers-reduced-motion: reduce) {
+  .center-view .sk {
+    animation: none;
+  }
+}

@@ -390,7 +390,33 @@ function writeAgents(dir, doc) {
   writeJsonAtomic(path.join(dir, 'agents.json'), doc);
 }
 
+// Signature cache: dir -> { sig, state }. sig = mtimeMs+ctimeMs+size of the four data files.
+// Parsing is skipped while the files are unchanged (big win for the long-running `serve`); CLI one-shots are unaffected.
+const stateCache = new Map();
+
+function fileSig(filePath) {
+  try {
+    const st = fs.statSync(filePath);
+    return `${st.mtimeMs}:${st.ctimeMs}:${st.size}`;
+  } catch {
+    return '-';
+  }
+}
+
+function stateSignature(dir) {
+  return ['agents.json', 'mail.jsonl', 'reads.jsonl', 'perms.jsonl']
+    .map((name) => fileSig(path.join(dir, name)))
+    .join('|');
+}
+
+function clearStateCache() {
+  stateCache.clear();
+}
+
 function readState(dir) {
+  const sig = stateSignature(dir);
+  const cached = stateCache.get(dir);
+  if (cached && cached.sig === sig) return cached.state;
   const agentsDoc = readAgents(dir);
   const agents = Array.isArray(agentsDoc.agents) ? agentsDoc.agents : [];
   const events = readJsonLines(path.join(dir, 'mail.jsonl'));
@@ -398,7 +424,9 @@ function readState(dir) {
   const perms = readJsonLines(path.join(dir, 'perms.jsonl'));
   const convs = foldConversations(events);
   const readIdx = readIndexOf(reads);
-  return { agentsDoc, agents, events, reads, readIdx, perms, convs };
+  const state = { agentsDoc, agents, events, reads, readIdx, perms, convs };
+  stateCache.set(dir, { sig, state });
+  return state;
 }
 
 function foldConversations(events) {
@@ -1781,12 +1809,13 @@ const COMMAND_HELP = {
   revoke: 'revoke --conv <C> --to <agent> [--scope revise|delete] [--note <text>] --as <owner|HUMAN>\n  Revoke a grant.',
   watch: 'watch [--agent <X>] [--interval <ms>] [--json]\n  Poll the event log for new events.',
   mcp: 'mcp [--agent <X>]\n  Run the MCP server on stdio (19 tools; fixed --agent locks identity).',
-  serve: 'serve  (reserved)\n  Not implemented (exit 5). See docs/user-view-api.md.',
-  gui: 'gui  (reserved)\n  Not implemented (exit 5). See docs/user-view-api.md.'
+  serve: 'serve [--host 127.0.0.1] [--port 4173] [--plugins-dir <dir>] [--no-ui]\n  Start the local Web GUI + JSON API on 127.0.0.1 (actor HUMAN; all writes go through core).',
+  plugins: 'plugins list | validate <id|path> | scaffold <id> | enable <id> | disable <id>\n  Manage GUI plugins under <dataDir>/plugins (manifest rules: docs/gui/plugin-spec.md).',
+  gui: 'gui  (reserved)\n  Not implemented (exit 5); the Web GUI is started by: bridge serve.'
 };
 
 function usageAll() {
-  const order = ['help', 'init', 'register', 'retire', 'create', 'revise', 'delete', 'restore', 'digest', 'show', 'search', 'ack', 'diff', 'spec', 'request-perm', 'grant', 'revoke', 'decisions', 'heartbeat', 'status', 'log', 'export', 'watch', 'mcp', 'serve', 'gui'];
+  const order = ['help', 'init', 'register', 'retire', 'create', 'revise', 'delete', 'restore', 'digest', 'show', 'search', 'ack', 'diff', 'spec', 'request-perm', 'grant', 'revoke', 'decisions', 'heartbeat', 'status', 'log', 'export', 'watch', 'mcp', 'serve', 'plugins', 'gui'];
   const lines = ['agent-bridge — all commands (Node >=20)', ''];
   for (const k of order) {
     for (const l of COMMAND_HELP[k].split('\n')) lines.push(`  ${l}`);
@@ -2120,6 +2149,121 @@ async function runWatch(dir, options, io) {
 }
 
 // ---------------------------------------------------------------------------
+// serve / plugins command assembly (implementations live in bin/serve.mjs and bin/plugins.mjs)
+// ---------------------------------------------------------------------------
+
+async function runServe(dir, options, io) {
+  let port = 4173;
+  const portRaw = optionalStr(options, 'port');
+  if (portRaw !== undefined) {
+    const s = portRaw.trim();
+    if (!/^\d+$/.test(s) || Number(s) > 65535) {
+      throw new BridgeError('E_USAGE', `invalid --port: ${portRaw}`, { hint: 'use 0-65535 (0 = ephemeral port)' });
+    }
+    port = Number(s);
+  }
+  const host = optionalStr(options, 'host') || '127.0.0.1';
+  const pluginsDir = optionalStr(options, 'plugins-dir');
+  const ui = !options['no-ui'];
+  const { startServer } = await import('./serve.mjs');
+  let srv;
+  try {
+    srv = await startServer({ dir, pluginsDir, host, port, ui });
+  } catch (e) {
+    if (e && e.code === 'EADDRINUSE') throw new BridgeError('E_USAGE', `address already in use: ${host}:${port}`, { hint: 'pass --port <n> or stop the other process' });
+    if (e && e.code === 'EACCES') throw new BridgeError('E_USAGE', `cannot bind ${host}:${port}: permission denied`, { hint: 'pass --port <n> (>= 1024)' });
+    throw e;
+  }
+  io.stdout(`agent-bridge serve: ${srv.url}  (data: ${dir}, plugins: ${srv.pluginsDir}${ui ? '' : ', ui: off'})\n`);
+  io.stdout(`listening on ${host}; press Ctrl+C to stop\n`);
+  await new Promise((resolve) => {
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      process.removeListener('SIGINT', onSignal);
+      process.removeListener('SIGTERM', onSignal);
+      resolve();
+    };
+    const onSignal = () => { srv.close().then(finish, finish); };
+    process.once('SIGINT', onSignal);
+    process.once('SIGTERM', onSignal);
+    srv.server.once('close', finish);
+  });
+  return { ok: true, code: 0 };
+}
+
+async function runPlugins(dir, options, positionals) {
+  const mod = await import('./plugins.mjs');
+  const sub = positionals[0];
+  const arg = positionals[1];
+  if (!sub) throw new BridgeError('E_USAGE', 'usage: bridge plugins list|validate <id|path>|scaffold <id>|enable <id>|disable <id>');
+  if (positionals.length > 2) throw new BridgeError('E_USAGE', `unexpected positional argument: ${positionals[2]}`);
+  const pdRaw = optionalStr(options, 'plugins-dir');
+  const pluginsDir = pdRaw !== undefined ? path.resolve(pdRaw) : path.join(dir, 'plugins');
+
+  if (sub === 'list') {
+    const res = mod.listPlugins({ pluginsDir, dataDir: dir });
+    const formatter = (d) => {
+      if (!d.plugins.length) return `no plugins in ${pluginsDir}`;
+      return d.plugins.map((p) => {
+        const state = p.status === 'ok' ? (p.enabled ? 'enabled' : 'disabled') : `- (${p.status})`;
+        const views = p.views.length ? ` views:${p.views.map((v) => v.key).join(',')}` : '';
+        return `${p.id} v${p.version || '?'} api${p.apiVersion ?? '?'} ${state}${views}${p.error ? ` — ${p.error}` : ''}`;
+      }).join('\n');
+    };
+    return { data: res, formatter };
+  }
+
+  if (sub === 'validate') {
+    if (!arg) throw new BridgeError('E_USAGE', 'usage: bridge plugins validate <id|path>');
+    let target = null;
+    if (fs.existsSync(arg)) {
+      const st = fs.statSync(arg);
+      if (st.isDirectory()) target = path.resolve(arg);
+      else if (st.isFile()) target = path.dirname(path.resolve(arg));
+    }
+    if (!target) target = path.join(pluginsDir, arg);
+    if (!fs.existsSync(target)) {
+      throw new BridgeError('E_NOT_FOUND', `plugin not found: ${arg}`, { hint: `looked in ${pluginsDir}; pass a plugin id or a path to the plugin folder` });
+    }
+    const vr = mod.validatePluginDir(target);
+    const out = { ok: vr.ok, id: vr.id, status: vr.status, dir: target, errors: vr.errors };
+    if (!vr.ok) {
+      throw new BridgeError('E_VALIDATION', `plugin manifest invalid: ${vr.id} (${vr.status})`, {
+        hint: vr.status === 'incompatible' ? 'upgrade agent-bridge to a host that supports this apiVersion' : `fix the manifest/main file, then re-run: bridge plugins validate ${arg}`,
+        details: vr.errors
+      });
+    }
+    return { data: out, formatter: (d) => `valid plugin ${d.id} (apiVersion ${vr.manifest?.apiVersion ?? '?'}) at ${d.dir}` };
+  }
+
+  if (sub === 'scaffold') {
+    if (!arg) throw new BridgeError('E_USAGE', 'usage: bridge plugins scaffold <id>');
+    const out = mod.scaffoldPlugin(pluginsDir, arg);
+    return { data: out, formatter: (d) => `scaffolded plugin ${d.id} in ${d.dir} (${d.files.join(', ')})` };
+  }
+
+  if (sub === 'enable' || sub === 'disable') {
+    if (!arg) throw new BridgeError('E_USAGE', `usage: bridge plugins ${sub} <id>`);
+    mod.assertPluginId(arg);
+    const found = mod.getPlugin(pluginsDir, dir, arg);
+    if (!found) {
+      throw new BridgeError('E_NOT_FOUND', `plugin not found: ${arg}`, { hint: `install it under ${pluginsDir} (or: bridge plugins scaffold ${arg})` });
+    }
+    mod.setPluginEnabled(dir, arg, sub === 'enable');
+    const entry = mod.getPlugin(pluginsDir, dir, arg);
+    const out = { id: arg, enabled: entry ? entry.enabled : false, status: entry ? entry.status : 'error' };
+    return {
+      data: out,
+      formatter: (d) => `${d.id}: ${d.status === 'ok' ? (d.enabled ? 'enabled' : 'disabled') : `status ${d.status} (not loadable)`}`
+    };
+  }
+
+  throw new BridgeError('E_USAGE', `unknown plugins subcommand: ${sub}`, { hint: 'plugins list|validate <id|path>|scaffold <id>|enable <id>|disable <id>' });
+}
+
+// ---------------------------------------------------------------------------
 // MCP server
 // ---------------------------------------------------------------------------
 
@@ -2416,13 +2560,31 @@ export async function run(argv = process.argv.slice(2), opts = {}) {
         if (positionals.length > 1) throw new BridgeError('E_USAGE', `unexpected positional argument: ${positionals[1]}`);
       } else if (command === 'diff') {
         if (positionals.length !== 3) throw new BridgeError('E_USAGE', 'usage: bridge diff <conv> <verA> <verB>');
+      } else if (command === 'plugins') {
+        // `bridge plugins <subcommand> [arg]` — validated in runPlugins
       } else {
         throw new BridgeError('E_USAGE', `unexpected positional argument: ${positionals[0]}`);
       }
     }
 
-    if (command === 'serve' || command === 'gui') {
-      throw new BridgeError('E_NOT_IMPLEMENTED', `command "${command}" is reserved but not implemented`, { hint: 'see docs/user-view-api.md; use the CLI or --json for now' });
+    if (command === 'serve') {
+      const dir = resolveDataDir(options);
+      if (!fs.existsSync(dir)) throw new BridgeError('E_DIR', `data dir not found: ${dir}`, { hint: `run bridge init --dir ${dir} first` });
+      ensureDataFiles(dir);
+      return await runServe(dir, options, io);
+    }
+
+    if (command === 'gui') {
+      throw new BridgeError('E_NOT_IMPLEMENTED', 'command "gui" is reserved but not implemented', { hint: 'use: bridge serve (the Web GUI is served by serve)' });
+    }
+
+    if (command === 'plugins') {
+      const dir = resolveDataDir(options);
+      if (!fs.existsSync(dir)) throw new BridgeError('E_DIR', `data dir not found: ${dir}`, { hint: `run bridge init --dir ${dir} first` });
+      ensureDataFiles(dir);
+      const outcome = await runPlugins(dir, options, positionals);
+      emit(io, outcome.data, json || Boolean(outcome.forceJson), outcome.formatter);
+      return { ok: true, code: 0, data: outcome.data };
     }
 
     if (command === 'mcp') {
@@ -2513,7 +2675,12 @@ export const core = {
   coreRequestPerm, coreGrant, coreRevoke, coreLog, coreDecisions,
   coreHeartbeat, coreStatus, coreSnapshot, coreExport
 };
-export { FIELD_SCHEMA, SPEC_SHORT, SPEC_FULL };
+export { FIELD_SCHEMA, SPEC_SHORT, SPEC_FULL, BridgeError };
+export const _clearStateCache = clearStateCache;
+// Internal helpers shared with bin/serve.mjs so GUI-relative scoring stays identical to core.
+export const _internal = {
+  mentionScore, contextScoreOf, recencyScore, round3, normActor, toListOf, shortConv, readState
+};
 
 const isMain = (() => {
   try {

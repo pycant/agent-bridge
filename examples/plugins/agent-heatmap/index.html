@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent heatmap</title>
+<link rel="stylesheet" href="/plugin-sdk/v1/bridge-plugin.css">
+<style>
+  .hm-kicker { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .hm-card { padding: 12px 12px 10px; }
+  .hm-scroll { overflow-x: auto; padding-bottom: 2px; }
+  .hm-grid { display: grid; gap: 4px; align-items: center; width: 100%; }
+  .hm-corner { height: 16px; }
+  .hm-day { padding-bottom: 2px; font-family: "JetBrains Mono", "Cascadia Code", Consolas, "SF Mono", ui-monospace, monospace; font-size: 9.5px; line-height: 1.2; color: var(--bp-faint); text-align: center; white-space: nowrap; overflow: hidden; }
+  .hm-day.is-today { color: var(--bp-muted); font-weight: 600; }
+  .hm-agent { display: flex; align-items: center; gap: 5px; min-width: 0; height: 22px; padding: 0 6px 0 4px; border: 0; border-radius: 5px; background: transparent; color: var(--bp-muted); font-size: 11.5px; font-weight: 500; text-align: left; white-space: nowrap; }
+  .hm-agent:hover { color: var(--bp-ink); background: var(--bp-panel2); }
+  .hm-agent[aria-pressed="true"] { color: var(--bp-ink); background: var(--bp-panel2); box-shadow: inset 2px 0 0 var(--bp-accent); }
+  .hm-name { overflow: hidden; text-overflow: ellipsis; }
+  .hm-total { margin-left: auto; padding-left: 6px; font-family: "JetBrains Mono", "Cascadia Code", Consolas, "SF Mono", ui-monospace, monospace; font-size: 10px; font-weight: 400; color: var(--bp-faint); }
+  .hm-cell { position: relative; height: 22px; min-width: 14px; padding: 0; overflow: hidden; border: 1px solid var(--bp-border); border-radius: 4px; background: var(--bp-panel2); }
+  .hm-cell > i { position: absolute; inset: 0; display: block; border-radius: 3px; background: var(--bp-accent); opacity: var(--o, 0); pointer-events: none; }
+  .hm-cell:hover { border-color: var(--bp-border2); }
+  .hm-cell[aria-pressed="true"] { border-color: var(--bp-accent); box-shadow: 0 0 0 1px var(--bp-accent); }
+  .hm-legend { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; margin-top: 10px; font-size: 10.5px; color: var(--bp-faint); }
+  .hm-swatch { display: inline-block; width: 11px; height: 11px; border-radius: 3px; background: var(--bp-accent); opacity: var(--o, 0.15); }
+  .hm-legend-pad { flex: 1 1 auto; }
+  .hm-scale { font-family: "JetBrains Mono", "Cascadia Code", Consolas, "SF Mono", ui-monospace, monospace; font-size: 10px; color: var(--bp-faint); }
+  .hm-detail { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+  .hm-detail-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .hm-detail-count { font-size: 11.5px; color: var(--bp-muted); margin-left: auto; white-space: nowrap; }
+  .hm-latest-subject { font-size: 12.5px; font-weight: 500; line-height: 1.4; color: var(--bp-ink); overflow-wrap: anywhere; }
+  .hm-latest-meta { margin-top: 2px; font-size: 11px; line-height: 1.5; color: var(--bp-muted); overflow-wrap: anywhere; }
+  .hm-none { font-size: 11.5px; line-height: 1.5; }
+  .hm-detail-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<div id="app" class="bp-wrap">
+  <div class="bp-empty" role="status">Loading activity…</div>
+</div>
+<script type="module" src="./view.js"></script>
+</body>
+</html>

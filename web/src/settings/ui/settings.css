@@ -1,0 +1,91 @@
+/* =====================================================================
+   settings.css — Settings modal sections (owner: workbench / settings/ui).
+   Base modal + setting row classes come from styles/base.css (mockup).
+   ===================================================================== */
+
+.modal-win { max-width: calc(100vw - 24px); max-height: calc(100vh - 24px); }
+.set-nav { overflow-y: auto; }
+.set-content { padding-bottom: 26px; }
+.set-field { flex-wrap: wrap; }
+.set-field > span:first-child { min-width: 120px; }
+.set-field select, .set-field .input { flex: 1; max-width: 220px; min-width: 0; }
+.set-field > .set-range { width: auto; flex: 1; min-width: 150px; max-width: 320px; }
+.set-field > .set-range input[type="range"] { min-width: 0; }
+.set-actions { flex-wrap: wrap; }
+.set-actions .primary { height: 26px; }
+.set-actions .ghost { height: 26px; }
+.btn-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+
+/* --- candidate ranking ------------------------------------------------ */
+.cand-editor-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+.cand-editor-head select {
+  background: var(--bg); border: 1px solid var(--border); border-radius: 6px;
+  padding: 4px 8px; font-size: 12px; color: var(--ink); max-width: 220px; min-width: 0;
+}
+.cand-editor-head select:focus { border-color: var(--accent); outline: none; }
+.expr-err.valid { color: var(--faint); }
+.cand-params { display: flex; gap: 16px; align-items: flex-end; flex-wrap: wrap; margin: 4px 0 8px; }
+.cand-params > label { font-size: 10.5px; color: var(--faint); display: flex; flex-direction: column; gap: 3px; }
+.cand-params .inline-num { width: 82px; }
+.cand-half { font-size: 10.5px; color: var(--faint); display: flex; flex-direction: column; gap: 3px; }
+.cand-half b { color: var(--ink); font-weight: 400; }
+.cand-half input[type="range"] { width: 170px; max-width: 100%; accent-color: var(--accent); }
+.cand-actions { display: flex; gap: 7px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+.cand-preview .cp-row b { min-width: 0; }
+
+/* --- plugins --------------------------------------------------------- */
+.plugin-block { border-top: 1px solid var(--border); padding: 8px 0 6px; }
+.plugin-block:first-of-type { border-top: 0; }
+.plugin-row { display: flex; align-items: flex-start; gap: 10px; }
+.plugin-row .info { flex: 1; min-width: 0; }
+.plugin-row .info b { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; font-size: 12.5px; font-weight: 500; }
+.plugin-row .info .tagv { margin-left: 0; }
+.plugin-sub { font-size: 11px; color: var(--muted); line-height: 1.5; margin-top: 2px; word-break: break-word; }
+.plugin-perms { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 5px; align-items: center; }
+.plugin-perms .perm {
+  font-family: "JetBrains Mono", Consolas, monospace; font-size: 10px; color: var(--muted);
+  border: 1px solid var(--border); border-radius: 4px; padding: 0 5px; line-height: 15px;
+}
+.plugin-controls { display: flex; gap: 6px; align-items: center; flex: none; flex-wrap: wrap; justify-content: flex-end; }
+.plugin-block .banner { margin-top: 6px; }
+.plugin-form {
+  margin: 7px 0 2px; padding: 8px 10px; border: 1px solid var(--border);
+  border-radius: 9px; background: var(--bg);
+}
+.plugin-form .pf-title { font-size: 10.5px; color: var(--faint); margin-bottom: 4px; }
+.pf-row { display: flex; gap: 10px; align-items: flex-start; padding: 5px 0; flex-wrap: wrap; }
+.pf-row .pf-label { width: 170px; flex: none; font-size: 12px; color: var(--ink); padding-top: 4px; }
+.pf-row .pf-ctl { flex: 1; min-width: 150px; display: flex; flex-direction: column; gap: 3px; align-items: flex-start; }
+.pf-row .pf-ctl .input, .pf-row .pf-ctl .select, .pf-row .pf-ctl .textarea { width: 100%; max-width: 280px; }
+.pf-row .pf-ctl .textarea { min-height: 54px; font-size: 11.5px; }
+.pf-row .pf-ctl .switch { margin-top: 2px; }
+.pf-err { font-size: 10.5px; color: var(--danger); line-height: 1.45; }
+.pf-actions { display: flex; gap: 7px; align-items: center; margin-top: 6px; flex-wrap: wrap; }
+.pf-actions .primary { height: 26px; }
+
+/* --- saved views ----------------------------------------------------- */
+.sv-list { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
+.sv-item {
+  display: flex; align-items: center; gap: 8px; padding: 6px 8px;
+  border: 1px solid var(--border); border-radius: 8px; background: var(--panel);
+}
+.sv-item .sv-ic { width: 16px; height: 16px; flex: none; color: var(--muted); display: grid; place-items: center; }
+.sv-item .sv-ic svg { width: 14px; height: 14px; display: block; }
+.sv-item .info { flex: 1; min-width: 0; }
+.sv-item b { display: block; font-size: 12px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sv-item small { display: block; font-size: 10.5px; color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 1px; }
+.sv-item .btn-row { flex: none; }
+.sv-form {
+  border: 1px solid var(--border); border-radius: 9px; padding: 9px 10px;
+  background: var(--bg); margin-bottom: 8px;
+}
+.sv-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px 10px; margin-bottom: 8px; }
+.sv-form-grid label { display: flex; flex-direction: column; gap: 3px; font-size: 10.5px; color: var(--faint); min-width: 0; }
+.sv-form-grid .input, .sv-form-grid .select { width: 100%; min-width: 0; padding: 4px 7px; border-radius: 6px; font-size: 11.5px; }
+.sv-form-grid .sv-check { flex-direction: row; align-items: center; gap: 6px; align-self: end; padding: 6px 0; color: var(--ink); font-size: 11.5px; }
+.sv-import { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+.sv-import .textarea { min-height: 62px; font-size: 10.5px; }
+.sv-import .btn-row { justify-content: flex-end; }
+.xnote { border: 1px dashed var(--border2); border-radius: 9px; padding: 9px 11px; font-size: 11px; color: var(--muted); line-height: 1.6; }
+.xnote code { font-family: "JetBrains Mono", Consolas, monospace; font-size: 10.5px; }
+.codeblock { font-family: "JetBrains Mono", Consolas, monospace; font-size: 10.5px; line-height: 1.65; color: var(--muted); background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; white-space: pre-wrap; margin: 8px 0; overflow-x: auto; }
