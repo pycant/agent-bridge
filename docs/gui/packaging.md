@@ -71,6 +71,7 @@ bridge plugins list|validate|scaffold|enable|disable
   5. 窗口内指向非本机/非本服务的链接一律拦截并交给系统默认浏览器；禁止 `window.open` 新建 Electron 窗口；
   6. 运行中服务进程意外退出 → 窗口切到 `error.html` 提示重启；
   7. 日志追加到 `%LOCALAPPDATA%\agent-bridge\gui.log`（>512 KB 轮转 `.1`）；界面偏好（主题、布局、候选区权重等）存于 `%APPDATA%\Agent Bridge`（Electron userData 的 localStorage）。
+- **数据目录（连接已有数据）**：默认 `bridge.exe serve` 使用 `%LOCALAPPDATA%\agent-bridge\data`（安装时由示例插件创建，通常是空的）。如果 agent 实际写入别处（例如开发仓库 `.\data`），可让桌面应用指向那份数据，优先级：`--data-dir=<路径>` 启动参数 > 环境变量 `BRIDGE_DATA_DIR` > 配置文件 `%LOCALAPPDATA%\agent-bridge\gui.config.json`（`{ "dataDir": ".\\data" }`）> 默认目录。启动时日志记录 `data dir override: <路径>`，实际以 `bridge.exe serve ... --dir <路径>` 传入；复用已有服务时会校验 `/api/health` 返回的 `dataDir`，同端口但数据目录不同的服务不会被复用（改在下一个端口起自己的服务）。顶栏会显示当前数据目录。
 - **调试/测试开关**：
   - `BRIDGE_RUNTIME_EXE=<bridge.exe 路径>`、`BRIDGE_INSTALL_DIR=<安装根>`：显式指定运行时（开发/测试用）
   - `BRIDGE_WIZARD_URL=<向导 URL>`：安装向导模式 —— 不启动/复用本地服务，只开一个加载该 URL 的窗口（`com.agentbridge.setup`，profile 在运行时同目录 `wizard-profile`），窗口关闭时通知安装器退出

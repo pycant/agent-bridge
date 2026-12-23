@@ -104,8 +104,43 @@ function resolveRuntime() {
 }
 
 /* ------------------------------------------------------------------ */
-/* Local service                                                       */
+/* Local service + data dir                                            */
 /* ------------------------------------------------------------------ */
+/**
+ * Optional data dir override (lets the desktop app show an existing bridge
+ * data folder instead of the default %LOCALAPPDATA%\agent-bridge\data):
+ *   1. `--data-dir=<path>` argument (e.g. set on the shortcut)
+ *   2. env BRIDGE_DATA_DIR
+ *   3. %LOCALAPPDATA%\agent-bridge\gui.config.json  { "dataDir": "..." }
+ * Empty string = use bridge.exe's default.
+ */
+function resolveDataDir() {
+  const prefix = '--data-dir=';
+  const arg = (process.argv || []).find((a) => typeof a === 'string' && a.startsWith(prefix));
+  if (arg) {
+    const v = arg.slice(prefix.length).trim();
+    if (v) return path.resolve(v);
+  }
+  const envDir = String(process.env.BRIDGE_DATA_DIR || '').trim();
+  if (envDir) return path.resolve(envDir);
+  try {
+    const base = process.env.LOCALAPPDATA || os.homedir();
+    const cfgPath = path.join(base, 'agent-bridge', 'gui.config.json');
+    if (fs.existsSync(cfgPath)) {
+      const j = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
+      if (j && typeof j.dataDir === 'string' && j.dataDir.trim()) return path.resolve(j.dataDir.trim());
+    }
+  } catch { /* ignore bad config */ }
+  return '';
+}
+
+function sameDir(a, b) {
+  if (!a || !b) return false;
+  const norm = (p) => path.resolve(String(p)).replace(/[\\/]+$/, '').toLowerCase();
+  return norm(a) === norm(b);
+}
+
+/** Resolves to `{ dataDir }` for a healthy agent-bridge serve, else null. */
 function probeHealth(port, timeoutMs) {
   return new Promise((resolve) => {
     let settled = false;
@@ -117,13 +152,14 @@ function probeHealth(port, timeoutMs) {
       res.on('end', () => {
         try {
           const j = JSON.parse(body);
-          done(res.statusCode === 200 && !!j && j.ok === true);
-        } catch { done(false); }
+          if (res.statusCode === 200 && j && j.ok === true) done({ dataDir: typeof j.dataDir === 'string' ? j.dataDir : '' });
+          else done(null);
+        } catch { done(null); }
       });
-      res.on('error', () => done(false));
+      res.on('error', () => done(null));
     });
-    req.on('timeout', () => { req.destroy(); done(false); });
-    req.on('error', () => done(false));
+    req.on('timeout', () => { req.destroy(); done(null); });
+    req.on('error', () => done(null));
   });
 }
 
@@ -139,19 +175,24 @@ function onServiceLost() {
   });
 }
 
-async function ensureService(runtime) {
+async function ensureService(runtime, dataDir = '') {
+  const accepts = (h) => Boolean(h) && (!dataDir || sameDir(h.dataDir, dataDir));
   for (const p of PORTS) {
-    if (await probeHealth(p, HEALTH_TIMEOUT_MS)) {
-      logLine(`reusing running service on 127.0.0.1:${p}`);
+    const h = await probeHealth(p, HEALTH_TIMEOUT_MS);
+    if (accepts(h)) {
+      logLine(`reusing running service on 127.0.0.1:${p} (data: ${h.dataDir || 'default'})`);
       return { port: p, spawned: false };
     }
+    if (h && dataDir) logLine(`port ${p} serves another data dir (${h.dataDir}) - skipped`);
   }
   if (!runtime.exe) {
     throw new Error('找不到本地运行时 bin\\bridge.exe，请重新安装 Agent Bridge (GUI)。');
   }
   for (const p of PORTS) {
     let exited = false;
-    const child = spawn(runtime.exe, ['serve', '--host', '127.0.0.1', '--port', String(p)], {
+    const args = ['serve', '--host', '127.0.0.1', '--port', String(p)];
+    if (dataDir) args.push('--dir', dataDir);
+    const child = spawn(runtime.exe, args, {
       cwd: runtime.installDir,
       stdio: 'ignore',
       windowsHide: true,
@@ -165,8 +206,9 @@ async function ensureService(runtime) {
     serviceChild = child;
     const deadline = Date.now() + SPAWN_WAIT_MS;
     while (Date.now() < deadline) {
-      if (await probeHealth(p, HEALTH_TIMEOUT_MS)) {
-        logLine(`started ${runtime.exe} serve --port ${p}`);
+      const h = await probeHealth(p, HEALTH_TIMEOUT_MS);
+      if (accepts(h)) {
+        logLine(`started ${runtime.exe} serve --port ${p}${dataDir ? ` --dir ${dataDir}` : ''}`);
         return { port: p, spawned: true };
       }
       if (exited) break;
@@ -180,7 +222,7 @@ async function ensureService(runtime) {
   }
   throw new Error(
     '无法启动本地服务：端口 4173–4182 均被占用或启动超时。\n\n' +
-    '可在终端手动运行：\n"' + runtime.exe + '" serve --port 4173\n\n日志：' + (logFile || '—'),
+    '可在终端手动运行：\n"' + runtime.exe + '" serve --port 4173' + (dataDir ? ` --dir "${dataDir}"` : '') + '\n\n日志：' + (logFile || '—'),
   );
 }
 
@@ -326,10 +368,12 @@ async function start() {
   initLog();
   logLine(`desktop shell ${app.getVersion()} (electron ${process.versions.electron})`);
   const runtime = resolveRuntime();
+  const dataDir = resolveDataDir();
+  if (dataDir) logLine(`data dir override: ${dataDir}`);
   mainWindow = createWindow();
   let svc;
   try {
-    svc = await ensureService(runtime);
+    svc = await ensureService(runtime, dataDir);
   } catch (e) {
     showStartupError(String((e && e.message) || e));
     return;
