@@ -9,7 +9,7 @@
 ## 1. 先读（按顺序）
 
 1. `docs/user-view-api.md` — 接口契约：core 导出清单、错误结构、退出码、`snapshot` 形状、预留 HTTP 路由表、`serve`/`gui` 现状。
-2. `crewmail/docs/02-agent-bridge-plan.md` — 定稿设计，重点 §2 数据模型、§3 命令、§4 打分/候选区、§5 用户视图、§6 改造清单。
+2. `docs/gui/docs/02-agent-bridge-plan.md` — 定稿设计，重点 §2 数据模型、§3 命令、§4 打分/候选区、§5 用户视图、§6 改造清单。
 3. `AGENTS.md` / `README.md` — 硬规则与用法（含「规模与性能」）。
 4. `demo/index.html` — 已有离线实录页，可当**视觉参考**（暖纸底、蓝色强调、暗色切换、单文件、侧栏导航）。
 5. `docs/protocol.md` — Agent 使用流程（可选）。

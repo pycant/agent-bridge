@@ -8,7 +8,7 @@ import { spawnSync } from 'node:child_process';
 
 const BIN = 'bin/bridge.mjs';
 const D = '<tmp>/agent-bridge-demo-data';
-const DOC_MD = 'crewmail/docs/03-agent-bridge-demo.md';
+const DOC_MD = 'docs/gui/docs/03-agent-bridge-demo.md';
 const DEMO_DIR = 'demo';
 const DEMO_HTML = path.join(DEMO_DIR, 'index.html');
 const TRANSCRIPT = path.join(DEMO_DIR, 'transcript.json');
