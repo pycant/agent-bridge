@@ -27,7 +27,7 @@ node bin/bridge.mjs show <conv>
 ```
 
 给 Agent 的规则看 `AGENTS.md`，流程看 `docs/protocol.md`，接口契约看 `docs/user-view-api.md`。
-设计定稿在 `docs/gui/docs/02-agent-bridge-plan.md`（v0.3；该仓库原名 `crewmail`）。
+设计定稿在 `docs/gui/spec.md`（v0.3；该仓库原名 `crewmail`）。
 
 ## 规模与性能（实测）
 
