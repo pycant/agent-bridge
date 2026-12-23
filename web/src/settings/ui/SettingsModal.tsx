@@ -14,13 +14,14 @@ import { LanguageSection } from './LanguageSection';
 import { CandidatesSection } from './CandidatesSection';
 import { PluginsSection } from './PluginsSection';
 import { WorkspaceSection } from './WorkspaceSection';
+import { DataSection } from './DataSection';
 import { AboutSection } from './AboutSection';
 import './settings.css';
 
 /** The six Settings panels (the four persisted settings sections + Views & plugins + About). */
-export type SettingsPanelId = 'appearance' | 'language' | 'candidates' | 'plugins' | 'workspace' | 'about';
+export type SettingsPanelId = 'appearance' | 'language' | 'candidates' | 'plugins' | 'workspace' | 'data' | 'about';
 
-export const SETTINGS_SECTIONS: SettingsPanelId[] = ['appearance', 'language', 'candidates', 'plugins', 'workspace', 'about'];
+export const SETTINGS_SECTIONS: SettingsPanelId[] = ['appearance', 'language', 'candidates', 'plugins', 'workspace', 'data', 'about'];
 
 export function isSettingsSection(value: unknown): value is SettingsPanelId {
   return typeof value === 'string' && (SETTINGS_SECTIONS as string[]).includes(value);
@@ -32,6 +33,7 @@ const NAV_KEYS = {
   candidates: 'settings.nav.candidates',
   plugins: 'settings.nav.plugins',
   workspace: 'settings.nav.workspace',
+  data: 'settings.nav.data',
   about: 'settings.nav.about',
 } as const;
 
@@ -110,6 +112,7 @@ export function SettingsModal({ initialSection, onSectionChange, onClose, onOpen
             {section === 'candidates' ? <CandidatesSection /> : null}
             {section === 'plugins' ? <PluginsSection dataDir={health?.dataDir} /> : null}
             {section === 'workspace' ? <WorkspaceSection onClose={onClose} /> : null}
+            {section === 'data' ? <DataSection health={health} /> : null}
             {section === 'about' ? <AboutSection health={health} /> : null}
           </div>
         </div>

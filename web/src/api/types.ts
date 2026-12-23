@@ -661,3 +661,24 @@ export interface CustomTheme {
   vars: Record<string, string>;
   createdAt?: number;
 }
+
+/** Desktop data-folder info (Settings → Data; exposed via window.bridgeDesktop.dataDir.get). */
+export interface DataDirInfo {
+  current: string;
+  defaultDir: string;
+  configuredDir: string;
+  source: 'default' | 'config' | 'env' | 'arg';
+  configPath: string;
+  exists: boolean;
+  files: number;
+  sizeBytes: number;
+}
+
+/** Result of window.bridgeDesktop.dataDir.set({ dir, move }). */
+export interface DataDirSetResult {
+  ok: boolean;
+  dataDir?: string;
+  moved?: boolean;
+  warnings?: string[];
+  error?: string;
+}

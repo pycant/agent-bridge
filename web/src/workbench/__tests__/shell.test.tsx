@@ -337,7 +337,7 @@ describe('SettingsModal', () => {
       <SettingsModal initialSection="appearance" onSectionChange={() => {}} onClose={onClose} onOpenTheme={() => {}} health={null} />,
     );
     expect(qa('.set-nav button').map((b) => b.getAttribute('data-set'))).toEqual([
-      'appearance', 'language', 'candidates', 'plugins', 'workspace', 'about',
+      'appearance', 'language', 'candidates', 'plugins', 'workspace', 'data', 'about',
     ]);
     expect(q('.set-nav button.on')?.getAttribute('data-set')).toBe('appearance');
     expect(q('[data-panel-inner="appearance"]')).not.toBeNull();

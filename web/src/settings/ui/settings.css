@@ -89,3 +89,15 @@
 .xnote { border: 1px dashed var(--border2); border-radius: 9px; padding: 9px 11px; font-size: 11px; color: var(--muted); line-height: 1.6; }
 .xnote code { font-family: "JetBrains Mono", Consolas, monospace; font-size: 10.5px; }
 .codeblock { font-family: "JetBrains Mono", Consolas, monospace; font-size: 10.5px; line-height: 1.65; color: var(--muted); background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; white-space: pre-wrap; margin: 8px 0; overflow-x: auto; }
+
+/* --- data folder (Settings → Data) ----------------------------------- */
+.data-card { border: 1px solid var(--border); border-radius: 10px; background: var(--panel2); padding: 10px 12px; margin-bottom: 12px; min-width: 0; }
+.data-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 10.5px; color: var(--muted); line-height: 1.5; }
+.data-path { display: block; font-family: var(--font-mono, Consolas, monospace); font-size: 11.5px; color: var(--ink); word-break: break-all; margin: 4px 0 6px; }
+.data-inline { font-family: var(--font-mono, Consolas, monospace); font-size: 10.5px; color: var(--ink); word-break: break-all; }
+.data-row { display: flex; gap: 6px; align-items: center; min-width: 0; flex-wrap: wrap; }
+.data-row .input { flex: 1; min-width: 180px; font-family: var(--font-mono, Consolas, monospace); font-size: 11.5px; }
+.data-row .ghost { height: 28px; white-space: nowrap; }
+.data-check { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink); margin: 4px 0; cursor: default; }
+.data-hint { font-size: 10.5px; color: var(--muted); line-height: 1.55; margin-bottom: 8px; }
+.set-actions .ghost.danger { border-color: var(--danger); color: var(--danger); }

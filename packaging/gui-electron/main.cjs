@@ -16,7 +16,7 @@
  *   BRIDGE_GUI_DEVTOOLS=1  enable F12 / Ctrl+Shift+I devtools
  */
 
-const { app, BrowserWindow, Menu, shell, ipcMain } = require('electron');
+const { app, BrowserWindow, Menu, shell, ipcMain, dialog } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -50,6 +50,9 @@ if (WIZARD_URL) {
 let mainWindow = null;
 let serviceChild = null;
 let servicePort = 0;
+let serviceOwned = false;   // true when this app spawned the running serve process
+let serviceDataDir = '';    // data dir reported by the running serve (/api/health)
+let restarting = false;     // true while switching data dir (suppresses "service lost")
 let startupDone = false;
 let quitting = false;
 let logFile = '';
@@ -181,7 +184,7 @@ async function ensureService(runtime, dataDir = '') {
     const h = await probeHealth(p, HEALTH_TIMEOUT_MS);
     if (accepts(h)) {
       logLine(`reusing running service on 127.0.0.1:${p} (data: ${h.dataDir || 'default'})`);
-      return { port: p, spawned: false };
+      return { port: p, spawned: false, dataDir: h.dataDir || '' };
     }
     if (h && dataDir) logLine(`port ${p} serves another data dir (${h.dataDir}) - skipped`);
   }
@@ -200,7 +203,7 @@ async function ensureService(runtime, dataDir = '') {
     child.once('exit', () => {
       exited = true;
       if (serviceChild === child) serviceChild = null;
-      if (startupDone && !quitting) onServiceLost();
+      if (startupDone && !quitting && !restarting) onServiceLost();
     });
     child.once('error', (e) => { exited = true; logLine(`spawn failed: ${String((e && e.message) || e)}`); });
     serviceChild = child;
@@ -209,7 +212,7 @@ async function ensureService(runtime, dataDir = '') {
       const h = await probeHealth(p, HEALTH_TIMEOUT_MS);
       if (accepts(h)) {
         logLine(`started ${runtime.exe} serve --port ${p}${dataDir ? ` --dir ${dataDir}` : ''}`);
-        return { port: p, spawned: true };
+        return { port: p, spawned: true, dataDir: (h && h.dataDir) || dataDir || '' };
       }
       if (exited) break;
       await sleep(150);
@@ -224,6 +227,197 @@ async function ensureService(runtime, dataDir = '') {
     '无法启动本地服务：端口 4173–4182 均被占用或启动超时。\n\n' +
     '可在终端手动运行：\n"' + runtime.exe + '" serve --port 4173' + (dataDir ? ` --dir "${dataDir}"` : '') + '\n\n日志：' + (logFile || '—'),
   );
+}
+
+/* ------------------------------------------------------------------ */
+/* Data dir management (Settings → Data)                               */
+/* ------------------------------------------------------------------ */
+function defaultDataDirPath() {
+  const base = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
+  return path.join(base, 'agent-bridge', 'data');
+}
+function dataDirConfigPath() {
+  const base = process.env.LOCALAPPDATA || os.homedir();
+  return path.join(base, 'agent-bridge', 'gui.config.json');
+}
+function readGuiConfig() {
+  try {
+    const j = JSON.parse(fs.readFileSync(dataDirConfigPath(), 'utf8'));
+    return j && typeof j === 'object' && !Array.isArray(j) ? j : {};
+  } catch { return {}; }
+}
+function writeGuiConfig(obj) {
+  const p = dataDirConfigPath();
+  fs.mkdirSync(path.dirname(p), { recursive: true });
+  fs.writeFileSync(p, `${JSON.stringify(obj, null, 2)}\n`, 'utf8');
+}
+function dataDirSource() {
+  const prefix = '--data-dir=';
+  const arg = (process.argv || []).find((a) => typeof a === 'string' && a.startsWith(prefix));
+  if (arg) {
+    const v = arg.slice(prefix.length).trim();
+    if (v) return { source: 'arg', configuredDir: path.resolve(v) };
+  }
+  const envDir = String(process.env.BRIDGE_DATA_DIR || '').trim();
+  if (envDir) return { source: 'env', configuredDir: path.resolve(envDir) };
+  const cfg = readGuiConfig();
+  if (typeof cfg.dataDir === 'string' && cfg.dataDir.trim()) return { source: 'config', configuredDir: path.resolve(cfg.dataDir.trim()) };
+  return { source: 'default', configuredDir: '' };
+}
+function dirStats(dir) {
+  const out = { exists: false, files: 0, sizeBytes: 0 };
+  try {
+    if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) return out;
+    out.exists = true;
+    const walk = (d, depth) => {
+      if (depth > 6) return;
+      for (const ent of fs.readdirSync(d, { withFileTypes: true })) {
+        const p = path.join(d, ent.name);
+        try {
+          if (ent.isDirectory()) walk(p, depth + 1);
+          else if (ent.isFile()) { out.files += 1; out.sizeBytes += fs.statSync(p).size; }
+        } catch { /* ignore */ }
+      }
+    };
+    walk(dir, 0);
+  } catch { /* ignore */ }
+  return out;
+}
+function dataDirInfo() {
+  const src = dataDirSource();
+  const current = serviceDataDir || src.configuredDir || defaultDataDirPath();
+  const st = dirStats(current);
+  return {
+    current,
+    defaultDir: defaultDataDirPath(),
+    configuredDir: src.configuredDir,
+    source: src.source,
+    configPath: dataDirConfigPath(),
+    exists: st.exists,
+    files: st.files,
+    sizeBytes: st.sizeBytes,
+  };
+}
+function samePathNorm(a, b) {
+  const norm = (p) => path.resolve(String(p)).replace(/[\\/]+$/, '').toLowerCase();
+  return norm(a) === norm(b);
+}
+function stopOwnedService() {
+  return new Promise((resolve) => {
+    const child = serviceChild;
+    serviceOwned = false;
+    if (!child) { resolve(); return; }
+    serviceChild = null;
+    let done = false;
+    const finish = () => { if (!done) { done = true; clearTimeout(t); resolve(); } };
+    const t = setTimeout(finish, 2500);
+    try { child.once('exit', finish); } catch { /* ignore */ }
+    try { child.kill(); } catch { finish(); }
+  });
+}
+
+/**
+ * Switch the desktop app to another data dir; optionally move all data there
+ * (copy → verify → delete old), restart the local service and reload the window.
+ * Returns { ok, dataDir?, moved?, warnings?, error? }.
+ */
+async function applyDataDir(opts = {}) {
+  const move = Boolean(opts && opts.move);
+  const src = dataDirSource();
+  if (src.source === 'arg' || src.source === 'env') {
+    const how = src.source === 'arg' ? '启动参数 --data-dir' : '环境变量 BRIDGE_DATA_DIR';
+    return { ok: false, error: `当前数据目录由${how}固定（${src.configuredDir}），无法在设置中修改。请去掉该参数/变量后重启应用。` };
+  }
+  const raw = String((opts && opts.dir) || '').trim().replace(/^"+|"+$/g, '');
+  if (!raw) return { ok: false, error: '请填写新的数据目录（绝对路径）' };
+  if (!path.isAbsolute(raw)) return { ok: false, error: '数据目录必须是绝对路径，例如 D:\\agent-bridge-data' };
+  const target = path.resolve(raw);
+  if (/^[A-Za-z]:\\?$/.test(target)) return { ok: false, error: '不能使用磁盘根目录作为数据目录' };
+  const current = serviceDataDir || src.configuredDir || defaultDataDirPath();
+  if (samePathNorm(target, current)) return { ok: true, dataDir: current, moved: false, warnings: [] };
+
+  const norm = (p) => path.resolve(String(p)).replace(/[\\/]+$/, '').toLowerCase();
+  let moved = false;
+  const warnings = [];
+  const prevCfg = (() => { try { return fs.readFileSync(dataDirConfigPath(), 'utf8'); } catch { return null; } })();
+
+  if (move) {
+    if (target.toLowerCase().startsWith(norm(current) + path.sep) || norm(current).startsWith(norm(target) + path.sep)) {
+      return { ok: false, error: '目标目录不能位于当前数据目录内部，也不能是当前目录的上级目录' };
+    }
+    if (servicePort && !serviceOwned) {
+      return { ok: false, error: '当前本地服务是由外部启动的（如命令行 bridge serve）。请先停止它再移动数据，或取消勾选“同时移动现有数据”仅切换目录。' };
+    }
+    if (fs.existsSync(target)) {
+      if (!fs.statSync(target).isDirectory()) return { ok: false, error: '目标路径已存在且不是文件夹' };
+      let names = [];
+      try { names = fs.readdirSync(target); } catch (e) { return { ok: false, error: `无法读取目标目录: ${String((e && e.message) || e)}` }; }
+      if (names.length > 0) {
+        return { ok: false, error: '移动数据时目标目录必须为空或尚不存在（避免覆盖已有数据）。若想切换到已有数据目录，请取消勾选“同时移动现有数据”。' };
+      }
+    }
+  } else if (fs.existsSync(target) && !fs.statSync(target).isDirectory()) {
+    return { ok: false, error: '目标路径已存在且不是文件夹' };
+  }
+
+  restarting = true;
+  try {
+    // Stop the service we own before touching dirs/port: moving needs quiet files,
+    // switching must free the port so the new --dir service keeps reusing it.
+    await stopOwnedService();
+    if (move) {
+      if (fs.existsSync(current)) {
+        fs.mkdirSync(target, { recursive: true });
+        fs.cpSync(current, target, { recursive: true, force: true, errorOnExist: false, dereference: false });
+        if (fs.existsSync(path.join(current, 'agents.json')) && !fs.existsSync(path.join(target, 'agents.json'))) {
+          throw new Error('复制校验失败：目标目录缺少 agents.json');
+        }
+        try {
+          fs.rmSync(current, { recursive: true, force: true, maxRetries: 3, retryDelay: 150 });
+        } catch (e) {
+          warnings.push(`旧目录部分文件未能删除（可能被占用）：${String((e && e.message) || e)}`);
+        }
+        moved = true;
+      } else {
+        fs.mkdirSync(target, { recursive: true });
+      }
+    } else if (!fs.existsSync(target)) {
+      fs.mkdirSync(target, { recursive: true });
+    }
+    const cfg = readGuiConfig();
+    cfg.dataDir = target;
+    writeGuiConfig(cfg);
+    const svc = await ensureService(resolveRuntime(), target);
+    servicePort = svc.port;
+    serviceOwned = svc.spawned;
+    serviceDataDir = svc.dataDir || target;
+    startupDone = true;
+    restarting = false;
+    logLine(`data dir changed -> ${serviceDataDir} (${move ? 'moved' : 'switched'}); service on ${svc.port}`);
+    return { ok: true, dataDir: serviceDataDir, moved, warnings };
+  } catch (e) {
+    restarting = false;
+    const msg = String((e && e.message) || e);
+    if (!moved) {
+      // nothing moved yet → restore config and bring the old dir's service back
+      try {
+        if (prevCfg === null) { try { fs.unlinkSync(dataDirConfigPath()); } catch { /* ignore */ } }
+        else fs.writeFileSync(dataDirConfigPath(), prevCfg, 'utf8');
+      } catch { /* ignore */ }
+      try {
+        const oldSvc = await ensureService(resolveRuntime(), dataDirSource().configuredDir);
+        servicePort = oldSvc.port;
+        serviceOwned = oldSvc.spawned;
+        serviceDataDir = oldSvc.dataDir || '';
+        startupDone = true;
+      } catch { /* ignore */ }
+    }
+    return {
+      ok: false,
+      error: msg + (moved ? `（数据已复制并移动到 ${target}，配置已指向新目录）` : '') + (warnings.length ? `；${warnings.join('；')}` : ''),
+      dataDir: moved ? target : undefined,
+    };
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -379,6 +573,8 @@ async function start() {
     return;
   }
   servicePort = svc.port;
+  serviceOwned = svc.spawned;
+  serviceDataDir = svc.dataDir || dataDir || '';
   if (!mainWindow || mainWindow.isDestroyed()) return;
   // Let the splash finish loading before navigating away (avoids ERR_ABORTED
   // races on a freshly installed, still-being-scanned disk).
@@ -411,6 +607,35 @@ async function start() {
 ipcMain.on('bridge:close-window', (event) => {
   const w = BrowserWindow.fromWebContents(event.sender);
   if (w && !w.isDestroyed()) w.close();
+});
+
+ipcMain.handle('bridge:data-dir-info', () => dataDirInfo());
+ipcMain.handle('bridge:data-dir-set', async (event, opts) => {
+  const res = await applyDataDir(opts || {});
+  if (res && res.ok) {
+    // resolve the invoke result first, then reload the window against the new service
+    setTimeout(() => {
+      if (mainWindow && !mainWindow.isDestroyed() && servicePort) {
+        mainWindow.loadURL(`http://127.0.0.1:${servicePort}/`).catch(() => {});
+      }
+    }, 220);
+  }
+  return res;
+});
+ipcMain.handle('bridge:pick-folder', async (event, opts) => {
+  const o = opts && typeof opts === 'object' ? opts : {};
+  const win = BrowserWindow.fromWebContents(event.sender) || mainWindow;
+  const dlgOpts = {
+    title: typeof o.title === 'string' && o.title ? o.title : undefined,
+    defaultPath: typeof o.defaultPath === 'string' && o.defaultPath ? o.defaultPath : undefined,
+    properties: ['openDirectory', 'createDirectory'],
+  };
+  try {
+    const res = win ? await dialog.showOpenDialog(win, dlgOpts) : await dialog.showOpenDialog(dlgOpts);
+    return res && !res.canceled && res.filePaths && res.filePaths.length ? res.filePaths[0] : '';
+  } catch {
+    return '';
+  }
 });
 
 const gotLock = WIZARD_URL ? true : app.requestSingleInstanceLock();

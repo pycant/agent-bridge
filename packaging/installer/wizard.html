@@ -176,6 +176,7 @@
         <label class="lbl" for="installDir">安装位置 <em>install location</em></label>
         <div class="path-row">
           <input type="text" id="installDir" spellcheck="false" autocomplete="off">
+          <button type="button" class="ghost hidden" id="browseDir" title="浏览选择安装位置">浏览…</button>
           <button type="button" class="ghost" id="resetDir" title="恢复默认安装路径">默认路径</button>
         </div>
         <div class="opts" id="optList"></div>
@@ -447,6 +448,19 @@
       }).catch(function (e) { alert('启动失败：' + e.message); });
     });
     $('resetDir').addEventListener('click', function () { $('installDir').value = cfg.defaultInstallDir; });
+    // Native folder picker (Electron wizard window only; browser has no bridgeDesktop).
+    var bd = window.bridgeDesktop;
+    if (bd && typeof bd.pickFolder === 'function') {
+      var browse = $('browseDir');
+      if (browse) {
+        browse.classList.remove('hidden');
+        browse.addEventListener('click', function () {
+          bd.pickFolder({ title: '选择安装位置', defaultPath: ($('installDir').value || cfg.defaultInstallDir || '').trim() })
+            .then(function (p) { if (p) $('installDir').value = p; })
+            .catch(function () {});
+        });
+      }
+    }
   }
 
   fetch('/api/config').then(function (r) { return r.json(); }).then(function (c) {

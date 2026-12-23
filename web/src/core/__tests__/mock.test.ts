@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api, BridgeApiError, isMockMode, setMockMode } from '../../api/client';
 import { getMockSnapshot, resetMockState, resolveConvRef } from '../../api/mock';
 import { DEFAULT_PROFILE, formatScore, rankCandidates, round3 } from '../candidates';
@@ -172,6 +172,14 @@ describe('conversations + show', () => {
 });
 
 describe('candidates (viewer-relative)', () => {
+  // Recency depends on Date.now(): freeze 'now' to the fixture generation time so this
+  // test does not rot as the real clock advances.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-22T08:49:17.058Z'));
+  });
+  afterEach(() => { vi.useRealTimers(); });
+
   it('HUMAN perspective lists 0a2f with context 1 / mention 0', async () => {
     const res = await api.candidates({ as: 'HUMAN' });
     expect(res.perspective).toBe('HUMAN');

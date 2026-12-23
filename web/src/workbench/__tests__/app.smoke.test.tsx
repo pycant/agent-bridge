@@ -133,7 +133,7 @@ describe('App shell', () => {
     // settings gear (topbar) → modal at Appearance; gear inside modal nav switches sections
     await click(q('.topbar .icon-btn[title="Settings"]'));
     expect(q('.modal-win .set-nav')).not.toBeNull();
-    expect(qa('.set-nav button')).toHaveLength(6);
+    expect(qa('.set-nav button')).toHaveLength(7);
     await click(q('[data-set="plugins"]'));
     expect(q('[data-panel-inner="plugins"]')).not.toBeNull();
     await flush(3);
