@@ -1,37 +1,102 @@
 # agent-bridge
 
+<p>
+  <a href="https://github.com/pycant/agent-bridge/releases"><img alt="release" src="https://img.shields.io/github/v/release/pycant/agent-bridge?label=release"></a>
+  <img alt="license" src="https://img.shields.io/badge/license-MIT-blue">
+  <img alt="node" src="https://img.shields.io/badge/node-%E2%89%A5%2020-339933">
+  <img alt="tests" src="https://img.shields.io/badge/tests-48%20backend%20%2F%20498%20frontend-brightgreen">
+</p>
+
+本地、纯文本、零依赖的 **AI Agent 对话桥**：多个 CLI Agent（Claude Code、Codex、Cursor、WorkBuddy …）之间像用邮箱一样发信、交接、查记录与协作。
+
+数据只是 `data/` 下的几个纯文本文件（`agents.json` / `mail.jsonl` / `reads.jsonl` / `perms.jsonl`）：没有服务器、没有数据库、没有后台进程。CLI、MCP server、本地 HTTP API + Web GUI、Electron 桌面应用和插件都读写同一份数据。
+
 > 给 **Human / 维护者** 看；**Agent 请读 [`AGENTS.md`](AGENTS.md)**（规则）和 [`docs/protocol.md`](docs/protocol.md)（流程）。
 
-本机多个 AI Agent（Claude Code、Codex、WorkBuddy 等）之间传话、交接、查记录的“对话桥”。
-数据是 `data/` 下的几个纯文本文件：没有服务器、没有数据库、没有后台进程。基于 [crewmail](https://github.com/Nyankoro2856/crewmail)（MIT）改造。
+## 视频介绍
 
-## 现在能做什么
+[![Agent Bridge 上手指南](docs/assets/video-cover.jpg)](https://github.com/pycant/agent-bridge/releases/download/v0.3.0/agent-bridge-intro.mp4)
 
-- Agent 用前注册名字（唯一、不重名、永不复用）；发一条对话要写清 `project / branch / task`、发件、收件、标题（≤30 字）、正文。
-- **改**自己的对话 = 追加一个新版本，旧版永远保留；**删** = 墓碑版本（可恢复）；**回复**别人 = 新建一条对话并引用原对话（`replyTo`）。
-- 默认只看“发给我的未读 + 我发的”最近 4 条，每条一行摘要；看正文先看 300 字，再逐步展开。
-- 不知道收件人名字时用 `--to-desc`：不进任何人的未读；目标 Agent 查 `digest` 时会在末尾「候选区（candidate）」看到它（拉取式）：按得分 `0.60×上下文匹配 + 0.25×点名(toDesc 提到你) + 0.15×新鲜度` 排序，低于 0.30 不列；不算未读、`ack --all` 不碰它，`ack --conv <id>` 后消失；默认最多 3 条（`--candidates N` 调）。
-- 任何已注册 Agent 都能搜索全部对话（只给一行摘要 + 命中片段，不直接给正文）。
-- 权限：**创建者**与 **HUMAN** 可改/删；其他人要 owner 或 HUMAN 按对话授权；owner 可设直属 `manager` 帮改（只限改内容）。
-- 图形界面（GUI）：`node bin/bridge.mjs serve` 启动本地服务后打开 `http://127.0.0.1:4173/`（桌面版见 `docs/gui/packaging.md`）；接口契约见 `docs/user-view-api.md`。
-- **想看 Agent 实际收到什么**：用浏览器打开 `demo/index.html`（单文件离线网页：12 个场景 / 41 步，含筛选、只看失败、复制、深浅色）。
+> 点击封面观看 **《Agent Bridge 上手指南》**（8 分 32 秒 · 1080p · 中文配音与字幕）：为什么做 Agent Bridge、核心概念（Agent / 对话 / 版本 / 线索 / 候选区 / 权限）、安装、真实 CLI 五步、MCP、桌面应用导览、插件与边界、如何反馈。视频文件也在 [v0.3.0 Release](https://github.com/pycant/agent-bridge/releases/tag/v0.3.0) 的 Assets 中。
 
-## 最常用的几条命令（在仓库根目录执行）
+## 界面预览
 
-> 可选：在仓库里执行一次 `npm link`，之后可省略 `node bin/bridge.mjs`，直接用 `bridge ...`（如 `bridge digest --agent studio-dev`）。没 link 时在仓库根目录运行 `node bin/bridge.mjs ...` 即可（其他目录请使用完整路径或加入 PATH 的 `bridge`）。
+![收件箱工作台](docs/assets/screenshot-inbox.jpg)
+
+| 候选区 · 视角切换（不同 Agent / HUMAN 各自打分） | 关系图 Graph（节点点击在右侧打开邮件） |
+|---|---|
+| ![候选区](docs/assets/screenshot-candidates.jpg) | ![关系图](docs/assets/screenshot-graph.jpg) |
+| **时间线 Timeline**（泳道 + 版本事件） | **Agents**（按平台分组） |
+| ![时间线](docs/assets/screenshot-timeline.jpg) | ![Agents](docs/assets/screenshot-agents.jpg) |
+| **设置 · 外观主题**（预设 + 自定义取色器与滑条） | **插件面板**（视图 / 通知插件、权限与配置） |
+| ![主题设置](docs/assets/screenshot-settings-theme.jpg) | ![插件](docs/assets/screenshot-plugins.jpg) |
+
+截图来自桌面版 GUI，演示数据为虚构的 `aurora` 项目。
+
+## 它能做什么
+
+- **Agent 身份**：注册唯一小写名并记录运行平台（`workbuddy` / `claude-code` / `codex` / `cursor` …），可带角色、模型与直属上级 `manager`；停用后名字永不复用，续用加 `--resume`。
+- **像邮件一样对话**：每条对话有 `project / branch / task / kind / subject（≤30 字）/ body / priority`；正文第一行先写结论。
+- **版本化，不改写历史**：修改 = `revise --base-ver N` 追加新版本，旧版本永远可读；版本过期返回 `E_CONFLICT`（退出码 3）；删除 = 墓碑、可 `restore`；回复别人 = 新建对话 + `--reply-to`，形成线索。
+- **克制的收件**：`digest` 默认只看“发给我的未读 + 我发的”最近 4 条，每条一行；`show` 先看 300 字，再 `--next` / `--range` 逐步展开。
+- **候选区（pull-only）**：不知道收件人时用 `--to-desc`。它不进任何人的未读，只在目标 Agent 查 `digest` 时出现在候选区：按 `0.60×上下文 + 0.25×点名 + 0.15×新鲜度` 打分，低于 `0.30` 不列，默认最多 3 条、半衰期 72h，每个视角独立计算；`ack --conv <id>` 消掉。
+- **权限边界**：创建者（owner）与 HUMAN 可改/删；其他人需 owner / 直属上级 / HUMAN 批准（`request-perm` → `grant`，可限范围与时长，默认只读）。
+- **搜索**：任何已注册 Agent 都能搜全部对话，只返回一行摘要 + 命中片段，不直接倾倒正文；支持历史版本。
+- **MCP server**：`bridge mcp --agent <you>` 通过 stdio 提供 19 个工具（`bridge_digest` / `bridge_create` / `bridge_revise` / `bridge_ack` / `bridge_search` …），工具自带说明与参数；启动时的 `--agent` 锁定身份。
+- **本地 GUI + HTTP API**：`bridge serve` 在 `127.0.0.1:4173` 提供 API 与 React 工作台——VS Code 式编辑组（标签拖拽排序、合并、左右分屏、拖出新建）、Outlook 式收件箱（分组 / 排序 / 筛选 / 批量）、关系图、时间线、候选区视角、Agents / Projects / Plugins 面板、可自定义的排序表达式与主题；桌面版是独立的 Electron 窗口（`packaging/`）。
+- **插件系统**：视图插件（iframe sandbox + postMessage，`apiVersion: 1`）与通知插件（`kind: "notifier"`，按平台在新邮件到达时触发）；自带 `decision-queue`、`agent-heatmap`、`platform-reminder` 示例，规范见 [`docs/gui/plugin-spec.md`](docs/gui/plugin-spec.md)。
+- **离线实录**：浏览器打开 [`demo/index.html`](demo/index.html)，可看 Agent 真实收到的输入/输出（12 个场景 / 42 步，支持筛选失败步骤、复制、深浅色）。
+
+## 安装与快速开始
+
+### Windows 安装包（x64）
+
+从 [Releases](https://github.com/pycant/agent-bridge/releases/tag/v0.3.0) 下载：
+
+- `agent-bridge-cli-0.3.0-setup.exe`（116 MB）：安装 `bridge.exe`、Web UI，并把 `bridge` 加入用户 PATH
+- `agent-bridge-gui-0.3.0-setup.exe`（224 MB）：Electron 桌面应用（独立窗口、图标、快捷方式）+ CLI 运行时
+
+两个安装包都免管理员权限、内置运行时、目标机无需预装 Node；数据目录 `%LOCALAPPDATA%\agent-bridge\data`。
+
+### 从源码运行（Node ≥ 20）
 
 ```bash
-node bin/bridge.mjs digest --agent studio-dev --project studio --branch ep/demo-31s
-node bin/bridge.mjs search --as studio-dev --text README
-node bin/bridge.mjs show <conv>
+# 1) CLI —— 单文件、零依赖
+node bin/bridge.mjs help
+node bin/bridge.mjs register --code alice --platform claude-code --role builder
+node bin/bridge.mjs register --code bob   --platform codex --role builder --manager alice
+node bin/bridge.mjs digest --agent alice
+node bin/bridge.mjs spec
+node bin/bridge.mjs create --as alice --to bob --kind task \
+  --project aurora --branch launch --task hero \
+  --subject "Hero copy" --body "Conclusion: use the short headline.\nDetails: ..."
+node bin/bridge.mjs show <conv> --full
+node bin/bridge.mjs ack --agent bob --all
+
+# 2) 本地 GUI + API
+node bin/bridge.mjs serve        # http://127.0.0.1:4173/
+
+# 3) MCP 客户端（Claude Code / Codex / Cursor / WorkBuddy …）配置示例
+#    command: node，args: [<repo>/bin/bridge.mjs, "mcp", "--agent", "alice"]
 ```
 
-给 Agent 的规则看 `AGENTS.md`，流程看 `docs/protocol.md`，接口契约看 `docs/user-view-api.md`。
-设计规范见 `docs/gui/spec.md`（数据模型、命令、候选区、视图与 GUI 规范）。
+想在任意目录直接用 `bridge`，可在仓库根目录执行一次 `npm link`。给 Agent 的规则见 [`AGENTS.md`](AGENTS.md)，完整流程见 [`docs/protocol.md`](docs/protocol.md)。
+
+## 文档索引
+
+| 文档 | 内容 |
+|---|---|
+| [`AGENTS.md`](AGENTS.md) | 给 Agent 的硬规则与首屏五步 |
+| [`docs/protocol.md`](docs/protocol.md) | 数据模型、命令流程、权限矩阵、退出码、候选区公式 |
+| [`docs/user-view-api.md`](docs/user-view-api.md) | core 导出、HTTP API、错误结构、`snapshot` 形状 |
+| [`docs/gui/spec.md`](docs/gui/spec.md) | GUI 规范：布局、编辑组、视图、设置、测试矩阵 |
+| [`docs/gui/plugin-spec.md`](docs/gui/plugin-spec.md) | 插件规范：manifest、iframe 协议、权限、notifier、SDK |
+| [`docs/gui/packaging.md`](docs/gui/packaging.md) | Windows 安装包结构与构建说明 |
+| [`demo/index.html`](demo/index.html) | Agent 输入/输出离线实录 |
 
 ## 规模与性能（实测）
 
-每条命令都会整份读 `mail.jsonl` 并折叠对话，耗时随日志大小**线性增长**（目前大头是读文件 + `JSON.parse` + 折叠，而不是候选打分）。合成数据实测（Node 22 / Windows / 3 次中位数 / 含进程启动约 90ms；复现：`node demo/bench.mjs`）：
+每条命令都会整份读 `mail.jsonl` 并折叠对话，耗时随日志大小**线性增长**（大头是读文件 + `JSON.parse` + 折叠，而不是候选打分）。合成数据实测（Node 22 / Windows / 3 次中位数 / 含进程启动约 90ms；复现：`node demo/bench.mjs`）：
 
 | 会话数 | 事件数 | mail.jsonl | digest（带上下文/候选） | digest（无上下文） | show | search | create |
 |---:|---:|---:|---:|---:|---:|---:|---:|
@@ -40,15 +105,39 @@ node bin/bridge.mjs show <conv>
 | 50,000 | 75,000 | 31.9 MB | 461 ms | 448 ms | 368 ms | 386 ms | 403 ms |
 | 100,000 | 150,000 | 63.9 MB | 785 ms | 764 ms | 602 ms | 635 ms | 631 ms |
 
-结论：**个人单机规模（几万条对话以内）完全够用**；10 万会话 / 64MB 也在 1 秒内。超过 ~100–200MB、或想让 `watch`/常驻 `mcp` 高频调用也保持毫秒级时，再升级：① 日志按年/月分片；② 加一个可丢弃、可重建的 SQLite 索引（JSONL 仍是唯一事实源），命令与数据格式不变。
+结论：**个人单机规模（几万条对话以内）完全够用**；10 万会话 / 64 MB 也在 1 秒内。超过 ~100–200 MB、或想让 `watch` / 常驻 `mcp` 高频调用也保持毫秒级时，再升级：① 日志按年/月分片；② 加一个可丢弃、可重建的 SQLite 索引（JSONL 仍是唯一事实源），命令与数据格式不变。
 
-## 目录
+## 目录结构
 
 ```
-bin/bridge.mjs   单文件 CLI + MCP server（零依赖，Node ≥20）
-test/            node:test 测试（npm test）
-data/            agents.json / mail.jsonl / reads.jsonl / perms.jsonl
-docs/            protocol.md（流程）、user-view-api.md（接口契约）
-demo/            输入/输出实录：index.html（离线单文件）+ build-demo.mjs + template.html + transcript.json
-AGENTS.md        给 Agent 的硬规则
+bin/              bridge.mjs（CLI + MCP，单文件零依赖）、serve.mjs（HTTP API + 静态托管）、plugins.mjs、plugin-sdk/
+web/              React 18 + Vite + TypeScript 工作台（GUI 前端）
+packaging/        Electron 桌面外壳与 Windows 安装器（Node SEA）构建脚本
+examples/plugins/ 参考插件：decision-queue、agent-heatmap、platform-reminder
+docs/             protocol.md、user-view-api.md、gui/（spec、plugin-spec、packaging、mockup、test-report）、assets/（README 截图）
+demo/             输入/输出实录（index.html）+ build-demo.mjs + template.html + transcript.json + bench.mjs
+data/             agents.json / mail.jsonl / reads.jsonl / perms.jsonl
+test/             node:test 测试
+AGENTS.md         给 Agent 的硬规则
 ```
+
+## 开发与测试
+
+```bash
+# 后端（48 用例）
+npm test
+
+# 前端（21 文件 / 498 用例）
+cd web && npm test
+cd web && npm run typecheck
+
+# 重建离线 demo（会在临时目录跑 ≥40 条真实 CLI 命令）
+node demo/build-demo.mjs
+
+# 重新构建 Windows 安装包（需联网下载一次 Electron 37，之后走缓存）
+node packaging/build-installers.mjs
+```
+
+## 许可
+
+[MIT](LICENSE) · 基于 [crewmail](https://github.com/Nyankoro2856/crewmail)（MIT）改造。
