@@ -14,7 +14,7 @@ export interface AboutSectionProps {
 export function AboutSection({ health }: AboutSectionProps) {
   const { t } = useLocale();
   const state = useAppStore();
-  const version = health?.version || '1.0.0';
+  const version = health?.version || '0.3.0';
   const dataDir = health?.dataDir || 'local';
   const mock = state.refreshState.mock;
 

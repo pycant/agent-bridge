@@ -1,8 +1,8 @@
 # agent-bridge 安装包（CLI 版 / GUI 版）
 
 > 产物（`dist/`，Windows x64，单文件安装包，目标机器不需要 Node / Rust / NSIS）：
-> - `dist/agent-bridge-cli-1.0.0-setup.exe` — **约 116 MB**（CLI 版）
-> - `dist/agent-bridge-gui-1.0.0-setup.exe` — **约 224 MB**（GUI 版，内含 Electron 桌面应用）
+> - `dist/agent-bridge-cli-0.3.0-setup.exe` — **约 116 MB**（CLI 版）
+> - `dist/agent-bridge-gui-0.3.0-setup.exe` — **约 224 MB**（GUI 版，内含 Electron 桌面应用）
 > - `dist/SHA256SUMS.txt`、`dist/README.txt`
 
 ## 1. 两个版本
@@ -56,7 +56,7 @@ bridge plugins list|validate|scaffold|enable|disable
 
 **形态**：真正的桌面应用窗口，不是网页也不是 Edge `--app` 窗口。
 
-- 外壳是 **Electron 37.0.0**（Chromium 138 + Node 22）：`gui\agent-bridge-gui.exe` 由 Electron 的 `electron.exe` 重命名而来，并用纯 JS 的 `resedit` 重写了 PE 图标与版本资源（图标 = `packaging/assets/icon.ico`，`FileDescription/ProductName = Agent Bridge`，`OriginalFilename = agent-bridge-gui.exe`，版本 `1.0.0`）。
+- 外壳是 **Electron 37.0.0**（Chromium 138 + Node 22）：`gui\agent-bridge-gui.exe` 由 Electron 的 `electron.exe` 重命名而来，并用纯 JS 的 `resedit` 重写了 PE 图标与版本资源（图标 = `packaging/assets/icon.ico`，`FileDescription/ProductName = Agent Bridge`，`OriginalFilename = agent-bridge-gui.exe`，版本 `0.3.0`）。
 - 应用代码在 `gui\resources\app\`（源：`packaging/gui-electron/`）：
   - `main.cjs` — 主进程：窗口、单实例锁、本地服务生命周期、外链拦截、日志
   - `preload.cjs` — `contextIsolation: true` / `nodeIntegration: false` / `sandbox: true`，只暴露只读标记 `window.bridgeDesktop = { isDesktop, platform, versions }`
@@ -117,7 +117,7 @@ node packaging/build-installers.mjs
 - **构建**：`node packaging/build-installers.mjs` 51–57s 完成；`bridge.exe` 83.3 MB、桌面外壳 25 文件 236 MB（剔除多余语言包后）、载荷 gz 140.9 MB；CLI 安装包 116.2 MB、GUI 安装包 224.0 MB；`resedit` 成功改写 1 个图标组 + 1 份版本信息。
 - **全新机器 GUI 安装 → 启动（真实安装路径）**：
   - 安装器 `--no-open --port 47801 --install-dir build\test-install-gui`：7 步全 done、无 warning、耗时 3.1s；安装目录 321 MB；桌面 `%USERPROFILE%\Desktop\Agent Bridge.lnk` 与开始菜单 `Agent Bridge.lnk` 均指向 `<install>\gui\agent-bridge-gui.exe`；注册项 `AgentBridgeGUI`（`EstimatedSize≈330 MB`）。
-  - 先删除 `%LOCALAPPDATA%\agent-bridge\data` 模拟全新机器（装参考插件后又被删掉），启动 `gui\agent-bridge-gui.exe`：日志 `started ...\bin\bridge.exe serve --port 4173`；CDP 查到页面 `http://127.0.0.1:4173/`、`document.title=agent-bridge`；页面内 `window.bridgeDesktop={isDesktop:true,platform:'win32',versions:{electron:'37.0.0',chrome:'138.0.7204.35'}}`，UA 含 `AgentBridge/1.0.0 ... Electron/37.0.0`；`/api/health` 200、`/api/plugins` 两插件 ok、数据目录四个文件被自动创建。
+  - 先删除 `%LOCALAPPDATA%\agent-bridge\data` 模拟全新机器（装参考插件后又被删掉），启动 `gui\agent-bridge-gui.exe`：日志 `started ...\bin\bridge.exe serve --port 4173`；CDP 查到页面 `http://127.0.0.1:4173/`、`document.title=agent-bridge`；页面内 `window.bridgeDesktop={isDesktop:true,platform:'win32',versions:{electron:'37.0.0',chrome:'138.0.7204.35'}}`，UA 含 `AgentBridge/0.3.0 ... Electron/37.0.0`；`/api/health` 200、`/api/plugins` 两插件 ok、数据目录四个文件被自动创建。
   - CDP 截图确认界面正常渲染（收件箱/关系图/编辑器 + 状态栏 `127.0.0.1:4173`），两个插件 iframe 均加载。
   - **单实例**：再次运行 exe，580ms 内以 exit 0 退出，原窗口保持不变。
   - **服务复用**：先在 4174 手动 `bridge.exe serve`，再启动桌面应用 → 日志 `reusing running service on 127.0.0.1:4174`、页面加载 4174；关闭窗口后 4174 的外部服务仍 200。

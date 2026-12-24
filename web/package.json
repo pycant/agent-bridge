@@ -1,6 +1,6 @@
 {
   "name": "agent-bridge-gui",
-  "version": "1.0.0",
+  "version": "0.3.0",
   "private": true,
   "description": "agent-bridge GUI (local user view) — Vite + React 18 + TypeScript frontend served by `bridge serve`",
   "license": "MIT",
