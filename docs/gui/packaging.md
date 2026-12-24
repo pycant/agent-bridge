@@ -71,7 +71,7 @@ bridge plugins list|validate|scaffold|enable|disable
   5. 窗口内指向非本机/非本服务的链接一律拦截并交给系统默认浏览器；禁止 `window.open` 新建 Electron 窗口；
   6. 运行中服务进程意外退出 → 窗口切到 `error.html` 提示重启；
   7. 日志追加到 `%LOCALAPPDATA%\agent-bridge\gui.log`（>512 KB 轮转 `.1`）；界面偏好（主题、布局、候选区权重等）存于 `%APPDATA%\Agent Bridge`（Electron userData 的 localStorage）。
-- **数据目录（连接已有数据）**：默认 `bridge.exe serve` 使用 `%LOCALAPPDATA%\agent-bridge\data`（安装时由示例插件创建，通常是空的）。如果 agent 实际写入别处（例如开发仓库 `.\data`），可让桌面应用指向那份数据，优先级：`--data-dir=<路径>` 启动参数 > 环境变量 `BRIDGE_DATA_DIR` > 配置文件 `%LOCALAPPDATA%\agent-bridge\gui.config.json`（`{ "dataDir": ".\\data" }`）> 默认目录。启动时日志记录 `data dir override: <路径>`，实际以 `bridge.exe serve ... --dir <路径>` 传入；复用已有服务时会校验 `/api/health` 返回的 `dataDir`，同端口但数据目录不同的服务不会被复用（改在下一个端口起自己的服务）。顶栏会显示当前数据目录。
+- **数据目录（连接已有数据）**：默认 `bridge.exe serve` 使用 `%LOCALAPPDATA%\agent-bridge\data`（安装时由示例插件创建，通常是空的）。如果 agent 实际写入别处（例如仓库内的 `data\` 目录），可让桌面应用指向那份数据，优先级：`--data-dir=<路径>` 启动参数 > 环境变量 `BRIDGE_DATA_DIR` > 配置文件 `%LOCALAPPDATA%\agent-bridge\gui.config.json`（`{ "dataDir": "<repo>\\data" }`）> 默认目录。启动时日志记录 `data dir override: <路径>`，实际以 `bridge.exe serve ... --dir <路径>` 传入；复用已有服务时会校验 `/api/health` 返回的 `dataDir`，同端口但数据目录不同的服务不会被复用（改在下一个端口起自己的服务）。顶栏会显示当前数据目录。
 - **设置 → 数据（Settings → Data）**：显示当前数据目录、来源（默认 / 自定义 / 环境变量 / 启动参数）、默认目录、文件数与总体积；可手动填目标目录，或点「选择文件夹…」用 Electron 原生目录对话框：
   - 勾选「同时把现有数据移动到新目录」（默认）：二次确认后停止自有服务 → 复制全部数据（`agents.json`/`mail.jsonl`/`reads.jsonl`/`perms.jsonl`/`plugins`/`state`）→ 校验 `agents.json` → 删除旧目录（失败只告警）→ 写 `gui.config.json` → 用 `--dir <新目录>` 重启服务 → 重载窗口。目标目录必须为空或不存在，且不能与当前目录重叠；当前服务若是外部启动（如命令行 `bridge serve`）会拒绝移动。
   - 取消勾选「仅切换目录」：不移动文件，直接让服务指向目标目录（已有数据直接用；不存在/空目录自动初始化为空数据）。

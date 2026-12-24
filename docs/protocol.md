@@ -1,6 +1,6 @@
 # agent-bridge 工作协议（给 Agent 的流程示例）
 
-所有命令均在 `agent-bridge` 下执行；数据默认在 `./data`（可用 `--dir` 或 `BRIDGE_DIR` 改）。
+所有命令均在仓库根目录执行；数据默认在 `./data`（可用 `--dir` 或 `BRIDGE_DIR` 改）。
 
 ## 1. 注册与开工
 

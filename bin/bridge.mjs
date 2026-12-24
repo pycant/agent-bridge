@@ -1888,7 +1888,7 @@ const HELP_ALIASES = { send: 'create', inbox: 'digest', snapshot: 'export' };
 
 const COMMAND_HELP = {
   help: 'help [--all | <command>]\n  Short intro (default), full command list (--all), or one command (help create).',
-  init: 'init\n  Create data/ files in --dir (default ./data). Idempotent.',
+  init: 'init\n  Create data/ files in --dir (default <repo>/data). Idempotent.',
   register: 'register --code <name> --platform <platform> [--name .. --runtime .. --model .. --role .. --scopes a,b --manager M] [--resume]\n  Register a unique lowercase name (2-24 chars: a-z 0-9 -). --platform records where the agent runs (required: workbuddy | claude-code | codex | cursor | windsurf | cline | gemini-cli | copilot, or a custom lowercase value; --runtime is accepted as an alias). Re-register yourself with --resume; retired names are never reused.',
   retire: 'retire --code <name> --as <name|HUMAN>\n  Retire an agent name (self or HUMAN); retired names are never reused.',
   create: 'create --as <you> [--from <you>] (--to A,B | --to-desc "<desc>") --kind K --project P --branch B --task T --subject "<..>" --body "<..>" [--reply-to <conv>] [--priority normal|high]\n  New conversation (v1). subject <=30 chars; body first line = conclusion. Reply = new conversation + --reply-to. Alias: send.',

@@ -425,11 +425,11 @@ describe('SettingsModal', () => {
     setMockMode(true);
     actions.openView('plugin:decision-queue:decisions');
     const onClose = vi.fn();
-    await mount(<SettingsModal initialSection="plugins" onSectionChange={() => {}} onClose={onClose} onOpenTheme={() => {}} health={{ ok: true, version: '9.9.9', dataDir: './data', generatedAt: '' }} />);
+    await mount(<SettingsModal initialSection="plugins" onSectionChange={() => {}} onClose={onClose} onOpenTheme={() => {}} health={{ ok: true, version: '9.9.9', dataDir: 'D:/agent-bridge-data', generatedAt: '' }} />);
     await flush();
 
     expect(qa('.plugin-block')).toHaveLength(2);
-    expect(q('[data-panel-inner="plugins"]')?.textContent).toContain('./data/plugins');
+    expect(q('[data-panel-inner="plugins"]')?.textContent).toContain('D:/agent-bridge-data/plugins');
 
     // disable → plugin tab closed + switch turns off
     await click(q('[data-plugin-switch="decision-queue"]'));

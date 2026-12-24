@@ -58,7 +58,7 @@ export interface ViewContext {
 
 ## 3. 插件目录与 manifest
 
-插件位于 `<dataDir>/plugins/<id>/`（默认 `./data/plugins/`；`serve --plugins-dir <path>` 可覆盖，测试用 `examples/plugins/`）。`data/plugins/` 不进 git。
+插件位于 `<dataDir>/plugins/<id>/`（默认 `<repo>/data/plugins/`；`serve --plugins-dir <path>` 可覆盖，测试用 `examples/plugins/`）。`data/plugins/` 不进 git。
 
 ```
 <dataDir>/plugins/decision-queue/

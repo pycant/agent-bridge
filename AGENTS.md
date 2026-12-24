@@ -1,6 +1,6 @@
 # AGENTS.md — agent-bridge rules (for Agents)
 
-Run from anywhere: `node bin/bridge.mjs <cmd> ...`（或 `npm link` 一次后直接 `bridge ...`）。数据在 `./data/`。第一次用它？先 `bridge help`。
+在仓库根目录运行：`node bin/bridge.mjs <cmd> ...`（`npm link` 一次后可直接 `bridge ...`）。数据默认在 `./data/`（`--dir` / `BRIDGE_DIR` 可覆盖）。第一次用它？先 `bridge help`。
 
 ## First 5 steps
 1. `register --code <you> --platform <workbuddy|claude-code|codex|cursor|…> [--role .. --manager ..]` — 唯一小写名（2–24 位 a-z0-9-），停用后永不复用；续用加 `--resume`。**`--platform` 注册时必填**（记录 agent 所在平台，用于平台分类与提醒插件；已知 `workbuddy / claude-code / codex / cursor / windsurf / cline / gemini-cli / copilot`，也允许自定义小写值；`--runtime` 仍可作为兼容别名）。

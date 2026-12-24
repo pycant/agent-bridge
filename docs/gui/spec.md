@@ -186,7 +186,7 @@ data/agents.json · mail.jsonl · reads.jsonl · perms.jsonl
 > **完整开发规范见 `docs/gui/plugin-spec.md`（apiVersion = 1，冻结）**：manifest、iframe 沙箱 + CSP、postMessage 协议、`plugin:request` 方法表、权限、宿主 SDK（`/plugin-sdk/v1/`）、参考插件、CLI（`bridge plugins validate|scaffold|list|enable|disable`）。本小节只列与 GUI 的接点。
 
 - **视图注册表**：`ViewRegistry.register({ id, title, icon, defaultGroup, minWidth, mount(ctx) })`；`ctx` = `{ snapshot, candidates, show, openView, openMail, setTitle, storage, theme, locale, actions }`。内置视图（mail / editor / graph / timeline / details / projects / candidates / agents）与插件视图走**同一接口**，内置无特权；所有视图按 §6 作为可停靠标签管理。
-- **插件目录**：`<dataDir>/plugins/<id>/`（默认 `./data/plugins/`，`--plugins-dir` 可覆盖；参考插件在 `examples/plugins/` 进 git，`data/plugins/` 不进 git）；`manifest.json` + `main`（`index.html` / 模块）。
+- **插件目录**：`<dataDir>/plugins/<id>/`（默认 `<repo>/data/plugins/`，`--plugins-dir` 可覆盖；参考插件在 `examples/plugins/` 进 git，`data/plugins/` 不进 git）；`manifest.json` + `main`（`index.html` / 模块）。
 - **权限（manifest.permissions 逐项声明）**：`storage`、`open-mail`、`ack`、`write:create`、`write:revise`、`write:admin`；未声明调用返回 `E_FORBIDDEN`；`write:admin` 由宿主二次确认。
 - **加载与隔离**：iframe `sandbox="allow-scripts"`（无 same-origin/forms/popups/top-navigation）；响应头 CSP `connect-src 'none'`；`postMessage` 双向校验 `source`；写操作只能经 `ctx.actions.*` / RPC → `serve` API（actor=HUMAN）；插件异常不影响主界面；`Settings → Views & plugins` 可启停/重载；崩溃/超时禁用并提示。
 - **用户自定义视图（无代码）**：`Settings → Views & plugins → Saved views` 或列表 ⭐ 保存当前筛选/分组/排序为 `My View`（键 `custom:<id>`，存 `localStorage['bridge.views.v1']`，可导入导出）；在 Views 面板 `SAVED VIEWS`、`+` 菜单、空组列表中出现；只读列表标签。

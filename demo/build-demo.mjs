@@ -1,15 +1,18 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
 // Rebuilds the demo transcript (markdown + JSON + offline HTML).
-// Usage: node demo/build-demo.mjs
+// Usage: node demo/build-demo.mjs   (from the repo root)
 // Demo data goes to a temp dir; it never touches ./data.
 
-const BIN = 'bin/bridge.mjs';
-const D = '<tmp>/agent-bridge-demo-data';
-const DOC_MD = 'demo/README.md';
-const DEMO_DIR = 'demo';
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const BIN = path.join(ROOT, 'bin', 'bridge.mjs');
+const D = path.join(os.tmpdir(), 'agent-bridge-demo-data');
+const DEMO_DIR = path.join(ROOT, 'demo');
+const DOC_MD = path.join(DEMO_DIR, 'README.md');
 const DEMO_HTML = path.join(DEMO_DIR, 'index.html');
 const TRANSCRIPT = path.join(DEMO_DIR, 'transcript.json');
 const TEMPLATE = path.join(DEMO_DIR, 'template.html');
@@ -39,11 +42,13 @@ function run(args, { display, json = false } = {}) {
   const argv = [BIN, ...args, '--dir', D];
   if (json) argv.push('--json');
   const r = spawnSync(process.execPath, argv, { encoding: 'utf8' });
+  // Keep the generated transcript free of local absolute paths (e.g. the temp dir).
+  const scrub = (s) => String(s || '').trimEnd().split(D).join('<demo-data>').split(D.replace(/\\/g, '/')).join('<demo-data>');
   return {
     cmd: display || args.map(quoteArg).join(' '),
     code: r.status,
-    stdout: r.stdout.trimEnd(),
-    stderr: r.stderr.trimEnd(),
+    stdout: scrub(r.stdout),
+    stderr: scrub(r.stderr),
     json
   };
 }
@@ -67,9 +72,9 @@ const longLen = Array.from(longBody).length;
 // 1
 section('1. 注册：首次、重名、续用');
 step(run(['init'], { display: 'init' }), { comment: '建 `data/` 四件套（agents/mail/reads/perms），可重复执行。' });
-step(run(['register', '--code', 'main', '--name', 'Main Agent', '--role', 'lead']), { comment: '注册主 Agent `main`。' });
-step(run(['register', '--code', 'studio-dev', '--name', 'Studio Dev', '--runtime', 'codex', '--role', 'builder', '--scopes', 'studio', '--manager', 'main']), { comment: '注册 `studio-dev`，并声明直属上级 `--manager main`（只给 main 对 studio-dev 对话的 revise 权）。' });
-step(run(['register', '--code', 'studio-review', '--name', 'Studio Review', '--runtime', 'claude-code', '--role', 'reviewer', '--scopes', 'studio']), { comment: '注册 `studio-review`（不在 manager 关系里，改别人的对话需要授权）。' });
+step(run(['register', '--code', 'main', '--platform', 'workbuddy', '--name', 'Main Agent', '--role', 'lead']), { comment: '注册主 Agent `main`。' });
+step(run(['register', '--code', 'studio-dev', '--name', 'Studio Dev', '--platform', 'codex', '--role', 'builder', '--scopes', 'studio', '--manager', 'main']), { comment: '注册 `studio-dev`，并声明直属上级 `--manager main`（只给 main 对 studio-dev 对话的 revise 权）。' });
+step(run(['register', '--code', 'studio-review', '--name', 'Studio Review', '--platform', 'claude-code', '--role', 'reviewer', '--scopes', 'studio']), { comment: '注册 `studio-review`（不在 manager 关系里，改别人的对话需要授权）。' });
 step(run(['register', '--code', 'studio-dev']), { comment: '重名且没加 `--resume` → 报 `E_DUPLICATE_NAME`，退出码 1；hint 直接告诉 Agent 怎么续用。' });
 step(run(['register', '--code', 'studio-dev', '--resume']), { comment: '同名本人续用加 `--resume` → 通过。' });
 
@@ -155,7 +160,7 @@ function renderMarkdown(t) {
   const md = [];
   md.push('# 03 · agent-bridge 实跑记录：Agent 在各种情况下看到的输入与输出');
   md.push('');
-  md.push(`> 生成方式：\`node demo/build-demo.mjs\` 真实执行并逐条抓取 stdout / stderr / 退出码（${new Date(t.generatedAt).toLocaleString('zh-CN', { hour12: false })}，Node ${t.node}，Windows）。演示数据在 \`${D}\`，**不碰真实 \`data/\`**。`);
+  md.push(`> 生成方式：\`node demo/build-demo.mjs\` 真实执行并逐条抓取 stdout / stderr / 退出码（${new Date(t.generatedAt).toLocaleString('zh-CN', { hour12: false })}，Node ${t.node}）。演示数据在系统临时目录（\`<tmp>/agent-bridge-demo-data\`），**不碰真实 \`./data\`**。`);
   md.push('> 读法：`**输入**` 是 Agent 执行的命令；`**输出**` 是 Agent 真正拿到的内容（非 `--json` 时错误走 stderr，退出码见标题）。`> 观察` 是给你看的解读，不是工具输出。');
   md.push('> 对照网页版：`demo/index.html`（单文件、可离线打开）。');
   md.push('');

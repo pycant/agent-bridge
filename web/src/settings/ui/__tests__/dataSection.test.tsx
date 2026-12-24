@@ -36,9 +36,9 @@ function type(el: Element | null, value: string): void {
 
 function stubDesktop(infoOver: Partial<DataDirInfo> = {}, setResult: Partial<DataDirSetResult> = {}) {
   const info: DataDirInfo = {
-    current: '.\\data',
+    current: 'D:\\agent-bridge-data',
     defaultDir: 'C:\\Users\\u\\AppData\\Local\\agent-bridge\\data',
-    configuredDir: '.\\data',
+    configuredDir: 'D:\\agent-bridge-data',
     source: 'config',
     configPath: 'C:\\Users\\u\\AppData\\Local\\agent-bridge\\gui.config.json',
     exists: true,
@@ -77,7 +77,7 @@ describe('DataSection (Settings → Data)', () => {
     const { get } = stubDesktop();
     await mount();
     expect(get).toHaveBeenCalledTimes(1);
-    expect(q('[data-testid="data-current-path"]')?.textContent).toBe('.\\data');
+    expect(q('[data-testid="data-current-path"]')?.textContent).toBe('D:\\agent-bridge-data');
     expect(q('[data-testid="data-config-note"]')?.textContent).toContain('gui.config.json');
     expect(q('[data-testid="data-dir-input"]')).not.toBeNull();
     expect(q('[data-testid="data-dir-pick"]')).not.toBeNull();
@@ -115,7 +115,7 @@ describe('DataSection (Settings → Data)', () => {
     await click(q('[data-testid="data-apply"]'));
     expect(set).not.toHaveBeenCalled();
     expect(q('[data-testid="data-error"]')?.textContent).toContain('Enter a folder path first');
-    type(q('[data-testid="data-dir-input"]'), 'H:\\Agent-Bridge\\Data\\');
+    type(q('[data-testid="data-dir-input"]'), 'D:\\Agent-Bridge-Data\\');
     await flush();
     await click(q('[data-testid="data-apply"]'));
     expect(q('[data-testid="data-error"]')?.textContent).toContain('already the current data folder');

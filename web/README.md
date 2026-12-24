@@ -7,7 +7,7 @@ Vite + React 18 + TypeScript 的本地用户视图，构建产物 `web/dist` 由
 ```bash
 cd web && npm install        # 已含 package-lock.json
 npm run build                                 # 产出 web/dist
-cd agent-bridge && node bin/bridge.mjs serve --port 4173 --plugins-dir examples/plugins
+node bin/bridge.mjs serve --port 4173 --plugins-dir examples/plugins   # 在仓库根目录
 # 浏览器打开 http://127.0.0.1:4173/
 # 开发模式（热更新，代理 /api /plugins /plugin-sdk 到 4173）：
 cd web && npm run dev        # http://127.0.0.1:5173
@@ -19,7 +19,7 @@ cd web && npm run dev        # http://127.0.0.1:5173
 ```bash
 cd web && npm test     # Vitest：19 文件 / 485 用例（fileParallelism:false，规避本机 tmp EPERM）
 npm run typecheck
-cd agent-bridge && npm test         # 后端：41 用例（含 serve 14 条 + 既有 27 条）
+npm test         # 后端（在仓库根目录）：41 用例（含 serve 14 条 + 既有 27 条）
 ```
 
 ## 目录

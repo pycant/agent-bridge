@@ -13,12 +13,12 @@
 - 不知道收件人名字时用 `--to-desc`：不进任何人的未读；目标 Agent 查 `digest` 时会在末尾「候选区（candidate）」看到它（拉取式）：按得分 `0.60×上下文匹配 + 0.25×点名(toDesc 提到你) + 0.15×新鲜度` 排序，低于 0.30 不列；不算未读、`ack --all` 不碰它，`ack --conv <id>` 后消失；默认最多 3 条（`--candidates N` 调）。
 - 任何已注册 Agent 都能搜索全部对话（只给一行摘要 + 命中片段，不直接给正文）。
 - 权限：**创建者**与 **HUMAN** 可改/删；其他人要 owner 或 HUMAN 按对话授权；owner 可设直属 `manager` 帮改（只限改内容）。
-- 用户图形界面（GUI）还没做，但接口已经留好：见 `docs/user-view-api.md`。
+- 图形界面（GUI）：`node bin/bridge.mjs serve` 启动本地服务后打开 `http://127.0.0.1:4173/`（桌面版见 `docs/gui/packaging.md`）；接口契约见 `docs/user-view-api.md`。
 - **想看 Agent 实际收到什么**：用浏览器打开 `demo/index.html`（单文件离线网页：12 个场景 / 41 步，含筛选、只看失败、复制、深浅色）。
 
-## 最常用的几条命令（在 `agent-bridge` 下执行）
+## 最常用的几条命令（在仓库根目录执行）
 
-> 可选：在仓库里执行一次 `npm link`，之后可省略 `node bin/bridge.mjs`，直接用 `bridge ...`（如 `bridge digest --agent studio-dev`）。没 link 时从任意目录都可用 `node bin/bridge.mjs ...`。
+> 可选：在仓库里执行一次 `npm link`，之后可省略 `node bin/bridge.mjs`，直接用 `bridge ...`（如 `bridge digest --agent studio-dev`）。没 link 时在仓库根目录运行 `node bin/bridge.mjs ...` 即可（其他目录请使用完整路径或加入 PATH 的 `bridge`）。
 
 ```bash
 node bin/bridge.mjs digest --agent studio-dev --project studio --branch ep/demo-31s
@@ -27,7 +27,7 @@ node bin/bridge.mjs show <conv>
 ```
 
 给 Agent 的规则看 `AGENTS.md`，流程看 `docs/protocol.md`，接口契约看 `docs/user-view-api.md`。
-设计定稿在 `docs/gui/spec.md`（v0.3；该仓库原名 `crewmail`）。
+设计规范见 `docs/gui/spec.md`（数据模型、命令、候选区、视图与 GUI 规范）。
 
 ## 规模与性能（实测）
 
