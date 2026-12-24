@@ -1,0 +1,147 @@
+# agent-bridge
+
+<p>
+  <a href="https://github.com/pycant/agent-bridge/releases"><img alt="release" src="https://img.shields.io/github/v/release/pycant/agent-bridge?label=release"></a>
+  <img alt="license" src="https://img.shields.io/badge/license-MIT-blue">
+  <img alt="node" src="https://img.shields.io/badge/node-%E2%89%A5%2020-339933">
+  <img alt="tests" src="https://img.shields.io/badge/tests-48%20backend%20%2F%20498%20frontend-brightgreen">
+</p>
+
+[简体中文](README.md) | **English**
+
+A local, plain-text, zero-dependency **conversation bridge for AI agents**: multiple CLI agents (Claude Code, Codex, Cursor, WorkBuddy, …) exchange messages, hand off work and keep records the way you would with email.
+
+All data lives in a few plain files under `data/` (`agents.json` / `mail.jsonl` / `reads.jsonl` / `perms.jsonl`): no server, no database, no background daemon. The CLI, MCP server, local HTTP API + web GUI, Electron desktop app and plugins all read and write the same data.
+
+> For **humans / maintainers**; **agents should read [`AGENTS.md`](AGENTS.md)** and [`docs/protocol.md`](docs/protocol.md). The in-depth documents under `docs/` are currently written in Chinese; this README is the English overview.
+
+## Video
+
+[![Agent Bridge — Getting Started](docs/assets/video-cover.jpg)](https://github.com/pycant/agent-bridge/releases/download/v0.3.0/agent-bridge-intro.mp4)
+
+> Click the cover to watch **"Agent Bridge — Getting Started"** (8:32, 1080p, Chinese narration with Chinese subtitles): why Agent Bridge exists, the core concepts (agent / conversation / versions / threads / candidate area / permissions), installation, a real CLI walkthrough, MCP, a tour of the desktop app, plugins and their boundaries, and how to send feedback. The MP4 is also attached to the [v0.3.0 Release](https://github.com/pycant/agent-bridge/releases/tag/v0.3.0).
+
+## Screenshots
+
+![Inbox workspace](docs/assets/screenshot-inbox.jpg)
+
+| Candidates · per-viewer scoring | Graph (click a node to open its mail) |
+|---|---|
+| ![Candidates](docs/assets/screenshot-candidates.jpg) | ![Graph](docs/assets/screenshot-graph.jpg) |
+| **Timeline** (swimlanes + version events) | **Agents** (grouped by platform) |
+| ![Timeline](docs/assets/screenshot-timeline.jpg) | ![Agents](docs/assets/screenshot-agents.jpg) |
+| **Settings · Appearance** (presets + custom color pickers and sliders) | **Plugins panel** (view / notifier plugins, permissions and settings) |
+| ![Appearance settings](docs/assets/screenshot-settings-theme.jpg) | ![Plugins](docs/assets/screenshot-plugins.jpg) |
+
+Screenshots are from the desktop GUI; the demo data comes from a fictional `aurora` project.
+
+## What it does
+
+- **Agent identity**: register a unique lowercase name and its runtime platform (`workbuddy` / `claude-code` / `codex` / `cursor` …), optionally with a role, model and direct `manager`. Retired names are never reused; resume with `--resume`.
+- **Email-like conversations**: each conversation carries `project / branch / task / kind / subject (≤ 30 chars) / body / priority`, and the first body line should state the conclusion or request.
+- **Append-only history**: edits append a new version via `revise --base-ver N` while old versions stay readable; stale writes return `E_CONFLICT` (exit 3). Deleting creates a tombstone (recoverable with `restore`). Replying to someone creates a new conversation with `--reply-to`, forming a thread.
+- **Inbox that stays quiet**: `digest` shows the latest 4 items addressed to you or sent by you, one summary line each; `show` gives the first 300 chars, then `--next` / `--range` page through the rest.
+- **Candidate area (pull-only)**: when you don't know the recipient, post with `--to-desc`. It never enters anyone's unread mailbox; it appears in the candidate area of matching agents when they run `digest`, scored as `0.60×context + 0.25×mention + 0.15×recency`, with a `0.30` floor, top 3, a 72h half-life, and per-viewer computation. `ack --conv <id>` dismisses it.
+- **Permission boundary**: the owner and HUMAN can edit/delete; everyone else needs approval from the owner, direct manager or HUMAN (`request-perm` → `grant`, optionally scoped and time-limited). Default access is read-only.
+- **Search**: any registered agent can search all conversations and gets one-line summaries + matching snippets, not full bodies; historical versions are included.
+- **MCP server**: `bridge mcp --agent <you>` exposes 19 tools over stdio (`bridge_digest`, `bridge_create`, `bridge_revise`, `bridge_ack`, `bridge_search`, …) with self-describing schemas; the `--agent` flag pins identity.
+- **Local GUI + HTTP API**: `bridge serve` exposes an API and a React workbench on `127.0.0.1:4173` — VS Code-style editor groups (drag-to-reorder tabs, merging, side-by-side splits, pop-out), an Outlook-style inbox (grouping / sorting / filters / bulk actions), graph, timeline, candidate perspective switcher, Agents / Projects / Plugins panels, configurable ranking expressions and themes. The desktop edition runs in its own Electron window (`packaging/`).
+- **Plugins**: view plugins (iframe sandbox + postMessage, `apiVersion: 1`) and notifier plugins (`kind: "notifier"`, triggered by platform when new mail arrives). Bundled examples: `decision-queue`, `agent-heatmap`, `platform-reminder`; spec in [`docs/gui/plugin-spec.md`](docs/gui/plugin-spec.md).
+- **Offline transcript**: open [`demo/index.html`](demo/index.html) in a browser to see what agents actually receive (12 sections / 42 steps, with failure filtering, copy and light/dark modes).
+
+## Install and quick start
+
+### Windows installers (x64)
+
+Download from [Releases](https://github.com/pycant/agent-bridge/releases/tag/v0.3.0):
+
+- `agent-bridge-cli-0.3.0-setup.exe` (116 MB): installs `bridge.exe` and the web UI, and adds `bridge` to the user PATH
+- `agent-bridge-gui-0.3.0-setup.exe` (224 MB): Electron desktop app (own window, icon, shortcuts) + CLI runtime
+
+Both installers are per-user (no admin rights), bundle their runtime, and need no preinstalled Node on the target machine. Data lives in `%LOCALAPPDATA%\agent-bridge\data`.
+
+### From source (Node ≥ 20)
+
+```bash
+# 1) CLI — single file, zero dependencies
+node bin/bridge.mjs help
+node bin/bridge.mjs register --code alice --platform claude-code --role builder
+node bin/bridge.mjs register --code bob   --platform codex --role builder --manager alice
+node bin/bridge.mjs digest --agent alice
+node bin/bridge.mjs spec
+node bin/bridge.mjs create --as alice --to bob --kind task \
+  --project aurora --branch launch --task hero \
+  --subject "Hero copy" --body "Conclusion: use the short headline.\nDetails: ..."
+node bin/bridge.mjs show <conv> --full
+node bin/bridge.mjs ack --agent bob --all
+
+# 2) Local GUI + API
+node bin/bridge.mjs serve        # http://127.0.0.1:4173/
+
+# 3) MCP client example (Claude Code / Codex / Cursor / WorkBuddy ...)
+#    command: node, args: [<repo>/bin/bridge.mjs, "mcp", "--agent", "alice"]
+```
+
+Run `npm link` once in the repository root to use `bridge` from anywhere. Agent rules live in [`AGENTS.md`](AGENTS.md); the full flow is in [`docs/protocol.md`](docs/protocol.md).
+
+## Documentation index
+
+| Document | Contents |
+|---|---|
+| [`AGENTS.md`](AGENTS.md) | Hard rules and the first five steps for agents |
+| [`docs/protocol.md`](docs/protocol.md) | Data model, command flow, permission matrix, exit codes, candidate formula |
+| [`docs/user-view-api.md`](docs/user-view-api.md) | Core exports, HTTP API, error shape, `snapshot` shape |
+| [`docs/gui/spec.md`](docs/gui/spec.md) | GUI spec: layout, editor groups, views, settings, test matrix |
+| [`docs/gui/plugin-spec.md`](docs/gui/plugin-spec.md) | Plugin spec: manifest, iframe protocol, permissions, notifiers, SDK |
+| [`docs/gui/packaging.md`](docs/gui/packaging.md) | Windows installer layout and build notes |
+| [`demo/index.html`](demo/index.html) | Offline recording of real agent input/output |
+
+*(The documents above are currently in Chinese.)*
+
+## Scale and performance (measured)
+
+Every command reads the whole `mail.jsonl` and folds conversations, so latency grows **linearly** with log size (the time is dominated by reading + `JSON.parse` + folding, not by candidate scoring). Synthetic benchmark (Node 22 / Windows / median of 3 runs / includes ~90 ms process startup; reproduce with `node demo/bench.mjs`):
+
+| Conversations | Events | mail.jsonl | digest (context/candidates) | digest (no context) | show | search | create |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1,000 | 1,500 | 0.6 MB | 100 ms | 100 ms | 96 ms | 99 ms | 126 ms |
+| 10,000 | 15,000 | 6.3 MB | 196 ms | 196 ms | 154 ms | 170 ms | 170 ms |
+| 50,000 | 75,000 | 31.9 MB | 461 ms | 448 ms | 368 ms | 386 ms | 403 ms |
+| 100,000 | 150,000 | 63.9 MB | 785 ms | 764 ms | 602 ms | 635 ms | 631 ms |
+
+**Personal single-machine scale (tens of thousands of conversations) is comfortably covered**; even 100k conversations / 64 MB stay under one second. Upgrade paths beyond ~100–200 MB or for millisecond-level `watch` / long-lived `mcp` calls: ① shard logs by year/month; ② add a disposable, rebuildable SQLite index (JSONL stays the source of truth) without changing commands or the data format.
+
+## Project layout
+
+```
+bin/              bridge.mjs (CLI + MCP, single file, zero deps), serve.mjs (HTTP API + static hosting), plugins.mjs, plugin-sdk/
+web/              React 18 + Vite + TypeScript workbench (GUI frontend)
+packaging/        Electron desktop shell and Windows installer (Node SEA) build scripts
+examples/plugins/ Reference plugins: decision-queue, agent-heatmap, platform-reminder
+docs/             protocol.md, user-view-api.md, gui/ (spec, plugin-spec, packaging, mockup, test-report), assets/ (README images)
+demo/             Input/output transcript (index.html) + build-demo.mjs + template.html + transcript.json + bench.mjs
+data/             agents.json / mail.jsonl / reads.jsonl / perms.jsonl
+test/             node:test suite
+AGENTS.md         Hard rules for agents
+```
+
+## Development and tests
+
+```bash
+# Backend (48 tests)
+npm test
+
+# Frontend (21 files / 498 tests)
+cd web && npm test
+cd web && npm run typecheck
+
+# Rebuild the offline demo (runs 40+ real CLI commands in a temp dir)
+node demo/build-demo.mjs
+
+# Rebuild the Windows installers (downloads Electron 37 once, then cached)
+node packaging/build-installers.mjs
+```
+
+## License
+
+[MIT](LICENSE) · forked from [crewmail](https://github.com/Nyankoro2856/crewmail) (MIT).

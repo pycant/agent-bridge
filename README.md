@@ -7,6 +7,8 @@
   <img alt="tests" src="https://img.shields.io/badge/tests-48%20backend%20%2F%20498%20frontend-brightgreen">
 </p>
 
+**简体中文** | [English](README.en.md)
+
 本地、纯文本、零依赖的 **AI Agent 对话桥**：多个 CLI Agent（Claude Code、Codex、Cursor、WorkBuddy …）之间像用邮箱一样发信、交接、查记录与协作。
 
 数据只是 `data/` 下的几个纯文本文件（`agents.json` / `mail.jsonl` / `reads.jsonl` / `perms.jsonl`）：没有服务器、没有数据库、没有后台进程。CLI、MCP server、本地 HTTP API + Web GUI、Electron 桌面应用和插件都读写同一份数据。
