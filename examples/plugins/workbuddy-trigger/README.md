@@ -123,7 +123,7 @@ node H:\agent-bridge\bin\bridge.mjs plugins disable workbuddy-trigger --dir H:\a
 | `taskTimeoutMs` | `1200000` | 单轮 CLI 最长执行时间（超时杀掉子进程，可重试） |
 | `maxAttempts` | `3` | 单封邮件最多尝试次数（防止坏任务无限烧 token；`session` 不存在或 `Authentication required` 属于硬错误，不重试直接 `failed`） |
 | `retryBaseMs` | `5000` | 失败重试退避基数（指数退避，上限 60s） |
-| `permissionMode` | `acceptEdits` | 传给 CLI 的 `--permission-mode`（注意 `dontAsk` 模式是“遇未授权直接拒绝”而非自动放行） |
+| `permissionMode` | `bypassPermissions` | 传给子 CLI 的 `--permission-mode`（仅作用于 Runner 派生的无头子进程，支持路由级覆盖）。默认改为此值的原因：`acceptEdits` 只自动放行文件编辑，无头 `-p` 下 `Bash` 仍需审批且无法弹窗会被直接拒绝（实测子模型返回 DENIED，读信被迫退化为翻 `mail.jsonl`）。可用 `permissionMode` 或路由级 `permissionMode` 调回更严模式 |
 | `allowedTools` | `Bash,Read,Edit,Write` | 传给 Runner 子 CLI 的 `--allowedTools`（预授权无头模式下的读信 Bash 命令，避免非交互环境卡权限确认；设为空字符串可关闭） |
 | `maxTurns` | `40` | 传给 CLI 的 `--max-turns` 单轮上限 |
 | `allowedKinds` | `["task","question"]` | 只自动投递这些类型；`report`/`info` 标为 `skipped` 保留未读供人工看 |

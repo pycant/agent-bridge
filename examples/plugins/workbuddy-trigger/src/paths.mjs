@@ -13,7 +13,9 @@ export const DEFAULTS = Object.freeze({
   retryBaseMs: 5000,
   staleBusyMs: 15 * 60 * 1000,
   maxParallelSessions: 2,
-  permissionMode: 'acceptEdits',
+  // In headless -p mode 'acceptEdits' only auto-approves file edits; Bash still asks for approval and
+  // gets auto-denied without a prompt (verified A/B: Bash denied under acceptEdits, runs under bypassPermissions).
+  permissionMode: 'bypassPermissions',
   allowedTools: 'Bash,Read,Edit,Write',
   maxTurns: 40,
   allowedKinds: ['task', 'question'],

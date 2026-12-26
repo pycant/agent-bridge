@@ -433,7 +433,7 @@ export class TriggerRunner {
       '--resume', sessionId,
       ...(model ? ['--model', model] : []),
       '--output-format', 'json',
-      '--permission-mode', cfg.permissionMode || 'acceptEdits',
+      '--permission-mode', cfg.permissionMode || 'bypassPermissions',
       ...(cfg.allowedTools ? ['--allowedTools', String(cfg.allowedTools)] : []),
       '--max-turns', String(cfg.maxTurns || DEFAULTS.maxTurns),
       ...(Array.isArray(cfg.cliExtraArgs) ? cfg.cliExtraArgs : []),
