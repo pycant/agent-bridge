@@ -281,12 +281,25 @@
   }
   .foot code { font-family: var(--mono); font-size: 12px; }
 
+  .step-cols { display: grid; grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); gap: 12px; align-items: stretch; }
+  .col-in, .col-out { display: flex; flex-direction: column; min-width: 0; }
+  .col-in pre.cmd, .col-out pre.out { flex: 1 1 auto; }
+  pre.cmd { margin: 0; }
+  main.stack .step-cols { grid-template-columns: minmax(0, 1fr); }
+  main.stack .col-in pre.cmd { margin: 0 0 12px; }
+  .col-out pre.out { max-height: 420px; overflow: auto; }
+  .tok-badge { font: 600 11px/1.2 var(--mono); padding: 3px 7px; border-radius: 999px; background: var(--panel); color: var(--accent); border: 1px solid var(--line); }
+  .tok-badge.heavy { color: var(--warn); border-color: var(--warn); }
+  button.cols-toggle { min-width: 86px; }
+
   @media (max-width: 880px) {
     .wrap { grid-template-columns: 1fr; padding: 16px; gap: 14px; }
     nav.toc { position: static; max-height: none; display: flex; gap: 4px; overflow-x: auto; padding: 0 0 6px; }
     .toc-label { display: none; }
     nav.toc a { white-space: nowrap; padding: 6px 9px; }
     .top-inner { padding: 12px 16px; }
+    .step-cols { grid-template-columns: minmax(0, 1fr); }
+    .col-in pre.cmd { margin-bottom: 10px; }
     input[type="search"] { width: 180px; }
   }
 </style>
@@ -299,12 +312,13 @@
       <div class="logo" aria-hidden="true">ab</div>
       <div>
         <h1>agent-bridge · Agent 输入 / 输出实录</h1>
-        <p class="sub">真实执行 · 每个场景含：命令（输入）→ 原始输出与退出码 → 一句观察</p>
+        <p class="sub">真实执行 · 左列命令（输入）/ 右列原始输出与退出码 · 每条标注实测字符数与估算 token</p>
       </div>
     </div>
     <div class="controls">
       <input id="q" type="search" placeholder="筛选：权限 / 冲突 / search / 300" aria-label="筛选记录">
       <label class="chk"><input type="checkbox" id="errOnly"> 只看失败（退出码 ≠ 0）</label>
+      <button class="ghost cols-toggle" id="colsBtn" type="button" title="切换输入/输出的排列方式">两列并排</button>
       <button class="ghost" id="themeBtn" type="button" aria-label="切换深浅色">深色</button>
     </div>
   </div>
@@ -409,26 +423,38 @@
       copyCmd.type = 'button';
       copyCmd.dataset.copy = 'cmd';
       head1.appendChild(copyCmd);
-      art.appendChild(head1);
+      var grid = el('div', 'step-cols');
+      var colIn = el('div', 'col-in');
+      var colOut = el('div', 'col-out');
+      colIn.appendChild(head1);
 
-      var cmdText = 'node bin/bridge.mjs ' + st.cmd + ' --dir <demo>' + (st.json ? ' --json' : '');
+      var cmdText = st.badgeLabel ? st.cmd : 'node bin/bridge.mjs ' + st.cmd + ' --dir <demo>' + (st.json ? ' --json' : '');
       var preCmd = el('pre', 'cmd');
-      preCmd.appendChild(el('span', 'prompt', '$'));
-      preCmd.appendChild(document.createTextNode(' ' + cmdText));
-      art.appendChild(preCmd);
+      preCmd.appendChild(el('span', 'prompt', st.badgeLabel ? '' : '$'));
+      preCmd.appendChild(document.createTextNode(st.badgeLabel ? cmdText : ' ' + cmdText));
+      colIn.appendChild(preCmd);
       art.dataset.cmdText = cmdText;
 
       var head2 = el('div', 'step-head');
-      head2.appendChild(el('span', 'tag', '输出'));
+      var outBadges = el('div', 'badges');
+      outBadges.appendChild(el('span', 'tag', st.badgeLabel ? (st.badgeLabel + '输出') : '输出'));
+      if (st.chars !== undefined) {
+        var heavy = st.tokens >= 900;
+        outBadges.appendChild(el('span', 'tok-badge' + (heavy ? ' heavy' : ''), st.chars + ' 字符 · ~' + st.tokens + ' tok' + (heavy ? ' ⚠' : '')));
+      }
+      head2.appendChild(outBadges);
       var copyOut = el('button', 'copy', '复制输出');
       copyOut.type = 'button';
       copyOut.dataset.copy = 'out';
       head2.appendChild(copyOut);
-      art.appendChild(head2);
+      colOut.appendChild(head2);
 
       var outCls = 'out ' + (st.code === 0 ? 'ok' : 'err') + (st.json ? ' json' : '');
-      art.appendChild(el('pre', outCls, st.out));
+      colOut.appendChild(el('pre', outCls, st.out));
       art.dataset.outText = st.out;
+      grid.appendChild(colIn);
+      grid.appendChild(colOut);
+      art.appendChild(grid);
 
       if (st.comment) {
         var note = el('p', 'note');
@@ -485,6 +511,21 @@
     syncThemeLabel();
   });
   syncThemeLabel();
+
+  var mainEl = document.getElementById('main');
+  var colsBtn = document.getElementById('colsBtn');
+  var stackMode = false;
+  try { stackMode = localStorage.getItem('ab-demo-stack') === '1'; } catch (e) {}
+  function syncCols() {
+    mainEl.className = stackMode ? 'stack' : '';
+    colsBtn.textContent = stackMode ? '上下堆叠' : '两列并排';
+  }
+  colsBtn.addEventListener('click', function () {
+    stackMode = !stackMode;
+    try { localStorage.setItem('ab-demo-stack', stackMode ? '1' : '0'); } catch (e) {}
+    syncCols();
+  });
+  syncCols();
 
   var q = document.getElementById('q');
   var errOnly = document.getElementById('errOnly');

@@ -54,7 +54,7 @@
 - **插件系统**：视图插件（iframe sandbox + postMessage，`apiVersion: 1`）与通知插件（`kind: "notifier"`，按平台在新邮件到达时触发）；自带 `decision-queue`、`agent-heatmap`、`platform-reminder`、`workbuddy-trigger` 示例，规范见 [`docs/gui/plugin-spec.md`](docs/gui/plugin-spec.md)。
 - **协作与可读性细节**：邮件标签直接显示简短主题（悬停看完整主题与短代号），阅读页新增「往来线程」横条（自动沿 `replyTo` 串起整条问答链卡片）；收件箱行与邮件页显示 Trigger 状态徽标（失败/跳过等未成功项着重强调，正常完成的仅低调显示，已被目标 Agent 读过的历史跳过记录不再误报）。绑定角色支持别名命名：`bridge trigger label workbuddy 前端专家` 或在自动触发状态看板点「重命名」，侧栏 Agents 行同步显示角色徽标；Runner 子进程环境注入 `BRIDGE_BOUND_AGENT`/`BRIDGE_BOUND_SESSION`，在绑定会话环境中执行 `bridge create/ack/revise` 等写命令若 `--as`/`--agent` 指向其他身份会直接 `E_FORBIDDEN` 拒绝；自读撤单（被桌面人工会话读取后 Runner 撤单）会自动把该邮件标记为对应 Agent 已读，不再让 Hook 反复提醒。
 - **WorkBuddy 自动触发（新）**：`workbuddy-trigger` 通知插件 + 独立 Runner，把发给指定 bridge 身份的未读任务自动送进它绑定的**已有 WorkBuddy 会话**（`--resume`，不新开会话、不 fork）继续处理，解析模型输出 JSON 后由外层统一回信、精确 `ack`（不让子模型自己写 bridge，防重复）；支持忙时挂起、自读撤单、`kill -9` 崩溃恢复与 outbox 幂等防重。详见下文 [WorkBuddy 自动触发](#workbuddy-自动触发插件workbuddy-trigger)。
-- **离线实录**：浏览器打开 [`demo/index.html`](demo/index.html)，可看 Agent 真实收到的输入/输出（12 个场景 / 42 步，支持筛选失败步骤、复制、深浅色）。
+- **离线实录**：浏览器打开 [`demo/index.html`](demo/index.html)，可看 Agent 真实收到的输入/输出（17 个场景 / 66 步（两列对照，含 token 消耗徽标），支持筛选失败步骤、复制、深浅色）。
 
 ## 安装与快速开始
 
