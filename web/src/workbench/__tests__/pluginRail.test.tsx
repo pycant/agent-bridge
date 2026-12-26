@@ -22,6 +22,7 @@ import {
   getLeftPluginPanelKey,
   resetLeftPluginPanel,
 } from '../leftPluginPanelStore';
+import { applyActivityOrder, moveItemInOrder, resetActivityOrder } from '../activityOrder';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -69,6 +70,7 @@ beforeEach(() => {
   resetAppStore({ clearStorage: true });
   resetPluginsStore();
   resetLeftPluginPanel();
+  resetActivityOrder();
   setMockMode(true);
   clearViewRegistry();
   registerViewPattern('plugin:', (key) => ({ key, title: key, icon: 'plug', render: StubView }));
@@ -153,5 +155,66 @@ describe('left ActivityBar plugin icons + left sidebar panel', () => {
     expect(getAppState().sidebar.section).toBe('agents');
     expect(getAppState().sidebar.visible).toBe(true);
     expect(container!.querySelector('[data-testid="left-plugin-panel"]')).toBeNull();
+  });
+});
+
+describe('ActivityBar icon drag-and-drop reorder (mixed built-in + plugin icons)', () => {
+  it('pure helpers: moves items before/after and merges saved order with new/stale icons', () => {
+    const natural = ['inbox', 'projects', 'agents', 'plugin:p:view'];
+    expect(moveItemInOrder(natural, 'plugin:p:view', 'inbox', 'before')).toEqual([
+      'plugin:p:view', 'inbox', 'projects', 'agents',
+    ]);
+    expect(moveItemInOrder(natural, 'projects', 'plugin:p:view', 'after')).toEqual([
+      'inbox', 'agents', 'plugin:p:view', 'projects',
+    ]);
+    expect(applyActivityOrder(['inbox', 'projects', 'new-plugin'], ['gone-plugin', 'projects', 'inbox', 'projects'])).toEqual([
+      'projects', 'inbox', 'new-plugin',
+    ]);
+  });
+
+  it('dragging a plugin icon to the top and a built-in icon to the end persists and restores order', async () => {
+    await act(async () => { await refreshPlugins(); });
+    await mount(<ActivityBar onOpenSettings={() => {}} />);
+
+    const idsNow = () => Array.from(container!.querySelectorAll('.activity-bar [data-activity-id]')).map((b) => b.getAttribute('data-activity-id')!);
+    const initial = idsNow();
+    expect(initial.slice(0, 2)).toEqual(['inbox', 'projects']);
+
+    const fire = async (el: Element, type: string) => {
+      await act(async () => { el.dispatchEvent(new Event(type, { bubbles: true, cancelable: true })); });
+    };
+
+    // drag heatmap plugin icon to the very front (before inbox)
+    const heatKey = 'plugin:agent-heatmap:heatmap';
+    await fire(need(`ab-plugin-${heatKey}`), 'dragstart');
+    const inboxBtn = container!.querySelector('[data-activity-id="inbox"]')!;
+    await fire(inboxBtn, 'dragover');
+    await fire(inboxBtn, 'drop');
+    await fire(need(`ab-plugin-${heatKey}`), 'dragend');
+
+    expect(idsNow()[0]).toBe(heatKey);
+    expect(idsNow()[1]).toBe('inbox');
+
+    // drag built-in "projects" to the very end (after the last plugin icon)
+    const projBtn = container!.querySelector('[data-activity-id="projects"]')!;
+    const lastId = idsNow()[idsNow().length - 1];
+    const lastBtn = container!.querySelector(`[data-activity-id="${lastId}"]`)!;
+    await fire(projBtn, 'dragstart');
+    await fire(lastBtn, 'dragover');
+    await fire(lastBtn, 'drop');
+    await fire(projBtn, 'dragend');
+    expect(idsNow()[idsNow().length - 1]).toBe('projects');
+
+    const saved = JSON.parse(localStorage.getItem('bridge.activityOrder.v1') || '[]');
+    expect(saved[0]).toBe(heatKey);
+    expect(saved[saved.length - 1]).toBe('projects');
+
+    // unmount + remount restores the custom order from localStorage
+    await act(async () => { root!.unmount(); });
+    root = null;
+    container!.remove();
+    container = null;
+    await mount(<ActivityBar onOpenSettings={() => {}} />);
+    expect(idsNow()).toEqual(idsNow().length ? saved : []);
   });
 });

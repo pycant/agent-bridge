@@ -104,40 +104,6 @@
 /* =====================================================================
    Left Activity Bar plugin icons + left sidebar plugin view container
    ===================================================================== */
-.activity-bar .ab-divider {
-  width: 20px;
-  height: 1px;
-  background: var(--border2);
-  margin: 3px 0 4px;
-  flex: none;
-}
-.activity-bar .abtn-ext {
-  width: 34px;
-  height: 34px;
-  border: 0;
-  border-radius: 8px;
-  display: grid;
-  place-items: center;
-  color: var(--faint);
-  position: relative;
-  background: transparent;
-  cursor: pointer;
-}
-.activity-bar .abtn-ext svg { width: 18px; height: 18px; display: block; }
-.activity-bar .abtn-ext:hover { color: var(--ink); background: var(--panel2); }
-.activity-bar .abtn-ext.on { color: var(--ink); background: var(--panel2); }
-.activity-bar .abtn-ext.on::before {
-  content: "";
-  position: absolute;
-  left: -6px;
-  top: 8px;
-  bottom: 8px;
-  width: 2px;
-  border-radius: 2px;
-  background: var(--accent);
-}
-.activity-bar .abtn-ext:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
-
 .sidebar-plugin-panel { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; }
 .sidebar-plugin-panel .spp-head-title { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .sidebar-plugin-panel .spp-head-title svg { width: 15px; height: 15px; color: var(--accent); flex: none; }
@@ -157,3 +123,41 @@
   min-height: 0;
 }
 .sidebar-plugin-panel .spp-mount .wt-view { padding: 12px 12px 20px; }
+
+/* Activity Bar drag reorder (built-in and plugin icons share one list) */
+.activity-bar .abtn,
+.activity-bar .abtn-ext { cursor: grab; }
+.activity-bar .abtn.ab-dragging,
+.activity-bar .abtn-ext.ab-dragging { opacity: 0.4; cursor: grabbing; }
+.activity-bar .ab-drop-before { box-shadow: 0 -4px 0 -1px var(--accent); }
+.activity-bar .ab-drop-after { box-shadow: 0 4px 0 -1px var(--accent); }
+
+/* Left Activity Bar plugin extension icon buttons (mirrors .abtn geometry) */
+.activity-bar .abtn-ext {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border: 0;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  color: var(--faint);
+  position: relative;
+  background: transparent;
+}
+.activity-bar .abtn-ext svg { width: 18px; height: 18px; display: block; }
+.activity-bar .abtn-ext:hover { color: var(--ink); background: var(--panel2); }
+.activity-bar .abtn-ext.on { color: var(--ink); background: var(--panel2); }
+.activity-bar .abtn-ext.on::before {
+  content: "";
+  position: absolute;
+  left: -6px;
+  top: 8px;
+  bottom: 8px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+.activity-bar .abtn-ext:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
+.activity-bar .abtn-ext { cursor: grab; }
+.activity-bar .abtn-ext.ab-dragging { opacity: 0.4; cursor: grabbing; }
