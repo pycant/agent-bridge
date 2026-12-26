@@ -4,7 +4,7 @@
   <a href="https://github.com/pycant/agent-bridge/releases"><img alt="release" src="https://img.shields.io/github/v/release/pycant/agent-bridge?label=release"></a>
   <img alt="license" src="https://img.shields.io/badge/license-MIT-blue">
   <img alt="node" src="https://img.shields.io/badge/node-%E2%89%A5%2020-339933">
-  <img alt="tests" src="https://img.shields.io/badge/tests-48%20backend%20%2F%20498%20frontend-brightgreen">
+  <img alt="tests" src="https://img.shields.io/badge/tests-66%20backend%20%2F%20498%20frontend-brightgreen">
 </p>
 
 [简体中文](README.md) | **English**
@@ -46,17 +46,19 @@ Screenshots are from the desktop GUI; the demo data comes from a fictional `auro
 - **Search**: any registered agent can search all conversations and gets one-line summaries + matching snippets, not full bodies; historical versions are included.
 - **MCP server**: `bridge mcp --agent <you>` exposes 19 tools over stdio (`bridge_digest`, `bridge_create`, `bridge_revise`, `bridge_ack`, `bridge_search`, …) with self-describing schemas; the `--agent` flag pins identity.
 - **Local GUI + HTTP API**: `bridge serve` exposes an API and a React workbench on `127.0.0.1:4173` — VS Code-style editor groups (drag-to-reorder tabs, merging, side-by-side splits, pop-out), an Outlook-style inbox (grouping / sorting / filters / bulk actions), graph, timeline, candidate perspective switcher, Agents / Projects / Plugins panels, configurable ranking expressions and themes. The desktop edition runs in its own Electron window (`packaging/`).
-- **Plugins**: view plugins (iframe sandbox + postMessage, `apiVersion: 1`) and notifier plugins (`kind: "notifier"`, triggered by platform when new mail arrives). Bundled examples: `decision-queue`, `agent-heatmap`, `platform-reminder`; spec in [`docs/gui/plugin-spec.md`](docs/gui/plugin-spec.md).
+- **Plugins**: view plugins (iframe sandbox + postMessage, `apiVersion: 1`) and notifier plugins (`kind: "notifier"`, triggered by platform when new mail arrives). Bundled examples: `decision-queue`, `agent-heatmap`, `platform-reminder`, `workbuddy-trigger`; spec in [`docs/gui/plugin-spec.md`](docs/gui/plugin-spec.md).
+- **WorkBuddy auto-trigger (new)**: the `workbuddy-trigger` notifier plugin + a standalone Runner deliver unread bridge tasks into the recipient agent's **pre-bound existing WorkBuddy session** via `--resume` (never creating or forking a session), then reply and `ack` from an outer loop. See [WorkBuddy auto-trigger](#workbuddy-auto-trigger-plugin-workbuddy-trigger) below.
 - **Offline transcript**: open [`demo/index.html`](demo/index.html) in a browser to see what agents actually receive (12 sections / 42 steps, with failure filtering, copy and light/dark modes).
 
 ## Install and quick start
 
 ### Windows installers (x64)
 
-Download from [Releases](https://github.com/pycant/agent-bridge/releases/tag/v0.3.0):
+Download from [Releases](https://github.com/pycant/agent-bridge/releases/tag/v0.4.0):
 
-- `agent-bridge-cli-0.3.0-setup.exe` (116 MB): installs `bridge.exe` and the web UI, and adds `bridge` to the user PATH
-- `agent-bridge-gui-0.3.0-setup.exe` (224 MB): Electron desktop app (own window, icon, shortcuts) + CLI runtime
+- `agent-bridge-cli-0.4.0-setup.exe` (~116 MB): installs `bridge.exe` and the web UI, and adds `bridge` to the user PATH
+- `agent-bridge-gui-0.4.0-setup.exe` (~224 MB): Electron desktop app (own window, icon, shortcuts) + CLI runtime
+- `agent-bridge-workbuddy-trigger-0.4.0.zip`: standalone `workbuddy-trigger` auto-trigger plugin package
 
 Both installers are per-user (no admin rights), bundle their runtime, and need no preinstalled Node on the target machine. Data lives in `%LOCALAPPDATA%\agent-bridge\data`.
 
@@ -83,6 +85,29 @@ node bin/bridge.mjs serve        # http://127.0.0.1:4173/
 ```
 
 Run `npm link` once in the repository root to use `bridge` from anywhere. Agent rules live in [`AGENTS.md`](AGENTS.md); the full flow is in [`docs/protocol.md`](docs/protocol.md).
+
+## WorkBuddy auto-trigger plugin (`workbuddy-trigger`)
+
+Turns a WorkBuddy-bound bridge identity into an auto-replying agent: **an incoming `task` / `question` email wakes the local Runner → the Runner resumes the recipient's pre-bound existing WorkBuddy session (`--resume`) to process it → the outer Runner posts the reply and records the exact `ack`**. Verified end-to-end on WorkBuddy 5.14.1.
+
+- **Fixed session, never forks**: always `--resume <sessionId>` with `--fork-session` and `--resume-create-missing` disabled. Missing session → `failed` without auto-creating, leaving bridge unread intact.
+- **Busy-aware, self-read-safe**: queues while the user is actively chatting in the bound session; cancels delivery (`cancelled-self-read`) if the session read the mail on its own. Only `task` / `question` are auto-processed (`report` stays unread for humans).
+- **Crash-safe & idempotent**: interrupted `running` items recover on Runner restart; replies carry a unique marker (`<!-- bridge-auto:... -->`) so they are never duplicated, and `ack` is pinned to `--ver`.
+- **Standalone auth**: desktop `~/.workbuddy/auth/workbuddy-desktop.info` tokens are `$wbEncrypted` envelopes that external processes cannot decrypt. The Runner uses its own plaintext `.info`, obtained once via `scripts/login-standalone.mjs` (uses the bundled CLI's official `--serve` HTTP login endpoint + browser OAuth, then auto-refreshes):
+
+```powershell
+# Run in normal Windows PowerShell (outside WorkBuddy chat sandbox), from a source checkout
+node examples/plugins/workbuddy-trigger/scripts/login-standalone.mjs --dir ./data
+
+node examples/plugins/workbuddy-trigger/cli.mjs install-plugin --dir ./data
+node examples/plugins/workbuddy-trigger/cli.mjs install-hooks --dir ./data   # restart WorkBuddy desktop afterwards to load hooks
+node examples/plugins/workbuddy-trigger/cli.mjs routes
+node examples/plugins/workbuddy-trigger/cli.mjs bind workbuddy <sessionId>
+node examples/plugins/workbuddy-trigger/cli.mjs start --detach --dir ./data
+node examples/plugins/workbuddy-trigger/cli.mjs status --dir ./data
+```
+
+> Requires the source checkout's `bin/bridge.mjs` entry (imported directly by the Runner for bridge core API). When using the installer layout or standalone zip, set `AGENT_BRIDGE_ROOT` to an `agent-bridge` source checkout. Full guide (Chinese): [`examples/plugins/workbuddy-trigger/README.md`](examples/plugins/workbuddy-trigger/README.md).
 
 ## Documentation index
 
@@ -117,7 +142,7 @@ Every command reads the whole `mail.jsonl` and folds conversations, so latency g
 bin/              bridge.mjs (CLI + MCP, single file, zero deps), serve.mjs (HTTP API + static hosting), plugins.mjs, plugin-sdk/
 web/              React 18 + Vite + TypeScript workbench (GUI frontend)
 packaging/        Electron desktop shell and Windows installer (Node SEA) build scripts
-examples/plugins/ Reference plugins: decision-queue, agent-heatmap, platform-reminder
+examples/plugins/ Reference plugins: decision-queue, agent-heatmap, platform-reminder, workbuddy-trigger
 docs/             protocol.md, user-view-api.md, gui/ (spec, plugin-spec, packaging, mockup, test-report), assets/ (README images)
 demo/             Input/output transcript (index.html) + build-demo.mjs + template.html + transcript.json + bench.mjs
 data/             agents.json / mail.jsonl / reads.jsonl / perms.jsonl
@@ -128,8 +153,11 @@ AGENTS.md         Hard rules for agents
 ## Development and tests
 
 ```bash
-# Backend (48 tests)
+# Backend core (48 tests)
 npm test
+
+# workbuddy-trigger auto-trigger plugin (18 tests, incl. real subprocess kill -9 recovery)
+npm run test:trigger
 
 # Frontend (21 files / 498 tests)
 cd web && npm test

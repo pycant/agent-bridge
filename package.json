@@ -1,6 +1,6 @@
 {
   "name": "agent-bridge",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "agent-bridge — a file-based conversation bridge for AI agents and humans working on the same machine (fork of crewmail)",
   "license": "MIT",
   "type": "module",
@@ -10,7 +10,8 @@
   "files": [
     "bin",
     "web/dist",
-    "docs/protocol.md"
+    "docs/protocol.md",
+    "examples/plugins/workbuddy-trigger"
   ],
   "engines": {
     "node": ">=20"
@@ -19,7 +20,8 @@
     "test": "node --test test/bridge.test.mjs test/serve.test.mjs test/notify.test.mjs",
     "test:cli": "node --test test/bridge.test.mjs",
     "test:serve": "node --test test/serve.test.mjs",
-    "test:notify": "node --test test/notify.test.mjs"
+    "test:notify": "node --test test/notify.test.mjs",
+    "test:trigger": "node --test test/workbuddy-trigger.test.mjs"
   },
   "keywords": [
     "ai-agents",

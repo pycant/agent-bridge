@@ -11,7 +11,7 @@
  *      GUI edition: creates Desktop / Start Menu shortcuts for the GUI launcher;
  *   4. registers an "Apps & features" uninstall entry (HKCU, no admin needed).
  *
- * Build-time defines: __EDITION__ ("cli" | "gui"), __APP_VERSION__ ("0.3.0").
+ * Build-time defines: __EDITION__ ("cli" | "gui"), __APP_VERSION__ ("0.4.0").
  * CLI flags for automation/tests: --no-open, --port <n>, --install-dir <path>.
  */
 
@@ -23,7 +23,7 @@ const zlib = require('node:zlib');
 const { spawn, spawnSync } = require('node:child_process');
 
 const EDITION = typeof __EDITION__ !== 'undefined' ? __EDITION__ : 'cli';
-const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.3.0';
+const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.4.0';
 const IS_CLI = EDITION === 'cli';
 const EDITION_LABEL = IS_CLI ? 'CLI' : 'GUI';
 const APP_NAME = IS_CLI ? 'Agent Bridge (CLI)' : 'Agent Bridge (GUI)';

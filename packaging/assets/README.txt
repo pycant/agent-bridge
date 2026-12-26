@@ -8,7 +8,7 @@ Layout
   bin\bridge.exe            CLI + MCP server + local web server (standalone, bundled Node runtime)
   bin\plugin-sdk\v1\        Plugin SDK served at /plugin-sdk/v1/
   web\dist\                 Web GUI assets served by `bridge serve`
-  examples\plugins\         Reference plugins: decision-queue, agent-heatmap
+  examples\plugins\         Reference plugins: decision-queue, agent-heatmap, platform-reminder, workbuddy-trigger
   gui\agent-bridge-gui.exe  Desktop app (GUI edition only; Electron window, own icon)
   uninstall.cmd             Uninstaller (also listed in Windows Settings → Apps)
 
@@ -42,7 +42,8 @@ stops the service it started.
 Plugins
 -------
 Plugins live in %LOCALAPPDATA%\agent-bridge\data\plugins\<id>\
-(manifest.json + index.html + assets). Manage them in the GUI under
+(view plugins: manifest.json + index.html + assets; notifier plugins such as
+workbuddy-trigger ship src/ + notify.cjs). Manage them in the GUI under
 Settings → Views & plugins, or the Plugins panel. Developer guide:
 docs/gui/plugin-spec.md in the repository.
 

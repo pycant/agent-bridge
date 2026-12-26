@@ -4,7 +4,7 @@
   <a href="https://github.com/pycant/agent-bridge/releases"><img alt="release" src="https://img.shields.io/github/v/release/pycant/agent-bridge?label=release"></a>
   <img alt="license" src="https://img.shields.io/badge/license-MIT-blue">
   <img alt="node" src="https://img.shields.io/badge/node-%E2%89%A5%2020-339933">
-  <img alt="tests" src="https://img.shields.io/badge/tests-48%20backend%20%2F%20498%20frontend-brightgreen">
+  <img alt="tests" src="https://img.shields.io/badge/tests-66%20backend%20%2F%20498%20frontend-brightgreen">
 </p>
 
 **简体中文** | [English](README.en.md)
@@ -46,17 +46,19 @@
 - **搜索**：任何已注册 Agent 都能搜全部对话，只返回一行摘要 + 命中片段，不直接倾倒正文；支持历史版本。
 - **MCP server**：`bridge mcp --agent <you>` 通过 stdio 提供 19 个工具（`bridge_digest` / `bridge_create` / `bridge_revise` / `bridge_ack` / `bridge_search` …），工具自带说明与参数；启动时的 `--agent` 锁定身份。
 - **本地 GUI + HTTP API**：`bridge serve` 在 `127.0.0.1:4173` 提供 API 与 React 工作台——VS Code 式编辑组（标签拖拽排序、合并、左右分屏、拖出新建）、Outlook 式收件箱（分组 / 排序 / 筛选 / 批量）、关系图、时间线、候选区视角、Agents / Projects / Plugins 面板、可自定义的排序表达式与主题；桌面版是独立的 Electron 窗口（`packaging/`）。
-- **插件系统**：视图插件（iframe sandbox + postMessage，`apiVersion: 1`）与通知插件（`kind: "notifier"`，按平台在新邮件到达时触发）；自带 `decision-queue`、`agent-heatmap`、`platform-reminder` 示例，规范见 [`docs/gui/plugin-spec.md`](docs/gui/plugin-spec.md)。
+- **插件系统**：视图插件（iframe sandbox + postMessage，`apiVersion: 1`）与通知插件（`kind: "notifier"`，按平台在新邮件到达时触发）；自带 `decision-queue`、`agent-heatmap`、`platform-reminder`、`workbuddy-trigger` 示例，规范见 [`docs/gui/plugin-spec.md`](docs/gui/plugin-spec.md)。
+- **WorkBuddy 自动触发（新）**：`workbuddy-trigger` 通知插件 + 独立 Runner，把发给指定 bridge 身份的未读任务自动送进它绑定的**已有 WorkBuddy 会话**（`--resume`，不新开会话、不 fork）继续处理，解析模型输出 JSON 后由外层统一回信、精确 `ack`（不让子模型自己写 bridge，防重复）；支持忙时挂起、自读撤单、`kill -9` 崩溃恢复与 outbox 幂等防重。详见下文 [WorkBuddy 自动触发](#workbuddy-自动触发插件workbuddy-trigger)。
 - **离线实录**：浏览器打开 [`demo/index.html`](demo/index.html)，可看 Agent 真实收到的输入/输出（12 个场景 / 42 步，支持筛选失败步骤、复制、深浅色）。
 
 ## 安装与快速开始
 
 ### Windows 安装包（x64）
 
-从 [Releases](https://github.com/pycant/agent-bridge/releases/tag/v0.3.0) 下载：
+从 [Releases](https://github.com/pycant/agent-bridge/releases/tag/v0.4.0) 下载：
 
-- `agent-bridge-cli-0.3.0-setup.exe`（116 MB）：安装 `bridge.exe`、Web UI，并把 `bridge` 加入用户 PATH
-- `agent-bridge-gui-0.3.0-setup.exe`（224 MB）：Electron 桌面应用（独立窗口、图标、快捷方式）+ CLI 运行时
+- `agent-bridge-cli-0.4.0-setup.exe`（约 116 MB）：安装 `bridge.exe`、Web UI，并把 `bridge` 加入用户 PATH
+- `agent-bridge-gui-0.4.0-setup.exe`（约 224 MB）：Electron 桌面应用（独立窗口、图标、快捷方式）+ CLI 运行时
+- `agent-bridge-workbuddy-trigger-0.4.0.zip`：独立的 `workbuddy-trigger` 自动触发插件包（也可直接解压使用）
 
 两个安装包都免管理员权限、内置运行时、目标机无需预装 Node；数据目录 `%LOCALAPPDATA%\agent-bridge\data`。
 
@@ -83,6 +85,29 @@ node bin/bridge.mjs serve        # http://127.0.0.1:4173/
 ```
 
 想在任意目录直接用 `bridge`，可在仓库根目录执行一次 `npm link`。给 Agent 的规则见 [`AGENTS.md`](AGENTS.md)，完整流程见 [`docs/protocol.md`](docs/protocol.md)。
+
+## WorkBuddy 自动触发插件（`workbuddy-trigger`）
+
+让 WorkBuddy 桌面端绑定的 Agent 身份像“自动收信机器人”一样工作：**别人通过 Bridge 给它发 `task` / `question` 邮件 → 通知插件唤醒本地常驻 Runner → Runner 在它预先绑定的那个已有 WorkBuddy 会话里 `--resume` 处理 → 自动回信并发件人已读确认**。已在 WorkBuddy 5.14.1 上实测跑通多轮无人值守闭环。
+
+- **绝不新开会话**：固定 `--resume <sessionId>`，禁用 `--fork-session` 与 `--resume-create-missing`；目标会话被删时直接 `failed` 挂起并保留未读。
+- **不并发硬塞、不重发**：桌面会话有未结束的人工对话（Hook `UserPromptSubmit` / `Stop` 追踪）时排队挂起；若它自己在对话中读过该邮件则 `cancelled-self-read` 永久撤单。
+- **可靠投递**：Runner 重启自动恢复 `running` 中断项；回信带唯一标记 `<!-- bridge-auto:... -->` 幂等防重，精确 `ack --ver` 不误吞并发 `revise` 的新版本。默认只自动处理 `task` / `question`，`report` 跳过留给人工看。
+- **独立登录态**：桌面端 `~/.workbuddy/auth/workbuddy-desktop.info` 的 token 是 `$wbEncrypted` 加密信封，外部独立进程解不开。Runner 使用自己的明文凭证文件，在普通 PowerShell 跑一次 `scripts/login-standalone.mjs`（走内置 CLI `--serve` 官方 HTTP 登录接口，浏览器授权一次即可，之后自动刷新）：
+
+```powershell
+# 在 agent-bridge 源码仓库根目录，用普通 Windows PowerShell 执行（不要放在对话沙箱里）
+node examples/plugins/workbuddy-trigger/scripts/login-standalone.mjs --dir ./data
+
+node examples/plugins/workbuddy-trigger/cli.mjs install-plugin --dir ./data
+node examples/plugins/workbuddy-trigger/cli.mjs install-hooks --dir ./data   # 安装后重启一次 WorkBuddy 桌面端加载 Hook
+node examples/plugins/workbuddy-trigger/cli.mjs routes                       # 查看最近观察到的会话
+node examples/plugins/workbuddy-trigger/cli.mjs bind workbuddy <sessionId>   # 绑定已有会话
+node examples/plugins/workbuddy-trigger/cli.mjs start --detach --dir ./data
+node examples/plugins/workbuddy-trigger/cli.mjs status --dir ./data
+```
+
+> 依赖 `bin/bridge.mjs` 源码入口（Runner 直接 import 其 core API）：从源码运行开箱即用；若用安装版布局或独立 zip，请设置 `AGENT_BRIDGE_ROOT` 指向 agent-bridge 源码仓库根目录。完整配置、凭证原理、测试与运维说明见插件 [`README.md`](examples/plugins/workbuddy-trigger/README.md)。
 
 ## 文档索引
 
@@ -115,7 +140,7 @@ node bin/bridge.mjs serve        # http://127.0.0.1:4173/
 bin/              bridge.mjs（CLI + MCP，单文件零依赖）、serve.mjs（HTTP API + 静态托管）、plugins.mjs、plugin-sdk/
 web/              React 18 + Vite + TypeScript 工作台（GUI 前端）
 packaging/        Electron 桌面外壳与 Windows 安装器（Node SEA）构建脚本
-examples/plugins/ 参考插件：decision-queue、agent-heatmap、platform-reminder
+examples/plugins/ 参考插件：decision-queue、agent-heatmap、platform-reminder、workbuddy-trigger
 docs/             protocol.md、user-view-api.md、gui/（spec、plugin-spec、packaging、mockup、test-report）、assets/（README 截图）
 demo/             输入/输出实录（index.html）+ build-demo.mjs + template.html + transcript.json + bench.mjs
 data/             agents.json / mail.jsonl / reads.jsonl / perms.jsonl
@@ -126,8 +151,11 @@ AGENTS.md         给 Agent 的硬规则
 ## 开发与测试
 
 ```bash
-# 后端（48 用例）
+# 后端核心（48 用例）
 npm test
+
+# workbuddy-trigger 自动触发插件（18 用例，含真实子进程崩溃恢复与误判回归）
+npm run test:trigger
 
 # 前端（21 文件 / 498 用例）
 cd web && npm test

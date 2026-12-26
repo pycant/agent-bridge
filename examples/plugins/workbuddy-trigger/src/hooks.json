@@ -1,0 +1,33 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          { "type": "command", "command": "node \"{{HOOK_MJS}}\" --dir \"{{DATA_DIR}}\"", "timeout": 10 }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          { "type": "command", "command": "node \"{{HOOK_MJS}}\" --dir \"{{DATA_DIR}}\"", "timeout": 10 }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Bash|mcp__.*",
+        "hooks": [
+          { "type": "command", "command": "node \"{{HOOK_MJS}}\" --dir \"{{DATA_DIR}}\"", "timeout": 10 }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          { "type": "command", "command": "node \"{{HOOK_MJS}}\" --dir \"{{DATA_DIR}}\"", "timeout": 10 }
+        ]
+      }
+    ]
+  }
+}

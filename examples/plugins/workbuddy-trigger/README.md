@@ -1,0 +1,139 @@
+# workbuddy-trigger（回给谁，拉起谁的固定 WorkBuddy 会话）
+
+一个 `kind: "notifier"` 插件 + 独立常驻调度器（Runner）+ WorkBuddy 会话 Hook 的组合，把 bridge 里的未读邮件自动送进**该收件 agent 预先绑定的那个已有 WorkBuddy 会话**（固定 `sessionId`）继续处理并自动回信，**绝不新开会话**。
+
+## 行为约定（与需求一一对应）
+
+1. **回给谁拉起谁**：bridge 按收件人逐个派发通知，Runner 查 `config.json` 的 `routes`（`bridge agent code → 固定 sessionId + cwd`），用 `codebuddy -p --resume <sessionId>` 续跑原会话。禁用 `--fork-session` 和 `--resume-create-missing`；若目标 session 已被删除，标记 `failed` 挂起并保留 bridge 未读，绝不偷偷新建会话。
+2. **后台运行、同会话串行**：后台无头 CLI 干活，不要求桌面窗口打开；同一个 `sessionId` 严格串行，不同 `sessionId` 受 `maxParallelSessions` 限制并行。一批积压多封未读时打包进同一轮 `--resume` 处理，降低冷启动开销。
+3. **忙时先挂着 + 自读撤单（永不重发）**：
+   - Hook（`UserPromptSubmit`）标记会话有未结束的手动对话轮次时，或 Runner 自己正在该会话跑任务时，新到邮件只记为 `pending` 挂着，不并发硬塞。
+   - Agent 在自己干活过程中主动用 Bash 跑了 `bridge digest` 或 `bridge show`，`PostToolUse` Hook 会记录它当时看到的 `conv@ver` 快照。Runner 发现待发项已经被它亲眼读过 → 标记 `cancelled-self-read` **永久撤掉本次推送**（之后不再自动补发、不催它，bridge 的未读/`ack` 状态交给它自己管）。
+   - 若它自己执行了 `bridge ack`，bridge 未读状态直接变化，Runner 对账时也会标记完成不再发。
+4. **手动打断安全**：你随时可以在桌面端终止对话重讲。原始邮件在未确认前始终在 bridge `mail.jsonl` 里；`UserPromptSubmit` Hook 会在你手动发话时把尚未投递的未读摘要注入上下文（Runner 自身的 prompt 自动跳过不重复注入）。
+5. **重启不丢、不重、不错路由**：
+   - bridge 先写 `mail.jsonl` 再发通知；bridge 的 `create`/`ack` 走文件锁直接读写磁盘，**不依赖 `bridge serve` 存活**。通知插件的 HTTP 敲门只是加速器，另有 `pollIntervalMs`（默认 30s）定时兜底对账。
+   - 路由表 `config.json`、台账 `ledger.json`、草稿/回信状态全部原子写盘。不让 AI 自己发信或 `ack`：AI 只产出回信文本，Runner 落草稿 → `coreCreate` 回信（带唯一标记 `<!-- bridge-auto:... -->`）→ 落 `sent` 状态 → `coreAck(..., ver)` 精确确认到当前版本。
+   - 精确 `ack --ver V`：处理 v1 期间若同一会话被 `revise` 成 v2，只确认 v1，v2 保持未读并继续进入队列处理。
+
+## 文件说明
+
+```
+workbuddy-trigger/
+  manifest.json               # kind: "notifier", platforms: ["workbuddy"]
+  notify.cjs                  # 通知插件：HTTP ping 本地 Runner；Runner 不在且 autoStart=true 时分离拉起它
+  cli.mjs                     # 管理工具（安装插件、绑定会话、启停、安装 Hook、开机自启）
+  src/
+    runner.mjs                # 常驻调度器（本地 127.0.0.1 HTTP /wake /health /shutdown + 台账状态机）
+    hook.mjs                  # WorkBuddy Hook 脚本（SessionStart/UserPromptSubmit/PostToolUse/Stop）
+    hooks.json                # Hook 模板参考
+    paths.mjs                 # 配置、CLI 路径与认证 .info 文件自动查找、原子写盘
+  scripts/
+    login-standalone.mjs      # Runner 专属独立登录脚本（普通 PowerShell 跑一次，浏览器授权后自动写入明文 .info）
+    verify-real-cli.mjs       # 沙箱外真模型 / 登录态探针（第一步不落盘新会话）
+```
+
+## 上线步骤（在普通 Windows PowerShell 中执行，不要在 WorkBuddy 对话沙箱里跑）
+
+> **运行环境依赖**：Runner 内部通过 `bin/bridge.mjs` 的 core API 读信、回信与写已读回执，并让子会话执行 `node <bridge.mjs> show ...` 读全文，因此需要一个 **agent-bridge 源码目录**（含 `bin/bridge.mjs`）。从源码仓库直接跑 `install-plugin` 即可自动定位仓库根目录；若使用独立 zip 解压或 Windows 安装版布局，请设置环境变量 `AGENT_BRIDGE_ROOT` 指向 `agent-bridge` 源码仓库根目录，或把 Runner 的 `stateDir` 同级代码放在源码仓库内运行。
+
+> **为什么不能直接复用桌面端 `~/.workbuddy/auth/workbuddy-desktop.info`？**
+> 桌面版 `.info` 里的 `accessToken` / `refreshToken` 是 `$wbEncrypted` 加密信封，解密密钥不来自 `MachineGuid`，而是由桌面原生模块保存、仅通过 sidecar socket 握手发给桌面端自己拉起的子进程。外部独立 Runner 启动的 CLI 处于 `standalone` 模式（凭证 codec 关闭），无法解密，会报 `Authentication required`（且退出码仍为 0）。
+> 因此 Runner 使用**专属独立明文凭证文件**（默认 `<dataDir>/state/workbuddy-trigger/auth/workbuddy-trigger.info`，通过 `CODEBUDDY_AUTH_FILE_PATH` 传给子 CLI），并剔除 `WORKBUDDY_AT_REST_ENCRYPTION` 确保以明文模式读写与自动刷新。会话目录仍通过 `CODEBUDDY_CONFIG_DIR=~/.workbuddy` 指向原目录，所以 `--resume` 原会话不受影响。
+
+### 第 0 步：先跑自动化测试（不碰真实邮件、不调用真模型，沙箱内外均可）
+
+```powershell
+cd <你的 agent-bridge 仓库路径>
+npm run test:trigger                                              # 等价于 node --test test/workbuddy-trigger.test.mjs（18 个测试：含真实 kill -9 恢复、自读撤单、防重、独立认证、误判回归）
+node --test test/bridge.test.mjs test/serve.test.mjs test/notify.test.mjs  # 原有 48 个测试（npm test 默认只跑这三个文件）
+```
+
+### 第 1 步：做一次 Runner 独立登录，并验证沙箱外真模型连通性（不建会话）
+
+```powershell
+# 1) 自动打开浏览器授权（默认国内站 internal；国际站加 --method external），完成后自动退出
+node H:\agent-bridge\examples\plugins\workbuddy-trigger\scripts\login-standalone.mjs --dir H:\agent-bridge\data
+
+# 2) 验证无头模型调用（可选 --session <已有sessionId> 同时验证 --resume）
+node H:\agent-bridge\examples\plugins\workbuddy-trigger\scripts\verify-real-cli.mjs
+# 绑定会话后还可验证指定 sessionId 的 --resume（自动从 Hook known-sessions / 路由表查原始 cwd，也可 --cwd 显式指定）：
+node H:\agent-bridge\examples\plugins\workbuddy-trigger\scripts\verify-real-cli.mjs --session <已有sessionId>
+```
+
+> 自保护细节：Runner 派生的 CLI 子进程带有 `BRIDGE_TRIGGER_RUNNER_CHILD=1` 环境变量，其内部的 `bridge show/digest` 不会被 Hook 误判为“外部自读撤单”；被强杀 Runner 遗留的 `runnerTurn` 忙标记会在新 Runner 启动或批次结束时自动清除，人工对话的忙标记（`runnerTurn=false`）不会被误清。
+
+### 第 2 步：安装 notifier 插件并安装 WorkBuddy Hook
+
+```powershell
+$cli = "H:\agent-bridge\examples\plugins\workbuddy-trigger\cli.mjs"
+node $cli install-plugin --dir H:\agent-bridge\data
+node $cli install-hooks --dir H:\agent-bridge\data
+```
+
+- `install-plugin` 会把插件复制到 `H:\agent-bridge\data\plugins\workbuddy-trigger` 并启用。
+- `install-hooks` 会合并写入 `~\.workbuddy\settings.json` 的 `hooks` 字段（**先自动备份 `.bak-时间戳`**，不改动其他设置项；加 `--remove` 可卸载）。
+- Hook 只对绑定过的 bridge 会话注入邮件摘要，不会打扰你其他普通会话。
+- **修改 `~/.workbuddy/settings.json` 后需重启一次 WorkBuddy 桌面端**才会加载新 Hook。
+
+### 第 3 步：绑定“哪个 bridge 名字用哪个已有会话”
+
+1. 在 WorkBuddy 桌面端打开你准备给 `workbuddy` 当专用邮箱的**那个已有会话**，随便发一句话（比如“绑定测试”），让 Hook 记录它的 `sessionId` 和原始 `cwd`。
+2. 查看最近出现的会话，执行绑定：
+
+```powershell
+node $cli routes                              # 查看 Hook 最近观察到的 sessionId 列表
+node $cli bind workbuddy --latest             # 绑定最近一次活跃的会话（推荐用上面明确的 sessionId）
+node $cli bind workbuddy <sessionId>          # 或显式指定 sessionId（会自动带上 Hook 记录的原始 cwd）
+node $cli bind otherwb <另一个sessionId>       # 可继续绑其他 bridge agent
+```
+
+### 第 4 步：启动 Runner 并（可选）配置登录 Windows 自动启动
+
+```powershell
+node $cli start --detach --dir H:\agent-bridge\data
+node $cli status --dir H:\agent-bridge\data
+
+# 可选：写入 Windows 启动文件夹（用户登录时隐藏窗口自启，完全独立于 WorkBuddy 桌面进程树）
+node $cli install-startup --dir H:\agent-bridge\data
+```
+
+完成以上 4 步后：
+- **关闭/重启 WorkBuddy 桌面端**：Runner 在独立进程运行，不受影响；重新打开桌面端切到绑定会话即可看到新增的历史对话。
+- **重开 `bridge serve`**：不受影响，Runner 不依赖它；通知漏发也有 30s 轮询兜底。
+- **Runner 自己没运行**：第一封发给已配置平台 agent 的信会触发插件 `autoStart` 自动拉起 Runner；开机自启脚本保证下次登录 Windows 也会自动拉起。
+
+## 常用运维与卸载
+
+```powershell
+node $cli status --dir H:\agent-bridge\data           # 查看运行状态与台账
+node $cli stop --dir H:\agent-bridge\data             # 优雅关停 Runner
+node $cli unbind workbuddy --dir H:\agent-bridge\data # 解除某个 agent 绑定
+node $cli install-hooks --remove --dir H:\agent-bridge\data   # 卸载 Hook
+node $cli install-startup --remove --dir H:\agent-bridge\data # 取消开机自启
+node H:\agent-bridge\bin\bridge.mjs plugins disable workbuddy-trigger --dir H:\agent-bridge\data  # 停用通知插件
+```
+
+## 主要配置项（`<dataDir>/state/workbuddy-trigger/config.json`）
+
+| 键 | 默认值 | 说明 |
+|---|---|---|
+| `port` | `47831` | Runner 本地 HTTP 监听端口（仅绑 `127.0.0.1`） |
+| `pollIntervalMs` | `30000` | 兜底对账轮询间隔（纯读本地文件，不调模型不花 token） |
+| `taskTimeoutMs` | `1200000` | 单轮 CLI 最长执行时间（超时杀掉子进程，可重试） |
+| `maxAttempts` | `3` | 单封邮件最多尝试次数（防止坏任务无限烧 token；`session` 不存在或 `Authentication required` 属于硬错误，不重试直接 `failed`） |
+| `retryBaseMs` | `5000` | 失败重试退避基数（指数退避，上限 60s） |
+| `permissionMode` | `acceptEdits` | 传给 CLI 的 `--permission-mode`（注意 `dontAsk` 模式是“遇未授权直接拒绝”而非自动放行） |
+| `allowedTools` | `Bash,Read,Edit,Write` | 传给 Runner 子 CLI 的 `--allowedTools`（预授权无头模式下的读信 Bash 命令，避免非交互环境卡权限确认；设为空字符串可关闭） |
+| `maxTurns` | `40` | 传给 CLI 的 `--max-turns` 单轮上限 |
+| `allowedKinds` | `["task","question"]` | 只自动投递这些类型；`report`/`info` 标为 `skipped` 保留未读供人工看 |
+| `allowedFrom` | `[]` | 非空时只自动处理这些发件人的邮件 |
+| `authFilePath` | `null` | Runner 专属明文认证 `.info` 覆盖路径（默认 `<dataDir>/state/workbuddy-trigger/auth/workbuddy-trigger.info`；不要指向桌面加密 `.info`） |
+| `routes.<code>` | — | `{ sessionId, cwd, enabled }`，`sessionId` 是绑定的已有会话 ID |
+
+## 已知限制（使用前要接受）
+
+- **后台会话在桌面 GUI 里不会实时弹字**：CLI 往同一 `sessionId` 追加历史，桌面端需切换一下标签查看；后台跑该会话时尽量避免在桌面同一窗口同时发送（ Hook 忙时检测会减少这种重叠）。
+- **会话上下文随时间变长**：固定 session 复用历史，长期使用后每次 `--resume` 的上下文变重；需要时可以解绑后换绑一个新的“邮箱专线”会话。
+- **外部副作用无事务回滚**：若 AI 改文件改到一半 Runner 被强杀，重启恢复时它会重新处理该未读邮件并尝试在原上下文里继续完成；bridge 回信本身有唯一标记防重，外部文件/命令副作用靠 AI 在上下文里自行衔接。
+- **默认只处理 `task` / `question`**：避免对汇报邮件互相客套；如果希望 `info` 等也自动处理，请改 `allowedKinds`。

@@ -1,0 +1,9 @@
+{
+  "id": "workbuddy-trigger",
+  "name": "WorkBuddy session trigger",
+  "version": "0.1.0",
+  "apiVersion": 1,
+  "kind": "notifier",
+  "platforms": ["workbuddy"],
+  "entry": "notify.cjs"
+}

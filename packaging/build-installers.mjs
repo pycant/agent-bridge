@@ -2,8 +2,8 @@
 /**
  * packaging/build-installers.mjs — builds the two standalone Windows installers:
  *
- *   dist/agent-bridge-cli-0.3.0-setup.exe   (CLI edition; adds `bridge` to user PATH)
- *   dist/agent-bridge-gui-0.3.0-setup.exe   (GUI edition; real desktop app window)
+ *   dist/agent-bridge-cli-0.4.0-setup.exe   (CLI edition; adds `bridge` to user PATH)
+ *   dist/agent-bridge-gui-0.4.0-setup.exe   (GUI edition; real desktop app window)
  *
  * Both are single-file Node SEA executables (no Node/Rust/NSIS needed on the
  * target machine): the embedded payload contains a standalone `bridge.exe`
@@ -44,7 +44,7 @@ const ELECTRON_DIST = path.join(ELECTRON_DIR, 'dist');
 const GUI_APP_DIR = path.join(SEA_DIR, 'gui-app');
 const TAR_EXE = path.join(process.env.SystemRoot || process.env.WINDIR || 'C:\\Windows', 'System32', 'tar.exe');
 
-const APP_VERSION = '0.3.0';
+const APP_VERSION = '0.4.0';
 const FUSE = 'NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2';
 const NODE_EXE = process.execPath;
 const ESBUILD_JS = path.join(WEB, 'node_modules', 'esbuild', 'bin', 'esbuild');
