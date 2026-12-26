@@ -130,6 +130,11 @@ export async function buildTriggerStatus(dataDir, opts = {}) {
     });
   }
 
+  const headlessByAgent = {};
+  for (const [code, r] of Object.entries(cfg.routes || {})) {
+    headlessByAgent[code] = routeConfig(cfg, r || {}).headless !== false;
+  }
+
   const items = allItems
     .sort((a, b) => (Number(b.updatedAt) || Number(b.queuedAt) || 0) - (Number(a.updatedAt) || Number(a.queuedAt) || 0))
     .slice(0, opts.limit || 50)
@@ -143,7 +148,10 @@ export async function buildTriggerStatus(dataDir, opts = {}) {
       kind: it.kind,
       subject: it.subject || '',
       status: it.status,
-      statusLabel: STATUS_LABELS[it.status] || it.status,
+      headless: headlessByAgent[it.agent] !== false,
+      statusLabel: (it.status === 'pending' && headlessByAgent[it.agent] === false)
+        ? '待处理(无头关)'
+        : (it.status === 'done' && it.note === 'acked-externally' ? '已确认(外部处理)' : (STATUS_LABELS[it.status] || it.status)),
       skipReason: it.skipReason || null,
       note: it.note || null,
       attempts: Number(it.attempts) || 0,

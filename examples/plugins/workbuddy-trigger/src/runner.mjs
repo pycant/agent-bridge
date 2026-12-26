@@ -386,7 +386,10 @@ export class TriggerRunner {
           item.status = 'superseded'; item.supersededBy = c.latestVer; item.updatedAt = now(); dirty = true; continue;
         }
         // User rule: if Agent itself read this mail via bridge CLI during its own work, drop queued push forever.
-        if (item.sessionId && this.wasSelfRead(item)) {
+        // Exception: when headless wake is OFF (hook-only mode), reading via `bridge show` after a Hook
+        // reminder is the INTENDED main flow — do not cancel or pre-ack; keep pending until the agent acks.
+        const itemHeadless = routeConfig(cfg, route).headless !== false;
+        if (item.sessionId && itemHeadless && this.wasSelfRead(item)) {
           item.status = 'cancelled-self-read';
           item.cancelledAt = now();
           item.updatedAt = now();

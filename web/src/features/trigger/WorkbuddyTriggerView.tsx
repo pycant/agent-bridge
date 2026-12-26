@@ -29,6 +29,7 @@ export interface TriggerItemRow {
   subject: string;
   status: string;
   statusLabel: string;
+  headless?: boolean;
   skipReason: string | null;
   note?: string | null;
   attempts: number;
@@ -61,7 +62,8 @@ export function phaseColor(phase: string): string {
   }
 }
 
-export function itemStatusColor(status: string): string {
+export function itemStatusColor(status: string, item?: TriggerItemRow): string {
+  if (status === 'pending' && item?.headless === false) return 'var(--muted)';
   switch (status) {
     case 'done': return 'var(--ok)';
     case 'running':
@@ -271,7 +273,7 @@ export function WorkbuddyTriggerView(_props: ViewProps) {
                 ) : data.items.map((it) => (
                   <tr key={it.key}>
                     <td>
-                      <span className="wt-pill" style={{ color: itemStatusColor(it.status), borderColor: itemStatusColor(it.status) }}>
+                      <span className="wt-pill" style={{ color: itemStatusColor(it.status, it), borderColor: itemStatusColor(it.status, it) }}>
                         {it.statusLabel}
                       </span>
                     </td>

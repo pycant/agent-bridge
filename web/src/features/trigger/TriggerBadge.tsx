@@ -34,6 +34,9 @@ function badgeSpec(it: TriggerItemRow): { label: string; cls: string; tip: strin
     case 'cancelled-self-read':
       return { label: '已撤单·人工接管', cls: 'wt-b wt-b-warn-line', tip: `${baseTip}\n该邮件已被桌面会话读取，Runner 撤单并标记已读，不再自动推送（点看详情）` };
     case 'pending':
+      if (it.headless === false) {
+        return { label: '待处理·无头已关', cls: 'wt-b wt-b-muted', tip: `无头模式已关闭：不会自动拉起会话。请在该会话发话由 Hook 提醒，或手动处理后 ack。` };
+      }
       return { label: '自动触发排队中', cls: 'wt-b wt-b-info', tip: `${baseTip}\n点击查看详情` };
     case 'running':
     case 'drafted':

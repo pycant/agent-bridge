@@ -226,7 +226,7 @@ export function formatTriggerStatusText(st, { full = false } = {}) {
     const dur = it.durationMs != null ? ` ${(it.durationMs / 1000).toFixed(1)}s` : '';
     const convLabel = full ? it.conv : it.conv.slice(-4);
     const extra = it.status === 'skipped' ? ` 原因=${it.skipReason || '-'}` : it.replyConv ? ` 回信=${full ? it.replyConv : it.replyConv.slice(-4)}` : '';
-    lines.push(`  [${STATUS_LABELS[it.status] || it.status}] ${t}${dur} ${it.agent} ${convLabel} ${it.kind} "${it.subject}"${it.model ? ` 模型=${it.model}` : ''}${extra}`);
+    lines.push(`  [${it.statusLabel || STATUS_LABELS[it.status] || it.status}] ${t}${dur} ${it.agent} ${convLabel} ${it.kind} "${it.subject}"${it.model ? ` 模型=${it.model}` : ''}${extra}`);
     if (it.lastError) lines.push(`      错误: ${it.lastError.slice(0, 240)}`);
   }
   lines.push(`提示：bridge show <上面4位短id> 读原文/回信；bridge trigger retry --all-failed 重试失败项`);

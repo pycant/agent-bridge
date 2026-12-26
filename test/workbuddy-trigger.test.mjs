@@ -1266,6 +1266,16 @@ test('headless=false 关闭无头模式：绝不拉起子 CLI，未读留在 bri
     input: { hook_event_name: 'Stop', session_id: sessionId },
   });
 
+  // Self-read via bridge show after Hook reminder is the INTENDED flow in headless=false:
+  // it must NOT cancel the item and must NOT auto-ack on behalf of the agent.
+  runHookSubprocess({
+    dataDir, stateDir: stateDirFor(dataDir),
+    input: { hook_event_name: 'PostToolUse', session_id: sessionId, tool_name: 'Bash', tool_input: { command: `node "H:/agent-bridge/bin/bridge.mjs" show ${m1.conv} --full` } },
+  });
+  await new Promise((r) => setTimeout(r, 400));
+  assert.equal(getLedger(dataDir)[`workbuddy:${m1.conv}@v1`].status, 'pending', 'headless=false 下自读不撤单');
+  assert.equal(unreadItems(dataDir, 'workbuddy').length, 1, 'headless=false 下未自行 ack 前不能提前消未读');
+
   // External ack (user handled it in desktop session) settles pending item to done
   core.coreAck(dataDir, { agent: 'workbuddy', convInput: m1.conv, ver: 1 });
   await waitFor(() => getLedger(dataDir)[`workbuddy:${m1.conv}@v1`]?.status === 'done', 5000, 'external ack settles pending item');
