@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useRef, useState, useCallback } from 'react';
 import { actions } from '../../core/appStore';
 import type { ViewProps } from '../../core/registry';
 import { renameRouteLabel, setTriggerHeadless } from './triggerStore';
@@ -44,6 +44,15 @@ export interface TriggerStatusResponse {
   ok: boolean;
   generatedAt: number;
   headless?: boolean;
+  liveStream?: boolean;
+  live?: {
+    batchId: string;
+    running: boolean;
+    agent: string;
+    startedAt: number | null;
+    updatedAt: number;
+    entries: Array<{ ts: number; kind: string; name?: string; text: string; durationMs?: number }>;
+  } | null;
   runner: { online: boolean; pid: number | null; port: number; activeSessions: string[] };
   auth: { ok: boolean; code: string | null; reason: string | null; path: string };
   counts: Record<string, number>;
@@ -92,6 +101,16 @@ function fmtDur(ms: number | null): string {
   return ms >= 10000 ? `${(ms / 1000).toFixed(1)}s` : `${Math.max(0, Math.round(ms / 100) * 100)}ms`;
 }
 
+const LIVE_KIND_LABELS: Record<string, string> = {
+  status: '状态',
+  thinking: '思考',
+  text: '发言',
+  tool: '执行',
+  tool_result: '返回',
+  result: '结果',
+  error: '错误',
+};
+
 export function WorkbuddyTriggerView(_props: ViewProps) {
   const [data, setData] = useState<TriggerStatusResponse | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -100,6 +119,8 @@ export function WorkbuddyTriggerView(_props: ViewProps) {
   const [renameDraft, setRenameDraft] = useState('');
   const [renameBusy, setRenameBusy] = useState(false);
   const [headlessBusy, setHeadlessBusy] = useState(false);
+  const liveBoxRef = useRef<HTMLDivElement | null>(null);
+  const lastLiveCountRef = useRef(0);
 
   const toggleHeadless = async (next: boolean) => {
     setHeadlessBusy(true);
@@ -138,11 +159,23 @@ export function WorkbuddyTriggerView(_props: ViewProps) {
     }
   }, []);
 
+  const liveRunning = Boolean(data?.live?.running);
   useEffect(() => {
     void load();
-    const t = setInterval(() => { void load(); }, 3000);
+    const t = setInterval(() => { void load(); }, liveRunning ? 1500 : 4000);
     return () => clearInterval(t);
-  }, [load]);
+  }, [load, liveRunning]);
+
+  const liveLen = data?.live?.entries.length || 0;
+  const liveBatchId = data?.live?.batchId;
+  useEffect(() => {
+    const box = liveBoxRef.current;
+    if (!box) return;
+    if (liveBatchId !== undefined && liveLen !== lastLiveCountRef.current) {
+      box.scrollTop = box.scrollHeight;
+    }
+    lastLiveCountRef.current = liveLen;
+  }, [liveLen, liveBatchId]);
 
   const counts = data?.counts || {};
 
@@ -203,6 +236,32 @@ export function WorkbuddyTriggerView(_props: ViewProps) {
               </div>
             </div>
           </div>
+
+          {data.live ? (
+            <div className="wt-live-card" data-testid="wt-live-panel">
+              <div className="wt-live-head">
+                <span className="wt-live-title">
+                  实时执行过程 {data.liveStream !== false ? <span className="wt-muted">（stream-json 实时流）</span> : null}
+                </span>
+                <span className="wt-pill" style={{ color: data.live.running ? 'var(--blue)' : 'var(--muted)', borderColor: data.live.running ? 'var(--blue)' : 'var(--muted)' }}>
+                  <span className="wt-dot" style={{ background: data.live.running ? 'var(--blue)' : 'var(--muted)' }} />
+                  {data.live.running ? '直播中 · 正在执行' : '最近一轮已结束'}
+                </span>
+                <span className="wt-muted wt-live-meta">批次 {data.live.batchId.slice(0, 6)} · {data.live.agent}</span>
+              </div>
+              <div className="wt-live-box" ref={liveBoxRef} data-testid="wt-live-box">
+                {data.live.entries.length === 0 ? (
+                  <div className="wt-muted">正在等待 Agent 输出第一步动作…</div>
+                ) : data.live.entries.map((e, idx) => (
+                  <div key={`${e.ts}-${idx}`} className={`wt-live-row wt-live-${e.kind}`} data-testid="wt-live-row">
+                    <span className="wt-live-time">{fmtTime(e.ts)}</span>
+                    <span className={`wt-live-tag wt-live-tag-${e.kind}`}>{LIVE_KIND_LABELS[e.kind] || e.kind}</span>
+                    <span className="wt-live-text">{e.text}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : null}
 
           <div className="wt-section-title">角色与会话映射（当前是否被激活）</div>
           <div className="wt-routes">

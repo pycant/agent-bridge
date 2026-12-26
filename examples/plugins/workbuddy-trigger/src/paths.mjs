@@ -39,6 +39,9 @@ export const DEFAULTS = Object.freeze({
   // false = never spawn headless CLI. Mail stays unread on bridge and the UserPromptSubmit Hook
   // reminds the session about unread mail the next time the human sends a message in that session.
   headless: true,
+  // true = pass `--output-format stream-json` so Runner can write a real-time live event log of the
+  // woken agent's thinking/messages/tool calls/tool results (no blind waiting). false = legacy json.
+  liveStream: true,
   routes: {},
 });
 
@@ -189,7 +192,11 @@ export function routeConfig(cfg, route = {}) {
   if (Object.prototype.hasOwnProperty.call(route, 'headless') && typeof route.headless === 'boolean') {
     out.headless = route.headless;
   }
+  if (Object.prototype.hasOwnProperty.call(route, 'liveStream') && typeof route.liveStream === 'boolean') {
+    out.liveStream = route.liveStream;
+  }
   out.headless = out.headless !== false;
+  out.liveStream = out.liveStream !== false;
   return out;
 }
 

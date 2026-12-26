@@ -1290,3 +1290,64 @@ test('headless=false 关闭无头模式：绝不拉起子 CLI，未读留在 bri
     throw new Error(`${e.message} | ledger=${JSON.stringify(Object.values(getLedger(dataDir)).map((i) => ({ c: i.conv.slice(-4), s: i.status, err: i.lastError, att: i.attempts })))}`);
   }
 });
+
+test('stream-json 实时流：toLiveEntries 提取思考/工具/返回，parseRepliesFromStdout 兼容 NDJSON，直播文件与状态接口实时可读', async (t) => {
+  const { toLiveEntries, parseRepliesFromStdout } = await import('../examples/plugins/workbuddy-trigger/src/runner.mjs');
+  const { buildTriggerStatus } = await import('../examples/plugins/workbuddy-trigger/src/status.mjs');
+
+  const toolEvents = toLiveEntries({ type: 'assistant', message: { content: [
+    { type: 'thinking', thinking: '先读一下未读邮件' },
+    { type: 'tool_use', name: 'Bash', input: { command: 'bridge digest --agent workbuddy' } },
+  ] } });
+  assert.equal(toolEvents.length, 2);
+  assert.equal(toolEvents[0].kind, 'thinking');
+  assert.equal(toolEvents[1].kind, 'tool');
+  assert.match(toolEvents[1].text, /bridge digest/);
+  assert.equal(toLiveEntries({ type: 'system', subtype: 'usage_update' }).length, 0, 'usage_update 噪音不刷屏');
+  const resEntries = toLiveEntries({ type: 'result', subtype: 'success', is_error: false, result: '完成', duration_ms: 1234 });
+  assert.equal(resEntries[0].kind, 'result');
+
+  const ndjson = [
+    JSON.stringify({ type: 'system', subtype: 'init' }),
+    JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: '处理中' }] } }),
+    JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: JSON.stringify({ replies: [{ conv: 'abcd', subject: 's', body: 'b' }] }) }),
+  ].join('\n');
+  const pr = parseRepliesFromStdout(ndjson);
+  assert.equal(pr.ok, true, JSON.stringify(pr));
+  assert.equal(pr.replies[0].body, 'b');
+
+  // E2E: stream-json mock emits NDJSON progressively and self-acks via bridge; status.live exposes steps
+  const dataDir = setupBridge();
+  const mockDir = tmp();
+  const mockCli = path.join(mockDir, 'stream-mock.mjs');
+  const bridgeMjs = path.join(ROOT, 'bin', 'bridge.mjs');
+  fs.writeFileSync(mockCli, [
+    "import { execFileSync } from 'node:child_process';",
+    "const sleep = (ms) => new Promise((r) => setTimeout(r, ms));",
+    `const bridgeMjs = ${JSON.stringify(bridgeMjs)};`,
+    "process.stdout.write(JSON.stringify({ type: 'system', subtype: 'init', model: 'mock-model' }) + '\\n');",
+    "process.stdout.write(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'thinking', thinking: 'LIVE-THINK-步骤一：查看未读' }] } }) + '\\n');",
+    "await sleep(200);",
+    "const b = (args) => execFileSync(process.execPath, [bridgeMjs, ...args], { encoding: 'utf8', env: process.env });",
+    "const d = JSON.parse(b(['digest', '--agent', 'workbuddy', '--json']));",
+    "for (const x of (d.items || []).filter((i) => i.unread)) b(['ack', '--agent', 'workbuddy', '--conv', x.conv, '--ver', String(x.version)]);",
+    "process.stdout.write(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: 'LIVE-DONE 已全部确认', duration_ms: 500 }) + '\\n');",
+  ].join('\n'), 'utf8');
+
+  const sessionId = 'sess-stream-live';
+  const runner = await startInProcessRunner(dataDir, baseCfg(0, sessionId, mockCli, null, {
+    triggerMode: 'signal',
+    liveStream: true,
+    pollIntervalMs: 250,
+  }));
+  t.after(async () => { await runner.close(); });
+  const m1 = mkMail(dataDir, { subject: '直播流测试信' });
+
+  await waitFor(() => getLedger(dataDir)[`workbuddy:${m1.conv}@v1`]?.status === 'done', 15000, 'signal batch with stream-json settles done');
+  const st = await buildTriggerStatus(dataDir, { probeHealth: false });
+  assert.ok(st.live, 'status.live should be present');
+  assert.equal(st.live.batchId.length, 12);
+  const texts = st.live.entries.map((e) => e.text).join('\n');
+  assert.ok(texts.includes('LIVE-THINK-步骤一：查看未读'), 'live log contains thinking event: ' + texts);
+  assert.ok(texts.includes('LIVE-DONE 已全部确认'), 'live log contains result event: ' + texts);
+});

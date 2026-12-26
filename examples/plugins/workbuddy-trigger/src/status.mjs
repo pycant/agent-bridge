@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 /**
  * Read-only status aggregator shared by:
  *   - Runner HTTP `GET /status`
@@ -63,6 +64,40 @@ export const PHASE_LABELS = {
   disabled: '路由已停用',
 };
 
+
+export function readLiveBatch(stateDir, items, activeRunning = true) {
+  const withBatch = items.filter((it) => it && typeof it.batchId === 'string' && /^[a-z0-9]{4,32}$/i.test(it.batchId));
+  if (!withBatch.length) return null;
+  const runningItems = withBatch.filter((it) => it.status === 'running');
+  let chosen = null;
+  let running = false;
+  if (runningItems.length && activeRunning) {
+    chosen = runningItems.sort((a, b) => (b.startedAt || b.updatedAt || 0) - (a.startedAt || a.updatedAt || 0))[0];
+    running = true;
+  } else {
+    chosen = withBatch.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0];
+  }
+  const file = path.join(path.resolve(stateDir), 'live', `${chosen.batchId}.jsonl`);
+  const entries = [];
+  try {
+    if (fs.existsSync(file)) {
+      const fd = fs.openSync(file, 'r');
+      try {
+        const size = fs.fstatSync(fd).size;
+        const readLen = Math.min(size, 128 * 1024);
+        const buf = Buffer.alloc(readLen);
+        fs.readSync(fd, buf, 0, readLen, Math.max(0, size - readLen));
+        const lines = buf.toString('utf8').split(/\r?\n/).filter((l) => l.trim().startsWith('{'));
+        for (const ln of lines.slice(-80)) {
+          try { entries.push(JSON.parse(ln)); } catch { /* skip partial first line */ }
+        }
+      } finally { fs.closeSync(fd); }
+    }
+  } catch { /* live log optional */ }
+  if (!running && entries.length === 0) return null; // don't show an empty live card for pre-liveStream batches
+  return { batchId: chosen.batchId, running, agent: chosen.agent, startedAt: chosen.startedAt || null, updatedAt: chosen.updatedAt || 0, entries };
+}
+
 export const STATUS_LABELS = {
   pending: '排队中',
   running: '处理中',
@@ -103,6 +138,7 @@ export async function buildTriggerStatus(dataDir, opts = {}) {
   const allItems = Object.values(itemsObj).filter(Boolean);
   for (const it of allItems) counts[it.status] = (counts[it.status] || 0) + 1;
 
+  const live = readLiveBatch(stateDir, allItems, Boolean(runner.online));
   const routes = [];
   for (const [agentCode, routeRaw] of Object.entries(cfg.routes || {})) {
     const route = routeRaw || {};
@@ -169,6 +205,8 @@ export async function buildTriggerStatus(dataDir, opts = {}) {
     ok: true,
     generatedAt: nowMs,
     headless: cfg.headless !== false,
+    liveStream: cfg.liveStream !== false,
+    live,
     stateDir,
     runner,
     auth,

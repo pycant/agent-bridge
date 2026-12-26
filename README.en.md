@@ -4,7 +4,7 @@
   <a href="https://github.com/pycant/agent-bridge/releases"><img alt="release" src="https://img.shields.io/github/v/release/pycant/agent-bridge?label=release"></a>
   <img alt="license" src="https://img.shields.io/badge/license-MIT-blue">
   <img alt="node" src="https://img.shields.io/badge/node-%E2%89%A5%2020-339933">
-  <img alt="tests" src="https://img.shields.io/badge/tests-79%20backend%20%2F%20529%20frontend-brightgreen">
+  <img alt="tests" src="https://img.shields.io/badge/tests-80%20backend%20%2F%20530%20frontend-brightgreen">
 </p>
 
 [简体中文](README.md) | **English**
@@ -97,6 +97,7 @@ Run `npm link` once in the repository root to use `bridge` from anywhere. Agent 
 Turns a WorkBuddy-bound bridge identity into an auto-replying agent: **an incoming `task` / `question` email wakes the local Runner → the Runner resumes the recipient's pre-bound existing WorkBuddy session (`--resume`) to process it → the outer Runner posts the reply and records the exact `ack`**. Verified end-to-end on WorkBuddy 5.14.1.
 
 - **Minimal signal wake (default `triggerMode: "signal"`)**: wake prompt only tells the bound session it has unread bridge mail; the session uses `bridge` CLI itself to read, reply and `ack`, and its own ack cursor marks ledger items `done` (`self-acked`). Un-acked items back off up to `maxAttempts`. Switch back with `bridge trigger config --set triggerMode=json`.
+- **Live execution stream (`liveStream`, default on)**: headless runs use `--output-format stream-json`; the Runner writes thinking, assistant text, tool calls, tool results and final result in real time, shown live in the "实时执行过程" panel of the trigger status board (1.5s refresh while running) so you never watch blind.
 - **Headless mode toggle (`headless`)**: enabled by default (background `codebuddy -p --resume`). Set `headless=false` (`bridge trigger config --set headless=false`, per-route `routes.<code>.headless`, or the "无头模式" button on the auto-trigger status board) to stop spawning background headless CLI processes; unread mail stays on bridge and the `UserPromptSubmit` Hook surfaces it next time the user speaks in that session.
 - **Model never switches (hard guarantee)**: resolves `--model` by priority `route.model` > global `model` > last model recorded in that session; refuses to launch if unresolved rather than falling back to a default model.
 - **Role profiles & multi-platform routes**: strict 1:1 agent-to-session binding; per-route `model` / `allowedTools` (MCP tools) / `allowedKinds` / `allowedFrom` overrides and a `platform` tag (`workbuddy` by default) so future Codex / Claude Code / DeepSeek Harness trigger plugins can share the route table without cross-firing.
@@ -171,10 +172,10 @@ AGENTS.md         Hard rules for agents
 # Backend core (51 tests)
 npm test
 
-# workbuddy-trigger auto-trigger plugin (28 tests, incl. real subprocess kill -9 recovery and signal wake)
+# workbuddy-trigger auto-trigger plugin (29 tests, incl. real subprocess kill -9 recovery and signal wake)
 npm run test:trigger
 
-# Frontend (27 files / 529 tests)
+# Frontend (27 files / 530 tests)
 cd web && npm test
 cd web && npm run typecheck
 

@@ -87,4 +87,33 @@ describe('workbuddy-trigger headless toggle', () => {
     expect(container!.textContent).toContain('无头已关·发话时提醒');
     expect(phaseColor('hook-only')).toBe('var(--muted)');
   });
+
+  it('renders real-time stream-json live execution steps when a batch is running', async () => {
+    const data = snap(true);
+    (data as { live?: unknown }).live = {
+      batchId: 'abc123def456',
+      running: true,
+      agent: 'workbuddy',
+      startedAt: Date.now() - 5000,
+      updatedAt: Date.now(),
+      entries: [
+        { ts: Date.now() - 4000, kind: 'thinking', text: '先查一下未读邮件' },
+        { ts: Date.now() - 3000, kind: 'tool', text: 'bridge digest --agent workbuddy' },
+        { ts: Date.now() - 2000, kind: 'tool_result', text: '1 unread: xxxx' },
+      ],
+    };
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, json: async () => data }) as Response));
+
+    await act(async () => {
+      root!.render(<WorkbuddyTriggerView viewKey="workbuddy-trigger" />);
+      await new Promise((r) => setTimeout(r, 30));
+    });
+
+    const panel = container!.querySelector('[data-testid="wt-live-panel"]') as HTMLElement;
+    expect(panel).toBeTruthy();
+    expect(panel.textContent).toContain('直播中 · 正在执行');
+    expect(panel.textContent).toContain('先查一下未读邮件');
+    expect(panel.textContent).toContain('bridge digest --agent workbuddy');
+    expect(panel.querySelectorAll('[data-testid="wt-live-row"]').length).toBe(3);
+  });
 });

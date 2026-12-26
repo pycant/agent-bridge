@@ -167,6 +167,7 @@ node H:\agent-bridge\bin\bridge.mjs plugins disable workbuddy-trigger --dir H:\a
 | `allowedKinds` | `["task","question"]` | 只自动投递这些类型；`report`/`info` 标为 `skipped` 保留未读供人工看 |
 | `allowedFrom` | `[]` | 非空时只自动处理这些发件人的邮件 |
 | `authFilePath` | `null` | Runner 专属明文认证 `.info` 覆盖路径（默认 `<dataDir>/state/workbuddy-trigger/auth/workbuddy-trigger.info`；不要指向桌面加密 `.info`） |
+| `liveStream` | `true` | **实时执行直播**：默认给子 CLI 传 `--output-format stream-json`（替代一次性大 JSON），Runner 把每一步思考/发言/工具命令/返回实时写入 `state/workbuddy-trigger/live/<batchId>.jsonl`，并在状态接口 `live` 字段暴露；GUI 看板「实时执行过程」面板每 1.5 秒刷新自动滚屏展示。设 `false`（`bridge trigger config --set liveStream=false`）可退回旧 `--output-format json` 静默模式 |
 | `headless` | `true` | **无头模式总开关**：`true` 时收到邮件由 Runner 在后台拉起 `codebuddy -p --resume` 自动处理；`false` 时**绝不拉起任何无头进程**，邮件保留未读，在你于绑定会话手动发话时由 Hook 注入未读摘要（状态显示 `hook-only` / 「无头已关·发话时提醒」）。支持全局 `bridge trigger config --set headless=false`、路由级 `routes.<code>.headless` 覆盖（`bind --no-headless` 或 `--headless true/false`），以及 GUI 状态看板右上角「无头模式」按钮与 `POST /api/workbuddy-trigger/headless`。关闭只阻止新拉起，已在运行的子进程自然收尾 |
 | `triggerMode` | `"signal"` | 唤醒模式：`signal`（默认，只发未读信号、子会话自读自回自 ack，最省 token/算力）或 `json`（旧版：外层解析 `{"replies":[]}` 统一代发与 ack）。全局可用 `bridge trigger config --set triggerMode=signal|json` 修改；单角色可在路由上设 `routes.<code>.triggerMode`（或 `bind --trigger-mode signal|json`）覆盖 |
 | `model` | `null` | 全局默认模型：`null` 时自动读取目标会话最近一次使用的模型（按 CLI 官方 `requestModelId` 字段）；填具体模型 ID 则全局固定。**路由级 `routes.<code>.model` 优先级更高**（`route.model` > 全局 `model` > 会话最近模型） |

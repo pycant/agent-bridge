@@ -353,7 +353,7 @@ async function cmdRetry(pos, opt, ctx) {
 }
 
 const CONFIG_KEYS = new Set([
-  'triggerMode', 'headless', 'model', 'allowedKinds', 'allowedFrom', 'allowedTools', 'permissionMode', 'port',
+  'triggerMode', 'headless', 'liveStream', 'model', 'allowedKinds', 'allowedFrom', 'allowedTools', 'permissionMode', 'port',
   'pollIntervalMs', 'taskTimeoutMs', 'maxAttempts', 'retryBaseMs', 'staleBusyMs', 'maxParallelSessions',
   'maxTurns', 'requireSessionModel', 'autoStart', 'authFilePath', 'cliScript', 'cliCommand', 'cliExtraArgs',
 ]);
@@ -375,7 +375,7 @@ function coerceConfigValue(key, raw) {
     if (!Number.isFinite(n)) throw new Error(`配置项 ${key} 需要数字，收到：${s}`);
     return n;
   }
-  if (key === 'requireSessionModel' || key === 'autoStart' || key === 'headless') {
+  if (key === 'requireSessionModel' || key === 'autoStart' || key === 'headless' || key === 'liveStream') {
     if (s === 'true' || s === '1') return true;
     if (s === 'false' || s === '0') return false;
     throw new Error(`布尔配置项 ${key} 只接受 true/false`);

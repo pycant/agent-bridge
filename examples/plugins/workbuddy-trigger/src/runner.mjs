@@ -64,7 +64,84 @@ export function extractJsonObject(text) {
   return null;
 }
 
+
+export function liveBatchFile(stateDir, batchId) {
+  return path.join(path.resolve(stateDir), 'live', `${batchId}.jsonl`);
+}
+
+function clipText(v, max) {
+  const s = String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
+  return s.length > max ? s.slice(0, max) + '…' : s;
+}
+
+/** Convert one stream-json NDJSON line into compact human-readable live entries. */
+export function toLiveEntries(ev) {
+  if (!ev || typeof ev !== 'object') return [];
+  if (ev.type === 'system') {
+    if (ev.subtype === 'init') return [{ kind: 'status', text: `会话已连接${ev.model ? ' · ' + ev.model : ''}` }];
+    return [];
+  }
+  if (ev.type === 'assistant' && ev.message && Array.isArray(ev.message.content)) {
+    const out = [];
+    for (const b of ev.message.content) {
+      if (!b || typeof b !== 'object') continue;
+      if (b.type === 'thinking' && b.thinking) out.push({ kind: 'thinking', text: clipText(b.thinking, 600) });
+      else if (b.type === 'text' && b.text) out.push({ kind: 'text', text: clipText(b.text, 1200) });
+      else if (b.type === 'tool_use') {
+        const inp = b.input || {};
+        const cmd = inp.command || inp.cmd || inp.file_path || inp.path || inp.description || JSON.stringify(inp);
+        out.push({ kind: 'tool', name: String(b.name || 'tool'), text: clipText(cmd, 360) });
+      }
+    }
+    return out;
+  }
+  if (ev.type === 'user' && ev.message && Array.isArray(ev.message.content)) {
+    const out = [];
+    for (const b of ev.message.content) {
+      if (b && b.type === 'tool_result') {
+        let c = b.content;
+        if (Array.isArray(c)) c = c.map((x) => (x && typeof x.text === 'string' ? x.text : '')).filter(Boolean).join(' ');
+        out.push({ kind: 'tool_result', text: clipText(c || (b.is_error ? 'ERROR' : '(ok)'), 500) });
+      }
+    }
+    return out;
+  }
+  if (ev.type === 'result') {
+    return [{
+      kind: ev.is_error ? 'error' : 'result',
+      text: clipText(ev.result || ev.error || (ev.is_error ? '执行出错' : '本轮结束'), 1000),
+      durationMs: typeof ev.duration_ms === 'number' ? ev.duration_ms : undefined,
+    }];
+  }
+  return [];
+}
+
+function appendLiveEntries(file, entries) {
+  if (!entries || !entries.length) return;
+  try {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    try {
+      if (fs.existsSync(file) && fs.statSync(file).size > 2 * 1024 * 1024) return;
+    } catch { /* ignore stat race */ }
+    const lines = entries.map((e) => JSON.stringify({ ts: now(), ...e })).join('\n') + '\n';
+    fs.appendFileSync(file, lines, 'utf8');
+  } catch { /* live log must never break batch execution */ }
+}
+
 export function parseRepliesFromStdout(stdout) {
+  // stream-json NDJSON: find the last `type:"result"` line explicitly (its `result` string holds replies JSON)
+  const linesRaw = String(stdout || '').split(/\r?\n/);
+  for (let i = linesRaw.length - 1; i >= 0; i -= 1) {
+    const ln = linesRaw[i].trim();
+    if (!ln.startsWith('{') || !ln.includes('"result"')) continue;
+    try {
+      const obj = JSON.parse(ln);
+      if (obj && obj.type === 'result' && typeof obj.result === 'string') {
+        const inner = extractJsonObject(obj.result);
+        if (inner && Array.isArray(inner.replies)) return { ok: true, replies: inner.replies };
+      }
+    } catch { /* next */ }
+  }
   const outer = extractJsonObject(stdout);
   if (!outer) return { ok: false, error: 'stdout 中未解析到 JSON 结果' };
   if (Array.isArray(outer)) {
@@ -490,7 +567,7 @@ export class TriggerRunner {
       '-p', prompt,
       '--resume', sessionId,
       ...(model ? ['--model', model] : []),
-      '--output-format', 'json',
+      '--output-format', cfg.liveStream !== false ? 'stream-json' : 'json',
       '--permission-mode', cfg.permissionMode || 'bypassPermissions',
       ...(cfg.allowedTools ? ['--allowedTools', String(cfg.allowedTools)] : []),
       '--max-turns', String(cfg.maxTurns || DEFAULTS.maxTurns),
@@ -588,6 +665,8 @@ export class TriggerRunner {
         this.saveLedger();
         return;
       }
+      const liveFile = liveBatchFile(this.stateDir, batchId);
+      appendLiveEntries(liveFile, [{ kind: 'status', text: `批次 ${batchId.slice(0, 6)} 启动 · 模型 ${modelUsed || '会话默认'} · 处理 ${items.length} 封未读` }]);
       this.logger(`batch ${batchId} launching session=${sessionId} model=${modelUsed || '(cli-default)'}`);
       for (const it of items) { it.model = modelUsed || null; it.updatedAt = now(); }
       this.saveLedger();
@@ -609,8 +688,25 @@ export class TriggerRunner {
         run.child = child;
         let stdout = '';
         let stderr = '';
+        let stdoutBuf = '';
         let timedOut = false;
-        child.stdout.on('data', (c) => { if (stdout.length < 8 * 1024 * 1024) stdout += String(c); });
+        const drainLiveLines = (flush = false) => {
+          const lines = stdoutBuf.split(/\r?\n/);
+          const tail = lines.pop() || '';
+          stdoutBuf = flush ? '' : tail;
+          if (flush && tail.trim().startsWith('{')) { try { appendLiveEntries(liveFile, toLiveEntries(JSON.parse(tail.trim()))); } catch { /* ignore */ } }
+          for (const ln of lines) {
+            const t = ln.trim();
+            if (!t.startsWith('{')) continue;
+            try { appendLiveEntries(liveFile, toLiveEntries(JSON.parse(t))); } catch { /* partial/non-json line */ }
+          }
+
+        };
+        child.stdout.on('data', (c) => {
+          const str = String(c);
+          if (stdout.length < 8 * 1024 * 1024) stdout += str;
+          if (cfg.liveStream !== false) { stdoutBuf += str; drainLiveLines(false); }
+        });
         child.stderr.on('data', (c) => { if (stderr.length < 2 * 1024 * 1024) stderr += String(c); });
         const timer = setTimeout(() => {
           timedOut = true;
@@ -619,6 +715,10 @@ export class TriggerRunner {
         child.on('error', (e) => { stderr += `\nspawn error: ${e.message}`; });
         child.on('close', (code) => {
           clearTimeout(timer);
+          if (cfg.liveStream !== false) {
+            drainLiveLines(true);
+
+          }
           resolve({ code: code === null ? -1 : code, stdout, stderr, timedOut });
         });
       });
@@ -661,7 +761,18 @@ export class TriggerRunner {
           } else if (arr && typeof arr.result === 'string') {
             resultEntryText = `${arr.is_error ? 'ERROR ' : ''}${arr.result}`;
           }
-        } catch { /* not JSON array */ }
+        } catch {
+          // NDJSON stream-json fallback: last `type:"result"` line
+          const lns = execRes.stdout.split(/\r?\n/);
+          for (let i = lns.length - 1; i >= 0; i -= 1) {
+            const ln = lns[i].trim();
+            if (!ln.startsWith('{')) continue;
+            try {
+              const o = JSON.parse(ln);
+              if (o && o.type === 'result') { resultEntryText = `${o.is_error ? 'ERROR ' : ''}${o.result || o.error || ''}`; break; }
+            } catch { /* next */ }
+          }
+        }
         // Only include raw stdout in error scanning when it is small (standalone error text, not a full transcript array)
         const smallRawOut = execRes.stdout.trim().length > 0 && execRes.stdout.trim().length < 2000 ? execRes.stdout : '';
         const diagText = `${execRes.stderr}\n${resultEntryText}\n${smallRawOut}`;

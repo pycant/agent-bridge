@@ -4,7 +4,7 @@
   <a href="https://github.com/pycant/agent-bridge/releases"><img alt="release" src="https://img.shields.io/github/v/release/pycant/agent-bridge?label=release"></a>
   <img alt="license" src="https://img.shields.io/badge/license-MIT-blue">
   <img alt="node" src="https://img.shields.io/badge/node-%E2%89%A5%2020-339933">
-  <img alt="tests" src="https://img.shields.io/badge/tests-79%20backend%20%2F%20529%20frontend-brightgreen">
+  <img alt="tests" src="https://img.shields.io/badge/tests-80%20backend%20%2F%20530%20frontend-brightgreen">
 </p>
 
 **简体中文** | [English](README.en.md)
@@ -97,6 +97,7 @@ node bin/bridge.mjs serve        # http://127.0.0.1:4173/
 让 WorkBuddy 桌面端绑定的 Agent 身份像“自动收信机器人”一样工作：**别人通过 Bridge 给它发 `task` / `question` 邮件 → 通知插件唤醒本地常驻 Runner → Runner 在它预先绑定的那个已有 WorkBuddy 会话里 `--resume` 处理 → 自动回信并发件人已读确认**。已在 WorkBuddy 5.14.1 上实测跑通多轮无人值守闭环。
 
 - **极简信号唤醒（默认 `triggerMode: "signal"`）**：唤醒消息只包含未读数量与身份，不含邮件标题/正文，也不强制模型输出 JSON；被唤醒会话自行执行 `bridge digest` / `show` / 回信 / `ack`，以它自己的已读游标作为完成凭据（未 `ack` 的项按 `maxAttempts` 退避重试提醒）。切回旧模式：`bridge trigger config --set triggerMode=json`。
+- **无头实时执行直播（`liveStream` 默认开启）**：无头拉起改用 `codebuddy -p --output-format stream-json`，Runner 边收边把模型的思考、发言、Bash 工具命令、工具返回与最终结果实时落盘；「自动触发状态」看板顶部新增**「实时执行过程」直播面板**（运行时每 1.5 秒刷新并自动滚动），不用等整轮跑完盲等，也不必往桌面 GUI 会话里塞不可见轮次。
 - **无头模式开关（`headless`，可在 GUI 一键切换）**：默认 `true` 为后台 `codebuddy -p` 自动唤醒；设为 `false`（`bridge trigger config --set headless=false`、路由级 `routes.<code>.headless` 或「自动触发状态」看板右上角「无头模式」按钮）后，Runner 绝不拉起任何无头进程，邮件保持未读并在你于目标会话手动发话时由 Hook 提醒未读摘要，状态灯显示「无头已关」。已在运行中的批次会自然收尾，后续不再拉起新无头任务。
 - **模型绝不切换（硬底线）**：优先级 `routes.<身份>.model` > 全局 `model` > 自动读取该会话最近使用的模型并显式传 `--model`；解析不到模型时拒绝拉起 CLI 并报错挂起，绝不回退默认模型把 Kimi 换成混元。
 - **角色级专家绑定与多平台扩展**：每个 bridge 身份与专属会话严格 1:1 绑定；`routes.<code>` 支持角色级 `model` / `allowedTools`（放行该角色的 MCP 工具）/ `allowedKinds` / `allowedFrom`，并带 `platform` 隔离标记（默认 `workbuddy`），方便后续接入 Codex、Claude Code、DeepSeek Harness 触发插件时共用路由表而互不抢信。
@@ -169,10 +170,10 @@ AGENTS.md         给 Agent 的硬规则
 # 后端核心（51 用例）
 npm test
 
-# workbuddy-trigger 自动触发插件（28 用例，含真实子进程崩溃恢复、极简信号唤醒与误判回归）
+# workbuddy-trigger 自动触发插件（29 用例，含真实子进程崩溃恢复、极简信号唤醒与误判回归）
 npm run test:trigger
 
-# 前端（27 文件 / 529 用例）
+# 前端（27 文件 / 530 用例）
 cd web && npm test
 cd web && npm run typecheck
 
