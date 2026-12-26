@@ -4,7 +4,7 @@
   <a href="https://github.com/pycant/agent-bridge/releases"><img alt="release" src="https://img.shields.io/github/v/release/pycant/agent-bridge?label=release"></a>
   <img alt="license" src="https://img.shields.io/badge/license-MIT-blue">
   <img alt="node" src="https://img.shields.io/badge/node-%E2%89%A5%2020-339933">
-  <img alt="tests" src="https://img.shields.io/badge/tests-70%20backend%20%2F%20498%20frontend-brightgreen">
+  <img alt="tests" src="https://img.shields.io/badge/tests-71%20backend%20%2F%20498%20frontend-brightgreen">
 </p>
 
 [简体中文](README.md) | **English**
@@ -107,6 +107,11 @@ node examples/plugins/workbuddy-trigger/cli.mjs routes
 node examples/plugins/workbuddy-trigger/cli.mjs bind workbuddy <sessionId>
 node examples/plugins/workbuddy-trigger/cli.mjs start --detach --dir ./data
 node examples/plugins/workbuddy-trigger/cli.mjs status --dir ./data
+
+# Day-to-day management is built into the main bridge CLI (via npm link):
+bridge trigger status --json   # JSON status for scripts / Deepseek Harness
+bridge trigger watch           # live terminal dashboard
+bridge trigger retry --all-failed
 ```
 
 > Requires the source checkout's `bin/bridge.mjs` entry (imported directly by the Runner for bridge core API). When using the installer layout or standalone zip, set `AGENT_BRIDGE_ROOT` to an `agent-bridge` source checkout. Full guide (Chinese): [`examples/plugins/workbuddy-trigger/README.md`](examples/plugins/workbuddy-trigger/README.md).
@@ -158,7 +163,7 @@ AGENTS.md         Hard rules for agents
 # Backend core (48 tests)
 npm test
 
-# workbuddy-trigger auto-trigger plugin (22 tests, incl. real subprocess kill -9 recovery)
+# workbuddy-trigger auto-trigger plugin (23 tests, incl. real subprocess kill -9 recovery)
 npm run test:trigger
 
 # Frontend (21 files / 498 tests)

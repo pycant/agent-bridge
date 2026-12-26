@@ -117,10 +117,26 @@ node $cli install-startup --dir H:\agent-bridge\data
    - **点击状态灯**会打开 `自动触发状态` 详情标签页（也可通过 `appStore.openView('workbuddy-trigger')` 打开）：展示角色与绑定会话卡片、模型跟随/固定信息、最近投递表格（状态、模型、耗时、错误详情展开），每条记录可一键跳转到「原邮件」或「回信」阅读全文。
    - 对应 HTTP 接口：`GET /api/workbuddy-trigger/status`（Bridge 服务转发/聚合磁盘台账与 Runner 实时状态，Runner 离线时也能查看历史）。
 2. **Runner 原生接口**：`GET http://127.0.0.1:47831/status` 返回同结构的 JSON 快照。
-3. **CLI 反馈**：
-   - `node cli.mjs status [--dir <dir>]`：人类可读的状态摘要（角色当前阶段、模型模式、最近 12 条邮件的状态/耗时/模型/回信编号）。
-   - `node cli.mjs status --json`：纯 JSON 输出，供 Deepseek Harness 或其他脚本轮询解析。
-   - `node cli.mjs watch [--interval 2000]`：终端实时仪表盘（默认每 2 秒清屏刷新，Ctrl+C 退出）；`watch --once` 只打印一次快照供管道使用。
+3. **CLI 反馈（已内置进主 `bridge` 命令，无需敲长路径）**：
+   - 主命令直接叫 **`bridge trigger <子命令>`**（数据目录自动继承 `bridge --dir` 或 `BRIDGE_DIR`；原 `node examples/plugins/workbuddy-trigger/cli.mjs <子命令>` 仍兼容可用）。
+   - `bridge trigger status [--full]`：人类可读状态摘要（角色阶段、模型模式、最近 12 条投递状态/耗时/模型）；加 `--full` 显示完整 conv id。
+   - `bridge trigger status --json`：纯 JSON 输出，供 Deepseek Harness 或其他脚本轮询解析。
+   - `bridge trigger watch [--interval 2000]`：终端实时仪表盘（默认每 2 秒清屏刷新，Ctrl+C 退出）；`watch --once` 只打印一次快照供管道使用。
+
+### GUI 与 CLI 必要功能对照（CLI 均可独立完成）
+
+| 功能 | Bridge GUI 操作 | 对应 CLI 命令 |
+|---|---|---|
+| 看会话是否被激活 / 邮件进度 | 底部状态灯 + `自动触发状态` 看板 | `bridge trigger status` / `bridge trigger watch`（机器读加 `--json`） |
+| 读来信 / 读回信正文 | 看板行内「原邮件」「回信」按钮 | `bridge show <4位短id>`（短 id 在 `bridge trigger status` 列表里，已实测支持） |
+| 绑定 / 解绑专家角色会话 | 编辑配置或重跑 bind（`config.json`） | `bridge trigger bind <角色> <sessionId> [--model ...] [--tools ...]`、`bridge trigger unbind <角色>`、`bridge trigger routes` |
+| 查看 / 修改触发配置（类型、模型、白名单等） | 编辑 `config.json` | `bridge trigger config` / `bridge trigger config --set allowedKinds=task,question,info`（可重复多个 `--set`） |
+| 失败任务重试 | 编辑台账重置（无界面按钮） | `bridge trigger retry <短id>` 或 `bridge trigger retry --all-failed`（CLI 独有，自动通知在线 Runner 立即拉起） |
+| 独立登录授权 | 跑登录脚本（无界面按钮） | `bridge trigger login`（自动弹浏览器 OAuth，完成后自动退出）/ `bridge trigger login --check` |
+| 启停后台调度器 | 手动启停脚本 | `bridge trigger start --detach` / `bridge trigger stop` |
+| 安装插件 / Hook / 开机自启 | 安装向导或脚本 | `bridge trigger install-plugin`、`install-hooks [--remove]`、`install-startup [--remove]` |
+| 收发 / 回复 / 确认邮件 | GUI 收件箱操作 | `bridge create / digest / show / ack / revise`（主 `bridge` 原有命令） |
+| 启用 / 停用本通知插件 | GUI Plugins 面板开关 | `bridge plugins enable workbuddy-trigger` / `bridge plugins disable workbuddy-trigger`（主 `bridge` 原有命令） |
 4. **WorkBuddy 桌面窗口内的即时感知（方案说明）**：WorkBuddy 桌面宿主为闭源 Electron 应用，外部插件无法直接往它的侧栏塞按钮。在不改宿主的前提下可选两种补充：① 开启 Windows 系统 Toast 通知（在 Runner 激活和回信完成时弹系统通知，需另加可选开关）；② 你在 WorkBuddy 里发话时 Hook 的精简提醒附带一句后台进度摘要。
 
 ## 常用运维与卸载

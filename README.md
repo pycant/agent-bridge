@@ -4,7 +4,7 @@
   <a href="https://github.com/pycant/agent-bridge/releases"><img alt="release" src="https://img.shields.io/github/v/release/pycant/agent-bridge?label=release"></a>
   <img alt="license" src="https://img.shields.io/badge/license-MIT-blue">
   <img alt="node" src="https://img.shields.io/badge/node-%E2%89%A5%2020-339933">
-  <img alt="tests" src="https://img.shields.io/badge/tests-70%20backend%20%2F%20498%20frontend-brightgreen">
+  <img alt="tests" src="https://img.shields.io/badge/tests-71%20backend%20%2F%20498%20frontend-brightgreen">
 </p>
 
 **简体中文** | [English](README.en.md)
@@ -106,7 +106,12 @@ node examples/plugins/workbuddy-trigger/cli.mjs install-hooks --dir ./data   # �
 node examples/plugins/workbuddy-trigger/cli.mjs routes                       # 查看最近观察到的会话
 node examples/plugins/workbuddy-trigger/cli.mjs bind workbuddy <sessionId>   # 绑定已有会话
 node examples/plugins/workbuddy-trigger/cli.mjs start --detach --dir ./data
-node examples/plugins/workbuddy-trigger/cli.mjs status --dir ./data
+
+# 日常管理已内置进主 bridge 命令（源码 npm link 后直接可用）：
+bridge trigger status          # 实时状态摘要（--json 供脚本读）
+bridge trigger watch           # 终端实时刷新面板
+bridge trigger retry --all-failed  # 一键重试失败项
+bridge trigger login           # 独立登录（也可直接用 bridge trigger 代替上面长路径）
 ```
 
 > 依赖 `bin/bridge.mjs` 源码入口（Runner 直接 import 其 core API）：从源码运行开箱即用；若用安装版布局或独立 zip，请设置 `AGENT_BRIDGE_ROOT` 指向 agent-bridge 源码仓库根目录。完整配置、凭证原理、测试与运维说明见插件 [`README.md`](examples/plugins/workbuddy-trigger/README.md)。
@@ -156,7 +161,7 @@ AGENTS.md         给 Agent 的硬规则
 # 后端核心（48 用例）
 npm test
 
-# workbuddy-trigger 自动触发插件（22 用例，含真实子进程崩溃恢复与误判回归）
+# workbuddy-trigger 自动触发插件（23 用例，含真实子进程崩溃恢复与误判回归）
 npm run test:trigger
 
 # 前端（21 文件 / 498 用例）

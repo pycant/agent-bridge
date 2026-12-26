@@ -1913,11 +1913,12 @@ const COMMAND_HELP = {
   mcp: 'mcp [--agent <X>]\n  Run the MCP server on stdio (19 tools; fixed --agent locks identity).',
   serve: 'serve [--host 127.0.0.1] [--port 4173] [--plugins-dir <dir>] [--no-ui]\n  Start the local Web GUI + JSON API on 127.0.0.1 (actor HUMAN; all writes go through core).',
   plugins: 'plugins list | validate <id|path> | scaffold <id> | enable <id> | disable <id>\n  Manage GUI plugins under <dataDir>/plugins (manifest rules: docs/gui/plugin-spec.md).',
+  trigger: 'trigger <status|watch|bind|unbind|routes|retry|config|login|start|stop> ...\n  Manage WorkBuddy auto-trigger roles, session bindings, live status/watch and failed retries.',
   gui: 'gui  (reserved)\n  Not implemented (exit 5); the Web GUI is started by: bridge serve.'
 };
 
 function usageAll() {
-  const order = ['help', 'init', 'register', 'retire', 'create', 'revise', 'delete', 'restore', 'digest', 'show', 'search', 'ack', 'diff', 'spec', 'request-perm', 'grant', 'revoke', 'decisions', 'heartbeat', 'status', 'log', 'export', 'watch', 'mcp', 'serve', 'plugins', 'gui'];
+  const order = ['help', 'init', 'register', 'retire', 'create', 'revise', 'delete', 'restore', 'digest', 'show', 'search', 'ack', 'diff', 'spec', 'request-perm', 'grant', 'revoke', 'decisions', 'heartbeat', 'status', 'log', 'export', 'watch', 'mcp', 'serve', 'plugins', 'trigger', 'gui'];
   const lines = ['agent-bridge — all commands (Node >=20)', ''];
   for (const k of order) {
     for (const l of COMMAND_HELP[k].split('\n')) lines.push(`  ${l}`);
@@ -2694,8 +2695,8 @@ export async function run(argv = process.argv.slice(2), opts = {}) {
         if (positionals.length > 1) throw new BridgeError('E_USAGE', `unexpected positional argument: ${positionals[1]}`);
       } else if (command === 'diff') {
         if (positionals.length !== 3) throw new BridgeError('E_USAGE', 'usage: bridge diff <conv> <verA> <verB>');
-      } else if (command === 'plugins') {
-        // `bridge plugins <subcommand> [arg]` — validated in runPlugins
+      } else if (command === 'plugins' || command === 'trigger') {
+        // `bridge plugins <subcommand> ...` / `bridge trigger <subcommand> ...`
       } else {
         throw new BridgeError('E_USAGE', `unexpected positional argument: ${positionals[0]}`);
       }
@@ -2711,6 +2712,25 @@ export async function run(argv = process.argv.slice(2), opts = {}) {
 
     if (command === 'gui') {
       throw new BridgeError('E_NOT_IMPLEMENTED', 'command "gui" is reserved but not implemented', { hint: 'use: bridge serve (the Web GUI is served by serve)' });
+    }
+
+    if (command === 'trigger') {
+      const dir = resolveDataDir(options);
+      if (!fs.existsSync(dir)) throw new BridgeError('E_DIR', `data dir not found: ${dir}`, { hint: `run bridge init --dir ${dir} first` });
+      ensureDataFiles(dir);
+      const argv = [...positionals];
+      for (const [k, v] of Object.entries(options)) {
+        for (const val of (Array.isArray(v) ? v : [v])) {
+          argv.push(`--${k}`);
+          if (val !== true) argv.push(String(val));
+        }
+      }
+      const mod = await import('../examples/plugins/workbuddy-trigger/cli.mjs');
+      try {
+        return await mod.mainCli(argv, { dataDir: dir, io, json });
+      } catch (e) {
+        throw new BridgeError('E_USAGE', String((e && e.message) || e));
+      }
     }
 
     if (command === 'plugins') {

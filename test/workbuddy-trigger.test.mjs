@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
-import { core, _internal } from '../bin/bridge.mjs';
+import { core, _internal, run as bridgeRun } from '../bin/bridge.mjs';
 import { validateManifest, listPlugins, setPluginEnabled } from '../bin/plugins.mjs';
 import { TriggerRunner } from '../examples/plugins/workbuddy-trigger/src/runner.mjs';
 import {
@@ -986,4 +986,67 @@ test('反馈面板与状态接口：Runner /status、Bridge /api/workbuddy-trigg
   const { buildTriggerStatus } = await import('../examples/plugins/workbuddy-trigger/src/status.mjs');
   const offSt = await buildTriggerStatus(dataDir, { probeHealth: false });
   assert.equal(offSt.routes[0].phase, 'offline');
+});
+
+test('bridge trigger 集成进主 CLI：bind/config/retry/status --json/watch --once/help 通过 run() 注入 io 全部走通', async (t) => {
+  const dataDir = setupBridge();
+  const call = async (args, opts = {}) => {
+    let stdout = '';
+    let stderr = '';
+    const fullArgs = args.includes('--dir') ? args : [...args, '--dir', dataDir];
+    const r = await bridgeRun(fullArgs, { ...opts, stdout: (s) => { stdout += String(s); }, stderr: (s) => { stderr += String(s); } });
+    return { code: r.code, ok: r.ok, stdout, stderr, data: r.data };
+  };
+
+  // 1) help topic & --help flag
+  const h1 = await call(['help', 'trigger']);
+  assert.equal(h1.code, 0);
+  assert.match(h1.stdout, /trigger <status\|watch\|/);
+  const hall = await call(['help', '--all']);
+  assert.match(hall.stdout, /trigger <status/);
+
+  // 2) bind with role options
+  core.coreRegister(dataDir, { code: 'wb-role-test', name: 'Role', role: 'expert', platform: 'workbuddy' });
+  const b = await call(['trigger', 'bind', 'wb-role-test', 'sess-trig-cli-01', '--model', 'kimi-k3.2-flash', '--tools', 'Bash,mcp__x__run', '--label', '测试角色']);
+  assert.equal(b.code, 0, b.stderr);
+  assert.match(b.stdout, /已绑定/);
+  const cfgAfterBind = loadConfig(stateDirFor(dataDir));
+  assert.equal(cfgAfterBind.routes['wb-role-test'].model, 'kimi-k3.2-flash');
+  assert.equal(cfgAfterBind.routes['wb-role-test'].allowedTools, 'Bash,mcp__x__run');
+
+  // 3) config --set with repeated --set options (array preservation)
+  const cRes = await call(['trigger', 'config', '--set', 'allowedKinds=task,question,info', '--set', 'model=follow']);
+  assert.equal(cRes.code, 0, cRes.stderr);
+  const cfgAfterSet = loadConfig(stateDirFor(dataDir));
+  assert.deepEqual(cfgAfterSet.allowedKinds, ['task', 'question', 'info']);
+  assert.equal(cfgAfterSet.model, null);
+
+  // 4) retry failed items (by short id and --all-failed)
+  const mail = mkMail(dataDir, { subject: '需要重试的失败信' });
+  const lf = ledgerFile(stateDirFor(dataDir));
+  const seed = readJsonSafe(lf, { items: {} });
+  seed.items[`workbuddy:${mail.conv}@v1`] = {
+    key: `workbuddy:${mail.conv}@v1`, agent: 'workbuddy', conv: mail.conv, ver: 1, sessionId: 'sess-trig-cli-01',
+    kind: 'task', from: 'sender', subject: mail.subject, status: 'failed', attempts: 3, lastError: 'previous failure', updatedAt: Date.now(),
+  };
+  atomicWriteJson(lf, seed);
+  const rById = await call(['trigger', 'retry', mail.conv.slice(-4)]);
+  assert.equal(rById.code, 0, rById.stderr);
+  assert.equal(getLedger(dataDir)[`workbuddy:${mail.conv}@v1`].status, 'pending');
+  assert.equal(getLedger(dataDir)[`workbuddy:${mail.conv}@v1`].attempts, 0);
+
+  // nothing left failed -> --all-failed returns usage error code 1
+  const rNone = await call(['trigger', 'retry', '--all-failed']);
+  assert.equal(rNone.code, 1);
+  assert.match(rNone.stderr, /E_USAGE/);
+
+  // 5) status --json parses cleanly and watch --once works via run() io
+  const stJson = await call(['trigger', 'status', '--json']);
+  assert.equal(stJson.code, 0, stJson.stderr);
+  const parsed = JSON.parse(stJson.stdout);
+  assert.ok(parsed.routes.length >= 1 && Array.isArray(parsed.items));
+
+  const w = await call(['trigger', 'watch', '--once']);
+  assert.equal(w.code, 0, w.stderr);
+  assert.match(w.stdout, /角色与会话状态/);
 });
