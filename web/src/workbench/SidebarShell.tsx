@@ -20,10 +20,13 @@ import {
 } from '../core/appStore';
 import { useLocale, type I18nKey } from '../i18n/i18n';
 import { SidebarContent } from '../features/sidebar';
+import { PluginRailPanel } from './PluginRailPanel';
+import { useLeftPluginPanelKey } from './leftPluginPanelStore';
 
 export function SidebarShell() {
   const state = useAppStore();
   const { t } = useLocale();
+  const pluginViewKey = useLeftPluginPanelKey();
   const { visible, section, width } = state.sidebar;
   const [dragWidth, setDragWidth] = useState<number | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -77,9 +80,9 @@ export function SidebarShell() {
       <aside
         className={`sidebar${visible ? '' : ' hidden'}`}
         style={{ width: styleWidth }}
-        aria-label={t(`sidebar.${section}` as I18nKey)}
+        aria-label={pluginViewKey ? undefined : t(`sidebar.${section}` as I18nKey)}
       >
-        <SidebarContent section={section} />
+        {pluginViewKey ? <PluginRailPanel viewKey={pluginViewKey} /> : <SidebarContent section={section} />}
       </aside>
       {visible ? (
         <div

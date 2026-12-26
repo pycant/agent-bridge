@@ -1,7 +1,8 @@
 /**
- * Tests for the right-side plugin Activity Bar + Secondary Side Bar dock:
- * rail item filtering (plugins with views vs pure notifier / disabled), icons,
- * toggle/switch/collapse behaviour, "open in editor tab" action and store persistence.
+ * Tests for plugin feature icons in the LEFT Activity Bar + left sidebar panel:
+ * icon filtering, active highlight, opening plugin view inside `.sidebar`
+ * without creating editor tabs, collapse on second click, switch on built-in icon,
+ * and "open in editor tab" action.
  */
 
 import { act, type ReactNode } from 'react';
@@ -10,22 +11,17 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { setMockMode } from '../../api/client';
 import { resetMockState } from '../../api/mock';
 import type { PluginInfo } from '../../api/types';
-import { getAppState, resetAppStore } from '../../core/appStore';
-import { clearViewRegistry, registerView, registerViewPattern, resolveView } from '../../core/registry';
+import { actions, getAppState, resetAppStore } from '../../core/appStore';
+import { clearViewRegistry, registerView, registerViewPattern } from '../../core/registry';
 import { setLocale } from '../../i18n/i18n';
 import { refreshPlugins, resetPluginsStore } from '../../plugins/pluginsStore';
-import { RightDock } from '../RightDock';
-import { buildRightRailItems } from '../rightDockModel';
+import { ActivityBar } from '../ActivityBar';
+import { SidebarShell } from '../SidebarShell';
+import { buildPluginRailItems } from '../pluginRailModel';
 import {
-  MAX_RIGHT_DOCK_WIDTH,
-  MIN_RIGHT_DOCK_WIDTH,
-  closeRightDock,
-  getRightDockState,
-  openRightDock,
-  resetRightDockStore,
-  setRightDockWidth,
-  toggleRightDock,
-} from '../rightDockStore';
+  getLeftPluginPanelKey,
+  resetLeftPluginPanel,
+} from '../leftPluginPanelStore';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -72,7 +68,7 @@ beforeEach(() => {
   resetMockState();
   resetAppStore({ clearStorage: true });
   resetPluginsStore();
-  resetRightDockStore();
+  resetLeftPluginPanel();
   setMockMode(true);
   clearViewRegistry();
   registerViewPattern('plugin:', (key) => ({ key, title: key, icon: 'plug', render: StubView }));
@@ -86,8 +82,8 @@ afterEach(async () => {
   container = null;
 });
 
-describe('buildRightRailItems', () => {
-  it('includes healthy plugin views + resolvable native views, and skips notifier/disabled/broken plugins', () => {
+describe('buildPluginRailItems', () => {
+  it('includes healthy plugin views + resolvable native views, skipping notifier/disabled/broken', () => {
     const plugins = [
       fakePlugin({ id: 'decision-queue', icon: 'details', views: [{ key: 'decisions', title: 'Decision queue', icon: 'details' }] }),
       fakePlugin({ id: 'heatmap-p', icon: 'graph', views: [{ key: 'heat', title: 'Heat', icon: 'graph' }] }),
@@ -96,7 +92,7 @@ describe('buildRightRailItems', () => {
       fakePlugin({ id: 'pure-notify', kind: 'notifier', views: [] }),
       fakePlugin({ id: 'odd-icon', icon: 'weird-custom-name', views: [{ key: 'z', title: 'z', icon: 'also-weird' }] }),
     ];
-    const items = buildRightRailItems(plugins);
+    const items = buildPluginRailItems(plugins);
     expect(items.map((i) => i.key)).toEqual([
       'plugin:decision-queue:decisions',
       'plugin:heatmap-p:heat',
@@ -104,63 +100,58 @@ describe('buildRightRailItems', () => {
       'workbuddy-trigger',
     ]);
     expect(items.map((i) => i.icon)).toEqual(['details', 'graph', 'plug', 'timeline']);
-    // native view only appears if registered
-    expect(buildRightRailItems([], () => null)).toEqual([]);
+    expect(buildPluginRailItems([], () => null)).toEqual([]);
   });
 });
 
-describe('rightDockStore', () => {
-  it('toggle/switch/collapse, clamps width and persists across module state', () => {
-    expect(getRightDockState()).toEqual({ activeKey: null, width: 360 });
-    openRightDock('a');
-    expect(getRightDockState().activeKey).toBe('a');
-    toggleRightDock('a');
-    expect(getRightDockState().activeKey).toBe(null);
-    toggleRightDock('b');
-    toggleRightDock('c');
-    expect(getRightDockState().activeKey).toBe('c');
-    setRightDockWidth(9000);
-    expect(getRightDockState().width).toBe(MAX_RIGHT_DOCK_WIDTH);
-    setRightDockWidth(10);
-    expect(getRightDockState().width).toBe(MIN_RIGHT_DOCK_WIDTH);
-    expect(JSON.parse(localStorage.getItem('bridge.rightDock.v1')!).activeKey).toBe('c');
-    closeRightDock();
-    expect(getRightDockState().activeKey).toBe(null);
-  });
-});
-
-describe('RightDock component', () => {
-  it('opens a plugin view inside the right panel without adding editor tabs, toggles and switches', async () => {
+describe('left ActivityBar plugin icons + left sidebar panel', () => {
+  it('shows plugin icons in the left ActivityBar and opens plugin views inside the left sidebar', async () => {
     await act(async () => { await refreshPlugins(); });
+    actions.setSection('inbox');
+    actions.setSidebarVisible(true);
     const beforeTabs = getAppState().groups.map((g) => g.tabs.length);
 
-    await mount(<RightDock />);
+    await mount(
+      <>
+        <ActivityBar onOpenSettings={() => {}} />
+        <SidebarShell />
+      </>,
+    );
+
     const key = 'plugin:decision-queue:decisions';
-    expect(container!.querySelector('[data-testid="right-dock"]')).toBeNull();
+    const btn = need(`ab-plugin-${key}`);
+    // icons live in the left ActivityBar
+    expect(btn.closest('.activity-bar')).toBeTruthy();
+    expect(container!.querySelector('.right-activity-bar')).toBeNull();
 
-    await click(need(`right-rail-btn-${key}`));
-    expect(need('right-dock-body').querySelector('[data-testid="stub-docked-view"]')!.getAttribute('data-vk')).toBe(key);
-    expect(need(`right-rail-btn-${key}`).getAttribute('aria-pressed')).toBe('true');
+    await click(btn);
+    expect(getLeftPluginPanelKey()).toBe(key);
+    expect(getAppState().sidebar.visible).toBe(true);
+    expect(btn.getAttribute('aria-pressed')).toBe('true');
+    // panel is rendered inside the left <aside class="sidebar">, not on the right
+    expect(need('left-plugin-panel').closest('aside.sidebar')).not.toBeNull();
+    expect(need('left-plugin-body').querySelector('[data-testid="stub-docked-view"]')!.getAttribute('data-vk')).toBe(key);
     expect(getAppState().groups.map((g) => g.tabs.length)).toEqual(beforeTabs); // editor tabs untouched
+    // built-in Inbox icon no longer highlighted while plugin container is shown
+    expect(container!.querySelector('.abtn[data-section="inbox"]')!.getAttribute('aria-pressed')).toBe('false');
 
-    // "open in editor tab" explicitly opens tab when asked
-    await click(need('right-dock-open-tab'));
+    // "在中间打开" opens the full editor tab on demand
+    await click(need('left-plugin-open-tab'));
     expect(getAppState().groups.some((g) => g.tabs.includes(key))).toBe(true);
 
-    // switching to another rail icon swaps panel content
-    const heatKey = 'plugin:agent-heatmap:heatmap';
-    await click(need(`right-rail-btn-${heatKey}`));
-    expect(need('right-dock-body').querySelector('[data-testid="stub-docked-view"]')!.getAttribute('data-vk')).toBe(heatKey);
+    // clicking active plugin icon collapses the left sidebar
+    await click(need(`ab-plugin-${key}`));
+    expect(getLeftPluginPanelKey()).toBe(null);
+    expect(getAppState().sidebar.visible).toBe(false);
 
-    // clicking active icon collapses panel
-    await click(need(`right-rail-btn-${heatKey}`));
-    expect(container!.querySelector('[data-testid="right-dock"]')).toBeNull();
-
-    // close button path
-    await click(need(`right-rail-btn-workbuddy-trigger`));
-    expect(need('right-dock-body').querySelector('[data-testid="stub-docked-view"]')!.getAttribute('data-vk')).toBe('workbuddy-trigger');
-    await click(need('right-dock-close'));
-    expect(container!.querySelector('[data-testid="right-dock"]')).toBeNull();
-    expect(resolveView('workbuddy-trigger')).not.toBeNull();
+    // re-open trigger plugin, then click built-in Agents icon → switches back to normal panel
+    await click(need('ab-plugin-workbuddy-trigger'));
+    expect(getAppState().sidebar.visible).toBe(true);
+    expect(getLeftPluginPanelKey()).toBe('workbuddy-trigger');
+    await click(container!.querySelector('.abtn[data-section="agents"]')!);
+    expect(getLeftPluginPanelKey()).toBe(null);
+    expect(getAppState().sidebar.section).toBe('agents');
+    expect(getAppState().sidebar.visible).toBe(true);
+    expect(container!.querySelector('[data-testid="left-plugin-panel"]')).toBeNull();
   });
 });

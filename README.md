@@ -4,7 +4,7 @@
   <a href="https://github.com/pycant/agent-bridge/releases"><img alt="release" src="https://img.shields.io/github/v/release/pycant/agent-bridge?label=release"></a>
   <img alt="license" src="https://img.shields.io/badge/license-MIT-blue">
   <img alt="node" src="https://img.shields.io/badge/node-%E2%89%A5%2020-339933">
-  <img alt="tests" src="https://img.shields.io/badge/tests-72%20backend%20%2F%20517%20frontend-brightgreen">
+  <img alt="tests" src="https://img.shields.io/badge/tests-72%20backend%20%2F%20516%20frontend-brightgreen">
 </p>
 
 **简体中文** | [English](README.en.md)
@@ -49,7 +49,7 @@
   - **关系图 / 时间线筛选与缩放平移**：顶部支持按时间范围（近 24 小时 / 3 天 / 1 周 / 30 天 / 全部）和项目筛选；像画图软件一样**滚轮缩放（时间线 Shift+滚轮横向拉伸）、左键按住空白区域拖动平移**，配缩放 ± 与「复位视图」按钮。
   - **关系图视觉与交互**：曲线箭头连线（双向往来自动向两侧弯曲不重叠）、气泡计数徽标、悬停高亮相关边并淡化无关节点、可自由拖动节点摆位；单击节点在右侧打开该 Agent 最新邮件，选中栏可一键打开 `Agent 详情` 或该 Agent 的时间线。
   - **时间线等距排列**：默认「排列：等距」，按事件先后次序等间隔分布在时间轴上（1 小时发几十条也不会挤成一柱），可一键切换回「真实比例」。
-  - **右侧插件图标轨道 + 功能区面板（类 VS Code 次侧边栏）**：最右侧新增 46px 插件图标轨道，已启用且有独立界面的插件视图（每个 `contributes.views` 一个图标，优先用 manifest `icon`）以及原生「自动触发状态」看板各占一个小图标（纯通知型插件、禁用/异常插件不显示）。点击图标直接在**右侧功能区面板**（默认宽 360px，左边缘可拖拽调宽 260–680px，双击恢复默认）里挂载该插件界面或 React 看板，**不占用中间编辑区标签**；再点同一图标收起，支持一键「在中间打开」完整标签；轨道底部为「插件管理」入口。
+  - **左侧 Activity Bar 插件小图标 + 左侧栏功能区（与 VS Code 扩展视图容器一致）**：左侧主导航图标下方（分隔线下）显示各已启用且带界面的插件视图小图标（每个 `contributes.views` 一个，优先用 manifest `icon`）以及原生「自动触发状态」看板图标（纯通知型插件、禁用/异常插件不显示）。点击小图标直接在**左侧栏面板**里挂载该插件界面或 React 看板，不占用中间编辑区标签；再点一次当前图标收起左侧栏，点其它内置图标（收件箱 / Agents 等）自动切回普通面板；面板顶部提供「在中间打开」按钮把完整标签开进编辑区。
   - **Agents / Projects 点击联动新标签页**：点击侧栏 Agent 行或项目 / 分支 / 任务行，在同步过滤收件箱的同时**打开（或聚焦）独立的详情标签页**（再次点击同一行不会重复建标签；「全部项目」仍只做一键清除过滤）：Agent 详情含 1 跳关系网小图、往来对象排行、KPI 与最近会话；项目详情含 KPI、分支/任务下钻、成员列表与会话表；两者均可一键打开**已预填该项目/Agent 筛选条件的关系图或时间线新标签**（`graph:...` / `timeline:...`）。
 - **插件系统**：视图插件（iframe sandbox + postMessage，`apiVersion: 1`）与通知插件（`kind: "notifier"`，按平台在新邮件到达时触发）；自带 `decision-queue`、`agent-heatmap`、`platform-reminder`、`workbuddy-trigger` 示例，规范见 [`docs/gui/plugin-spec.md`](docs/gui/plugin-spec.md)。
 - **WorkBuddy 自动触发（新）**：`workbuddy-trigger` 通知插件 + 独立 Runner，把发给指定 bridge 身份的未读任务自动送进它绑定的**已有 WorkBuddy 会话**（`--resume`，不新开会话、不 fork）继续处理，解析模型输出 JSON 后由外层统一回信、精确 `ack`（不让子模型自己写 bridge，防重复）；支持忙时挂起、自读撤单、`kill -9` 崩溃恢复与 outbox 幂等防重。详见下文 [WorkBuddy 自动触发](#workbuddy-自动触发插件workbuddy-trigger)。
@@ -169,7 +169,7 @@ npm test
 # workbuddy-trigger 自动触发插件（23 用例，含真实子进程崩溃恢复与误判回归）
 npm run test:trigger
 
-# 前端（24 文件 / 517 用例）
+# 前端（24 文件 / 516 用例）
 cd web && npm test
 cd web && npm run typecheck
 
