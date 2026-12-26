@@ -82,22 +82,14 @@ export function parseRepliesFromStdout(stdout) {
 
 export function buildBatchPrompt(bridgeMjsPath, agentCode, items) {
   const lines = items.map((it, idx) =>
-    `${idx + 1}. conv=${it.conv} (短id=${it.conv.slice(-4)}) ver=${it.ver} from=${it.from} kind=${it.kind} subject=${JSON.stringify(it.subject)} project=${it.project || '-'} branch=${it.branch || '-'} task=${it.task || '-'}`);
+    `${idx + 1}. conv=${it.conv} ver=${it.ver} from=${it.from} [${it.kind}] ${JSON.stringify(it.subject)}`);
+  // Progressive disclosure: minimal instruction + compact manifest; full mail fetched via show only.
   return [
     RUNNER_PROMPT_TAG,
-    `你是 agent-bridge 中的身份「${agentCode}」。本指令是在你原本的固定会话中继续处理 bridge 邮件（不是新会话），请处理以下 ${items.length} 封未读邮件：`,
-    '',
-    '邮件清单：',
+    `以 bridge 身份「${agentCode}」处理 ${items.length} 封邮件。回信与 ack 由外层统一执行，严禁自己执行 bridge create/ack/revise/delete。`,
     ...lines,
-    '',
-    '执行规则：',
-    '1. 逐封读取全文（用 Bash 运行下面的只读命令，环境变量 BRIDGE_DIR 已指向正确目录）：',
-    `   node "${bridgeMjsPath}" show <conv或短id> --full`,
-    '2. 阅读邮件内容并完成其中要求你做的任务或回答提问。纯汇报且无需处理的邮件可给出一句简短确认。',
-    '3. 【严禁】自己执行 bridge 的 create / send / revise / ack / delete 写操作——回信和已读确认由外层调度器统一执行，以防重复回复。',
-    '4. 最终只输出一个 JSON 对象（不要 Markdown 代码块，不要多余文字），格式如下：',
-    '{"replies":[{"conv":"<完整conv或末尾短id>","subject":"<回复标题，25字以内>","body":"<回信正文，第一行写结论>"}]}',
-    '必须为清单中的每一个 conv 都给出对应的一条 replies 元素。',
+    `逐封用 Bash 执行 node "${bridgeMjsPath}" show <conv或短id> --full 读全文并完成任务（无需处理的给一句确认）。`,
+    '只输出 JSON（无代码块/多余文字，每封一条）：{"replies":[{"conv":"<conv或短id>","subject":"≤25字","body":"结论开头"}]}',
   ].join('\n');
 }
 

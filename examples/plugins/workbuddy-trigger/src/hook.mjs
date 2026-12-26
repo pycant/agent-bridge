@@ -111,11 +111,12 @@ async function handle(input, opts) {
       return !inRun;
     });
     if (!unread.length) return '';
-    const lines = unread.slice(0, 10).map((u) => `- ${u.conv.slice(-4)} (${u.conv}) v${u.ver} [${u.kind}] ${u.from}: ${u.subject}`);
+    const lines = unread.slice(0, 5).map((u) => `- ${u.conv} v${u.ver} [${u.kind}] ${u.from}: ${u.subject}`);
+    if (unread.length > 5) lines.push(`…另 ${unread.length - 5} 封未列出，用 bridge digest --agent ${agentForSession} 查看`);
     const text = [
-      `【bridge 未读提醒】本会话绑定的 bridge 身份是「${agentForSession}」，当前有 ${unread.length} 封未读邮件（以下是自动触发器尚未完成的条目）：`,
+      `【bridge 未读·${agentForSession}】${unread.length} 封（渐进查看：先摘要，按需 show 展开）：`,
       ...lines,
-      `如需处理：用 Bash 执行 node "${path.join(opts.bridgeRoot, 'bin', 'bridge.mjs')}" show <conv> --full 读全文；回信请用 create --as ${agentForSession} --reply-to <原conv>（回信标题≤30字，正文第一行结论，并保留 --project/--branch/--task 与原文一致），处理完成后执行 bridge ack --agent ${agentForSession} --conv <conv> --ver <版本号> 写已读回执。`,
+      `读：node "${path.join(opts.bridgeRoot, 'bin', 'bridge.mjs')}" show <conv或短id> --full；处理完 ack --agent ${agentForSession} --conv <conv> --ver <版本>；回信规范见 bridge spec。`,
     ].join('\n');
     return JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: text } });
   }
