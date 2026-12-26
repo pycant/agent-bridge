@@ -8,7 +8,7 @@
  * icon again collapses the sidebar).
  */
 
-import { useEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { actions, useAppStore, type SidebarSection } from '../core/appStore';
 import { useViewRegistryVersion } from '../core/registry';
 import { useLocale, type I18nKey } from '../i18n/i18n';
@@ -26,6 +26,11 @@ import {
   useActivityOrder,
   type DropPlace,
 } from './activityOrder';
+import {
+  hidePluginIcon,
+  showPluginIcon,
+  useHiddenPluginIcons,
+} from './hiddenPluginIcons';
 
 const SECTIONS: { section: SidebarSection; icon: UiIconName; titleKey: I18nKey }[] = [
   { section: 'inbox', icon: 'inbox', titleKey: 'activity.inbox' },
@@ -99,6 +104,47 @@ export function ActivityBar({ onOpenSettings }: ActivityBarProps) {
   const [dragId, setDragId] = useState<string | null>(null);
   const [dropHint, setDropHint] = useState<{ id: string; place: DropPlace } | null>(null);
   const dragIdRef = useRef<string | null>(null);
+
+  // Right-click context menu (hide/show plugin icons, open in tab, reset order)
+  const hiddenList = useHiddenPluginIcons();
+  const [menu, setMenu] = useState<{ x: number; y: number; targetKey?: string } | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!menu) return;
+    const onDown = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenu(null);
+    };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenu(null); };
+    window.addEventListener('mousedown', onDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('mousedown', onDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [menu]);
+
+  const openContextMenu = (e: ReactMouseEvent, targetKey?: string) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const w = typeof window !== 'undefined' ? window.innerWidth : 1400;
+    const h = typeof window !== 'undefined' ? window.innerHeight : 900;
+    setMenu({ x: Math.max(8, Math.min(e.clientX, w - 236)), y: Math.max(8, Math.min(e.clientY, h - 340)), targetKey });
+  };
+
+  const hiddenSet = useMemo(() => new Set(hiddenList), [hiddenList]);
+  const visibleIds = useMemo(
+    () => orderedIds.filter((id) => {
+      const entry = entries.map.get(id);
+      // built-in icons are never hidden via the plugin icon menu
+      return !(entry?.kind === 'plugin' && hiddenSet.has(id));
+    }),
+    [orderedIds, hiddenSet, entries],
+  );
+  const hiddenPluginItems = useMemo(
+    () => pluginItems.filter((it) => hiddenSet.has(it.key)),
+    [pluginItems, hiddenSet],
+  );
 
   const placeFromEvent = (e: ReactDragEvent<HTMLButtonElement>, id: string): DropPlace => {
     if (dropHint && dropHint.id === id) return dropHint.place;
@@ -174,9 +220,15 @@ export function ActivityBar({ onOpenSettings }: ActivityBarProps) {
 
   const dragHintText = locale.startsWith('zh') ? ' · 可拖动调整顺序' : ' · drag to reorder';
 
+  const zh = locale.startsWith('zh');
+
   return (
-    <nav className="activity-bar" aria-label={t('activity.label')}>
-      {orderedIds.map((id) => {
+    <nav className="activity-bar" aria-label={t('activity.label')} onContextMenu={(e) => {
+      // right-click on blank rail space / spacer opens the general menu
+      if ((e.target as Element).closest('button')) return;
+      openContextMenu(e);
+    }}>
+      {visibleIds.map((id) => {
         const entry = entries.map.get(id);
         if (!entry) return null;
         const isDragging = dragId === id;
@@ -205,6 +257,7 @@ export function ActivityBar({ onOpenSettings }: ActivityBarProps) {
               aria-label={entry.label}
               aria-pressed={active}
               onClick={() => onSectionClick(s.section)}
+              onContextMenu={openContextMenu}
               {...sharedDragProps}
             >
               {entry.icon}
@@ -225,6 +278,7 @@ export function ActivityBar({ onOpenSettings }: ActivityBarProps) {
             aria-label={entry.label}
             aria-pressed={active}
             onClick={() => onPluginClick(id)}
+            onContextMenu={(e) => openContextMenu(e, id)}
             {...sharedDragProps}
           >
             {entry.icon}
@@ -243,6 +297,62 @@ export function ActivityBar({ onOpenSettings }: ActivityBarProps) {
       >
         <UiIcon name="gear" />
       </button>
+
+      {menu ? (
+        <div ref={menuRef} className="activity-ctx-menu" style={{ left: menu.x, top: menu.y }} data-testid="activity-context-menu" role="menu">
+          {menu.targetKey ? (
+            <>
+              <button
+                type="button"
+                className="activity-ctx-item"
+                data-testid="activity-menu-hide"
+                role="menuitem"
+                onClick={() => { hidePluginIcon(menu.targetKey!); setMenu(null); }}
+              >
+                {zh ? '在侧边栏隐藏' : 'Hide from activity bar'}
+              </button>
+              <button
+                type="button"
+                className="activity-ctx-item"
+                data-testid="activity-menu-open-tab"
+                role="menuitem"
+                onClick={() => { actions.openView(menu.targetKey!); setMenu(null); }}
+              >
+                {zh ? '在中间标签页打开' : 'Open in editor tab'}
+              </button>
+              <div className="activity-ctx-sep" role="separator" />
+            </>
+          ) : null}
+          <button
+            type="button"
+            className="activity-ctx-item"
+            data-testid="activity-menu-reset-order"
+            role="menuitem"
+            onClick={() => { setActivityOrder([]); setMenu(null); }}
+          >
+            {zh ? '重置图标顺序' : 'Reset icon order'}
+          </button>
+          {hiddenPluginItems.length > 0 ? (
+            <>
+              <div className="activity-ctx-sep" role="separator" />
+              <div className="activity-ctx-group">{zh ? '已隐藏的图标（点击恢复）' : 'Hidden icons (click to restore)'}</div>
+              {hiddenPluginItems.map((it) => (
+                <button
+                  key={it.key}
+                  type="button"
+                  className="activity-ctx-item"
+                  data-testid={`activity-menu-restore-${it.key}`}
+                  role="menuitem"
+                  onClick={() => { showPluginIcon(it.key); setMenu(null); }}
+                >
+                  <span className="act-icon"><ViewIcon name={it.icon} /></span>
+                  <span className="act-label">{it.title}</span>
+                </button>
+              ))}
+            </>
+          ) : null}
+        </div>
+      ) : null}
     </nav>
   );
 }

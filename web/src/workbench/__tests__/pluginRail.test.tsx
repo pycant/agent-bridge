@@ -23,6 +23,7 @@ import {
   resetLeftPluginPanel,
 } from '../leftPluginPanelStore';
 import { applyActivityOrder, moveItemInOrder, resetActivityOrder } from '../activityOrder';
+import { __resetHiddenForTests, getHiddenPluginIcons } from '../hiddenPluginIcons';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -71,6 +72,7 @@ beforeEach(() => {
   resetPluginsStore();
   resetLeftPluginPanel();
   resetActivityOrder();
+  __resetHiddenForTests();
   setMockMode(true);
   clearViewRegistry();
   registerViewPattern('plugin:', (key) => ({ key, title: key, icon: 'plug', render: StubView }));
@@ -216,5 +218,61 @@ describe('ActivityBar icon drag-and-drop reorder (mixed built-in + plugin icons)
     container = null;
     await mount(<ActivityBar onOpenSettings={() => {}} />);
     expect(idsNow()).toEqual(idsNow().length ? saved : []);
+  });
+});
+
+describe('ActivityBar right-click context menu (hide / restore plugin icons)', () => {
+  async function rightClick(el: Element) {
+    await act(async () => { el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })); });
+    await act(async () => { await new Promise<void>((r) => setTimeout(r, 0)); });
+  }
+
+  it('right-click plugin icon → Hide removes it from the rail and persists; right-click another icon → restore brings it back', async () => {
+    await act(async () => { await refreshPlugins(); });
+    await mount(<ActivityBar onOpenSettings={() => {}} />);
+
+    const key = 'plugin:agent-heatmap:heatmap';
+    expect(need(`ab-plugin-${key}`)).toBeTruthy();
+
+    await rightClick(need(`ab-plugin-${key}`));
+    expect(need('activity-context-menu')).toBeTruthy();
+    expect(need('activity-menu-hide').textContent).toContain('Hide');
+
+    await click(need('activity-menu-hide'));
+    expect(container!.querySelector(`[data-testid="ab-plugin-${key}"]`)).toBeNull();
+    expect(getHiddenPluginIcons()).toEqual([key]);
+    expect(JSON.parse(localStorage.getItem('bridge.hiddenPluginIcons.v1')!)).toEqual([key]);
+    // built-in icons untouched
+    expect(container!.querySelectorAll('.activity-bar .abtn[data-section]').length).toBe(6);
+
+    // remount keeps icon hidden
+    await act(async () => { root!.unmount(); });
+    root = null; container!.remove(); container = null;
+    await mount(<ActivityBar onOpenSettings={() => {}} />);
+    expect(container!.querySelector(`[data-testid="ab-plugin-${key}"]`)).toBeNull();
+
+    // right-click a built-in icon: no Hide option for built-ins, but hidden list offers restore
+    const agentsBtn = container!.querySelector('[data-activity-id="agents"]')!;
+    await rightClick(agentsBtn);
+    expect(container!.querySelector('[data-testid="activity-menu-hide"]')).toBeNull();
+    await click(need(`activity-menu-restore-${key}`));
+    expect(need(`ab-plugin-${key}`)).toBeTruthy();
+    expect(getHiddenPluginIcons()).toEqual([]);
+  });
+
+  it('Escape or outside mousedown closes menu without hiding anything; hide option also offers open-in-tab', async () => {
+    await act(async () => { await refreshPlugins(); });
+    await mount(<ActivityBar onOpenSettings={() => {}} />);
+    const key = 'plugin:decision-queue:decisions';
+
+    await rightClick(need(`ab-plugin-${key}`));
+    await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); });
+    expect(container!.querySelector('[data-testid="activity-context-menu"]')).toBeNull();
+    expect(getHiddenPluginIcons()).toEqual([]);
+
+    await rightClick(need(`ab-plugin-${key}`));
+    await click(need('activity-menu-open-tab'));
+    expect(getAppState().groups.some((g) => g.tabs.includes(key))).toBe(true);
+    expect(getHiddenPluginIcons()).toEqual([]);
   });
 });
