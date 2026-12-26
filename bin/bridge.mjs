@@ -1419,8 +1419,6 @@ function formatShow(r) {
     const nextFlag = r.end === WINDOW_SIZE ? ' (or --next)' : '';
     const prevHint = r.prevVer ? ` | old ver: --ver ${r.prevVer}` : '';
     lines.push(`-- next ${r.remaining} chars: bridge show ${r.conv} --range ${r.next.from}-${r.next.to}${nextFlag} | --full${prevHint}`);
-    const ov = Math.min(WINDOW_OVERLAP, r.end);
-    lines.push(`[未完 · 还剩 ${r.remaining} 字] 省 token 分段续读：bridge show ${r.conv} --from ${r.end}（从第 ${r.end} 字往后读 ${WINDOW_SIZE} 字，自动向前重叠 ${ov} 字衔接上下文；也可 --range ${r.end}-${r.end + WINDOW_SIZE} 精确定位）`);
   } else {
     lines.push(`-- end of text (${r.total} chars)${r.prevVer ? ` | old ver: --ver ${r.prevVer}` : ''}`);
   }

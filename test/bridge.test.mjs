@@ -990,5 +990,5 @@ test('session-bound identity guard: BRIDGE_BOUND_AGENT rejects writes as another
 
   const okRead = spawnSync(process.execPath, [BIN, 'show', conv, '--full', '--dir', d], { encoding: 'utf8', env: { ...process.env, ...boundEnv } });
   assert.equal(okRead.status, 0, '只读命令不受绑定身份限制');
-  assert.match(okRead.stdout, /续读|bridge show|-- end of text/);
+  assert.match(okRead.stdout, /-- (next \d+ chars:|end of text)/);
 });
