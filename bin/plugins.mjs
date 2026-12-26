@@ -451,6 +451,7 @@ function summarizeEntry(raw, { id, status, errors, enabled }) {
     settings,
     commands
   };
+  if (typeof raw.icon === 'string' && raw.icon.trim()) entry.icon = raw.icon.trim();
   if (errors && errors.length) {
     entry.error = errors.map((e) => `${e.field}: ${e.message}`).join('; ');
     entry.errors = errors;

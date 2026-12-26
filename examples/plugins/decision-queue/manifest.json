@@ -6,15 +6,18 @@
   "description": "Open HUMAN decision_request conversations as actionable cards.",
   "author": "local",
   "main": "index.html",
-  "icon": "plug",
-  "permissions": ["open-mail", "ack"],
+  "icon": "details",
+  "permissions": [
+    "open-mail",
+    "ack"
+  ],
   "contributes": {
     "views": [
       {
         "key": "decisions",
         "title": "Decision queue",
         "description": "Open HUMAN decision requests",
-        "icon": "plug"
+        "icon": "details"
       }
     ],
     "settings": [

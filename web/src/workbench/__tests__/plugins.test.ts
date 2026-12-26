@@ -69,7 +69,7 @@ describe('registerPluginViews', () => {
     const entry = resolveView('plugin:decision-queue:decisions');
     expect(entry?.title).toBe('Decision queue');
     expect(entry?.kind).toBe('plugin');
-    expect(entry?.icon).toBe('plug');
+    expect(entry?.icon).toBe('details'); // from manifest contributes.views[].icon
     expect(entry?.description).toBe('Open HUMAN decision requests');
 
     const heat = resolveView('plugin:agent-heatmap:heatmap');

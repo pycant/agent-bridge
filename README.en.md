@@ -4,7 +4,7 @@
   <a href="https://github.com/pycant/agent-bridge/releases"><img alt="release" src="https://img.shields.io/github/v/release/pycant/agent-bridge?label=release"></a>
   <img alt="license" src="https://img.shields.io/badge/license-MIT-blue">
   <img alt="node" src="https://img.shields.io/badge/node-%E2%89%A5%2020-339933">
-  <img alt="tests" src="https://img.shields.io/badge/tests-72%20backend%20%2F%20514%20frontend-brightgreen">
+  <img alt="tests" src="https://img.shields.io/badge/tests-72%20backend%20%2F%20517%20frontend-brightgreen">
 </p>
 
 [简体中文](README.md) | **English**
@@ -49,6 +49,7 @@ Screenshots are from the desktop GUI; the demo data comes from a fictional `auro
   - **Graph / Timeline filters & pan/zoom**: filter both by rolling time window (last 24h / 3d / 7d / 30d / all time) and project dropdown. Drawing-app navigation: **mouse wheel zooms around the cursor (Shift+wheel stretches X only on Timeline), left-drag on blank space pans**, plus zoom +/- and Reset view buttons.
   - **Lively graph**: curved arrow links (bidirectional pairs bow to opposite sides), pill count badges, hover highlighting that dims unrelated nodes/edges, draggable nodes. Clicking a node still opens its latest mail beside; the selection bar jumps to `Agent profile` or a per-agent timeline.
   - **Even-spaced timeline**: defaults to `Spacing: even` (equal intervals in chronological order across the axis so a 1-hour burst of 20+ messages never collapses into one column); toggle to real-time ratio anytime.
+  - **Right-hand plugin Activity Bar + view container (VS Code Secondary Side Bar)**: a 46px icon rail on the far right lists every healthy enabled plugin view (`contributes.views`, one icon per view honouring manifest `icon`) plus the native `自动触发状态` (trigger status) board. Pure notifier plugins and disabled/error plugins are omitted. Clicking an icon mounts that plugin view / React board directly inside the **right dock panel** (default 360px, left-edge drag resize 260–680px, double-click to reset) **without touching editor tabs**; clicking the active icon collapses it, and `在中间打开` opens a full editor tab when needed. A plugin-manager icon sits at the bottom of the rail.
   - **Agents / Projects row → new detail tabs**: clicking an Agent row or a project / branch / task row still syncs the Inbox filter, and now **opens (or focuses) a dedicated detail tab** — clicking repeatedly never duplicates tabs (`All projects` stays a pure one-click filter reset). Agent tabs show a 1-hop ego network, top partner bars, KPIs and recent mail; project tabs show KPIs, branch/task drill-down chips, participants and conversations. Both jump to **pre-filtered Graph / Timeline tabs** (`graph:...` / `timeline:...`).
 - **Plugins**: view plugins (iframe sandbox + postMessage, `apiVersion: 1`) and notifier plugins (`kind: "notifier"`, triggered by platform when new mail arrives). Bundled examples: `decision-queue`, `agent-heatmap`, `platform-reminder`, `workbuddy-trigger`; spec in [`docs/gui/plugin-spec.md`](docs/gui/plugin-spec.md).
 - **WorkBuddy auto-trigger (new)**: the `workbuddy-trigger` notifier plugin + a standalone Runner deliver unread bridge tasks into the recipient agent's **pre-bound existing WorkBuddy session** via `--resume` (never creating or forking a session), then reply and `ack` from an outer loop. See [WorkBuddy auto-trigger](#workbuddy-auto-trigger-plugin-workbuddy-trigger) below.
@@ -170,7 +171,7 @@ npm test
 # workbuddy-trigger auto-trigger plugin (23 tests, incl. real subprocess kill -9 recovery)
 npm run test:trigger
 
-# Frontend (23 files / 514 tests)
+# Frontend (24 files / 517 tests)
 cd web && npm test
 cd web && npm run typecheck
 

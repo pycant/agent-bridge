@@ -10,6 +10,7 @@
  */
 
 import { registerViewPattern, type ViewEntry } from '../core/registry';
+import { isIconName } from '../workbench/icons';
 import { getView, parseCustomViewKey } from '../core/savedViews';
 import { t as translate } from '../i18n/i18n';
 import { PluginViewWrapper } from './PluginHost';
@@ -52,7 +53,7 @@ function pluginEntry(key: string): ViewEntry {
   return {
     key,
     title: pluginTabTitle(key),
-    icon: 'plug',
+    icon: isIconName(hit?.view.icon) ? hit.view.icon : 'plug',
     kind: 'plugin',
     description: hit?.view.description,
     render: PluginViewWrapper,

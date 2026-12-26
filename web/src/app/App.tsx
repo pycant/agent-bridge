@@ -23,6 +23,7 @@ import { refreshPlugins } from '../plugins/pluginsStore';
 import { TopBar } from '../workbench/TopBar';
 import { ActivityBar } from '../workbench/ActivityBar';
 import { SidebarShell } from '../workbench/SidebarShell';
+import { RightDock } from '../workbench/RightDock';
 import { EditorGroups } from '../workbench/EditorGroups';
 import { StatusBar } from '../workbench/StatusBar';
 import { ThemePopover } from '../workbench/ThemePopover';
@@ -161,6 +162,7 @@ export function App() {
         <ActivityBar onOpenSettings={() => openSettings()} />
         <SidebarShell />
         <EditorGroups />
+        <RightDock />
       </main>
       <StatusBar health={health} />
       {themeOpen ? <ThemePopover onClose={closeTheme} /> : null}

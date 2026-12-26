@@ -6,15 +6,17 @@
   "description": "Message density per agent over the last 12 days.",
   "author": "local",
   "main": "index.html",
-  "icon": "plug",
-  "permissions": ["storage"],
+  "icon": "graph",
+  "permissions": [
+    "storage"
+  ],
   "contributes": {
     "views": [
       {
         "key": "heatmap",
         "title": "Agent heatmap",
         "description": "Message density per agent over the last 12 days",
-        "icon": "plug"
+        "icon": "graph"
       }
     ],
     "settings": [
@@ -26,7 +28,11 @@
             "key": "days",
             "label": "Window (days)",
             "type": "select",
-            "options": [7, 12, 30],
+            "options": [
+              7,
+              12,
+              30
+            ],
             "default": 12
           }
         ]

@@ -55,3 +55,6 @@
   font: inherit; cursor: pointer; padding: 0 6px; height: 100%;
 }
 .sb-trigger-btn:hover { background: var(--panel2); }
+.wt-btn { white-space: nowrap; flex-shrink: 0; }
+.wt-header { flex-wrap: wrap; }
+.right-dock-mount .wt-view { padding: 14px 14px 22px; }
