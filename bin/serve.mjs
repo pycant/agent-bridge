@@ -11,7 +11,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { core, BridgeError, _internal } from './bridge.mjs';
 import { buildTriggerStatus } from '../examples/plugins/workbuddy-trigger/src/status.mjs';
-import { setRouteLabel } from '../examples/plugins/workbuddy-trigger/src/paths.mjs';
+import { setRouteLabel, setHeadless } from '../examples/plugins/workbuddy-trigger/src/paths.mjs';
 import {
   listPlugins, getPlugin, setPluginEnabled, readPluginState, writePluginState,
   assertPluginId, defaultPluginsDir, PLUGIN_ID_RE, PLUGIN_CSP, PLUGIN_MIME, unsafeRelativePath
@@ -576,6 +576,17 @@ async function handleApi(req, res, ctx, { method, u, pathname }) {
     return sendJson(res, 200, core.coreSnapshot(ctx.dataDir, { actor: 'HUMAN' }));
   }
   if (a === 'workbuddy-trigger') {
+    if (b === 'headless') {
+      requireMethod(method, ['POST']);
+      const body = await readJsonObject(req);
+      try {
+        if (body.agent !== undefined && body.agent !== null) setHeadless(ctx.dataDir, body.headless, String(body.agent));
+        else setHeadless(ctx.dataDir, body.headless);
+      } catch (e) {
+        throw new HttpError(400, 'E_VALIDATION', e instanceof Error ? e.message : String(e));
+      }
+      return sendJson(res, 200, await buildTriggerStatus(ctx.dataDir));
+    }
     if (b === 'route-label') {
       requireMethod(method, ['POST']);
       const body = await readJsonObject(req);

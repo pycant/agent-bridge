@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import { actions } from '../../core/appStore';
 import type { ViewProps } from '../../core/registry';
-import { renameRouteLabel } from './triggerStore';
+import { renameRouteLabel, setTriggerHeadless } from './triggerStore';
 
 export interface TriggerRouteRow {
   agent: string;
@@ -12,6 +12,7 @@ export interface TriggerRouteRow {
   cwd: string | null;
   phase: string;
   phaseLabel: string;
+  headless?: boolean;
   model: string | null;
   modelLabel: string;
   pendingCount: number;
@@ -41,6 +42,7 @@ export interface TriggerItemRow {
 export interface TriggerStatusResponse {
   ok: boolean;
   generatedAt: number;
+  headless?: boolean;
   runner: { online: boolean; pid: number | null; port: number; activeSessions: string[] };
   auth: { ok: boolean; code: string | null; reason: string | null; path: string };
   counts: Record<string, number>;
@@ -53,6 +55,7 @@ export function phaseColor(phase: string): string {
     case 'idle': return 'var(--ok)';
     case 'running': return 'var(--blue)';
     case 'human-busy': return 'var(--warn)';
+    case 'hook-only': return 'var(--muted)';
     case 'offline': return 'var(--muted)';
     default: return 'var(--faint)';
   }
@@ -94,6 +97,20 @@ export function WorkbuddyTriggerView(_props: ViewProps) {
   const [renaming, setRenaming] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
   const [renameBusy, setRenameBusy] = useState(false);
+  const [headlessBusy, setHeadlessBusy] = useState(false);
+
+  const toggleHeadless = async (next: boolean) => {
+    setHeadlessBusy(true);
+    try {
+      await setTriggerHeadless(next);
+      await load();
+      actions.setToast(next ? '已开启无头自动唤醒（收到邮件后台拉起会话）' : '已关闭无头模式：不再后台拉起，发话时由 Hook 提醒未读', 'ok');
+    } catch (e) {
+      actions.setToast(`切换失败：${e instanceof Error ? e.message : String(e)}`, 'error');
+    } finally {
+      setHeadlessBusy(false);
+    }
+  };
 
   const submitRename = async (agent: string) => {
     setRenameBusy(true);
@@ -134,7 +151,19 @@ export function WorkbuddyTriggerView(_props: ViewProps) {
           <h2 className="wt-title">WorkBuddy 自动触发 · 实时状态</h2>
           <div className="wt-sub">每 3 秒自动刷新。显示后台 Runner 是否在线、目标会话是否被激活、每封邮件的回信与已读进度。</div>
         </div>
-        <button type="button" className="wt-btn" onClick={() => void load()}>立即刷新</button>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <button
+            type="button"
+            className="wt-btn"
+            data-testid="wt-headless-toggle"
+            disabled={headlessBusy}
+            title="无头模式：开启时后台 codebuddy -p 自动唤醒绑定会话；关闭时不拉起任何无头进程，仅在你于该会话发话时由 Hook 提醒未读邮件"
+            onClick={() => void toggleHeadless(!(data?.headless !== false))}
+          >
+            {data?.headless !== false ? '无头模式：开（点击关闭）' : '无头模式：关（点击开启）'}
+          </button>
+          <button type="button" className="wt-btn" onClick={() => void load()}>立即刷新</button>
+        </div>
       </div>
 
       {err ? <div className="wt-banner wt-banner-err">读取状态失败：{err}</div> : null}
@@ -215,6 +244,7 @@ export function WorkbuddyTriggerView(_props: ViewProps) {
                 </div>
                 <div className="wt-kv"><span>会话</span><code>{r.sessionId || '-'}</code></div>
                 <div className="wt-kv"><span>目录</span><code className="wt-ellipsis" title={r.cwd || ''}>{r.cwd || '-'}</code></div>
+                <div className="wt-kv"><span>无头唤醒</span><span>{r.headless !== false ? '开启（后台自动拉起）' : '关闭（仅发话时 Hook 提醒）'}</span></div>
                 <div className="wt-kv"><span>模型</span><span>{r.modelLabel}</span></div>
                 <div className="wt-kv"><span>队列</span><span>待处理 {r.pendingCount} · 失败挂起 {r.failedCount}</span></div>
               </div>

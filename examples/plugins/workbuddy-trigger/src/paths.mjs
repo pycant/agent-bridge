@@ -35,6 +35,10 @@ export const DEFAULTS = Object.freeze({
   // reads, replies and acks via bridge itself (no mail context echoed into prompt, no JSON reply contract).
   // 'json': legacy mode where outer Runner prompts a manifest, parses {"replies":[...]} and sends/acks for it.
   triggerMode: 'signal',
+  // true = spawn background headless `codebuddy -p --resume` to wake the session automatically;
+  // false = never spawn headless CLI. Mail stays unread on bridge and the UserPromptSubmit Hook
+  // reminds the session about unread mail the next time the human sends a message in that session.
+  headless: true,
   routes: {},
 });
 
@@ -182,6 +186,10 @@ export function routeConfig(cfg, route = {}) {
   if (!Array.isArray(out.allowedKinds)) out.allowedKinds = [...DEFAULTS.allowedKinds];
   if (!Array.isArray(out.allowedFrom)) out.allowedFrom = [];
   out.triggerMode = out.triggerMode === 'json' ? 'json' : 'signal';
+  if (Object.prototype.hasOwnProperty.call(route, 'headless') && typeof route.headless === 'boolean') {
+    out.headless = route.headless;
+  }
+  out.headless = out.headless !== false;
   return out;
 }
 
@@ -248,4 +256,20 @@ export function setRouteLabel(dataDir, agentCode, label) {
   else delete route.label;
   saveConfig(stateDir, cfg);
   return { agent, label: clean || agent };
+}
+
+export function setHeadless(dataDir, headless, agentCode = null) {
+  if (typeof headless !== 'boolean') throw new Error('headless 必须是布尔值 true/false');
+  const stateDir = stateDirFor(dataDir);
+  const cfg = loadConfig(stateDir);
+  if (agentCode) {
+    const route = cfg.routes && cfg.routes[agentCode];
+    if (!route) throw new Error(`未找到路由绑定：${agentCode}`);
+    route.headless = headless;
+    saveConfig(stateDir, cfg);
+    return { headless, agent: agentCode };
+  }
+  cfg.headless = headless;
+  saveConfig(stateDir, cfg);
+  return { headless };
 }

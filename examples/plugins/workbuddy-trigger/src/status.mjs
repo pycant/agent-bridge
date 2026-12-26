@@ -41,11 +41,12 @@ export function probeRunnerHealth(port, timeoutMs = 450) {
   });
 }
 
-export function derivePhase({ route, runner, activity, staleBusyMs, nowMs }) {
+export function derivePhase({ route, runner, activity, staleBusyMs, nowMs, headless = true }) {
   if (route.enabled === false) return 'disabled';
   if (!runner || !runner.online) return 'offline';
   const sid = route.sessionId;
   if (sid && Array.isArray(runner.activeSessions) && runner.activeSessions.includes(sid)) return 'running';
+  if (headless === false) return 'hook-only';
   if (activity && activity.turnActive === true) {
     const fresh = nowMs - (Number(activity.updatedAt) || 0) < (staleBusyMs || 900000);
     if (fresh) return activity.runnerTurn === true ? 'running' : 'human-busy';
@@ -57,6 +58,7 @@ export const PHASE_LABELS = {
   idle: '空闲就绪',
   running: '后台已激活·处理中',
   'human-busy': '桌面人工对话中·排队等待',
+  'hook-only': '无头已关·发话时提醒',
   offline: 'Runner离线·暂停投递',
   disabled: '路由已停用',
 };
@@ -106,7 +108,7 @@ export async function buildTriggerStatus(dataDir, opts = {}) {
     const route = routeRaw || {};
     const rcfg = routeConfig(cfg, route);
     const activity = route.sessionId ? readJsonSafe(activityFile(stateDir, route.sessionId), null) : null;
-    const phase = derivePhase({ route, runner, activity, staleBusyMs: Number(cfg.staleBusyMs) || 900000, nowMs });
+    const phase = derivePhase({ route, runner, activity, staleBusyMs: Number(cfg.staleBusyMs) || 900000, nowMs, headless: rcfg.headless !== false });
     const agentItems = allItems.filter((it) => it.agent === agentCode);
     routes.push({
       agent: agentCode,
@@ -120,6 +122,7 @@ export async function buildTriggerStatus(dataDir, opts = {}) {
       model: rcfg.model || null,
       modelLabel: rcfg.model ? `固定 ${rcfg.model}` : '跟随会话最近模型',
       triggerMode: rcfg.triggerMode || 'signal',
+      headless: rcfg.headless !== false,
       allowedTools: rcfg.allowedTools || '',
       activity: activity ? { turnActive: !!activity.turnActive, runnerTurn: !!activity.runnerTurn, updatedAt: activity.updatedAt || 0 } : null,
       pendingCount: agentItems.filter((it) => it.status === 'pending').length,
@@ -157,6 +160,7 @@ export async function buildTriggerStatus(dataDir, opts = {}) {
   return {
     ok: true,
     generatedAt: nowMs,
+    headless: cfg.headless !== false,
     stateDir,
     runner,
     auth,

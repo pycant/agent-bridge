@@ -148,6 +148,12 @@ async function cmdBind(pos, opt, ctx) {
   if (opt.label !== undefined) routeEntry.label = String(opt.label);
   if (opt['permission-mode'] !== undefined) routeEntry.permissionMode = String(opt['permission-mode']);
   if (opt.platform !== undefined) routeEntry.platform = String(opt.platform);
+  if (opt['no-headless']) routeEntry.headless = false;
+  else if (opt.headless !== undefined) {
+    const hv = String(opt.headless);
+    if (hv !== 'true' && hv !== 'false') throw new Error('--headless 只接受 true 或 false（也可用 --no-headless 关闭）');
+    routeEntry.headless = hv === 'true';
+  }
   if (opt['trigger-mode'] !== undefined) {
     const tm = String(opt['trigger-mode']);
     if (tm !== 'signal' && tm !== 'json') throw new Error('--trigger-mode 只接受 signal 或 json');
@@ -209,7 +215,7 @@ export function formatTriggerStatusText(st, { full = false } = {}) {
   if (!st.routes.length) lines.push('  （尚未配置任何路由）');
   for (const r of st.routes) {
     const sid = r.sessionId ? (full ? r.sessionId : r.sessionId.slice(0, 8) + '…') : '-';
-    lines.push(`  [${PHASE_LABELS[r.phase] || r.phaseLabel}] ${r.label} (${r.agent}) -> 会话 ${sid} | 模型: ${r.modelLabel} | 待处理=${r.pendingCount} 失败=${r.failedCount}`);
+    lines.push(`  [${PHASE_LABELS[r.phase] || r.phaseLabel}] ${r.label} (${r.agent}) -> 会话 ${sid} | 无头: ${r.headless !== false ? '开' : '关'} | 模型: ${r.modelLabel} | 待处理=${r.pendingCount} 失败=${r.failedCount}`);
   }
   lines.push('');
   lines.push('最近投递记录（最多 12 条）：');
@@ -347,7 +353,7 @@ async function cmdRetry(pos, opt, ctx) {
 }
 
 const CONFIG_KEYS = new Set([
-  'triggerMode', 'model', 'allowedKinds', 'allowedFrom', 'allowedTools', 'permissionMode', 'port',
+  'triggerMode', 'headless', 'model', 'allowedKinds', 'allowedFrom', 'allowedTools', 'permissionMode', 'port',
   'pollIntervalMs', 'taskTimeoutMs', 'maxAttempts', 'retryBaseMs', 'staleBusyMs', 'maxParallelSessions',
   'maxTurns', 'requireSessionModel', 'autoStart', 'authFilePath', 'cliScript', 'cliCommand', 'cliExtraArgs',
 ]);
@@ -369,7 +375,7 @@ function coerceConfigValue(key, raw) {
     if (!Number.isFinite(n)) throw new Error(`配置项 ${key} 需要数字，收到：${s}`);
     return n;
   }
-  if (key === 'requireSessionModel' || key === 'autoStart') {
+  if (key === 'requireSessionModel' || key === 'autoStart' || key === 'headless') {
     if (s === 'true' || s === '1') return true;
     if (s === 'false' || s === '0') return false;
     throw new Error(`布尔配置项 ${key} 只接受 true/false`);

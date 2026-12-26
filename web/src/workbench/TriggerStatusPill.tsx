@@ -28,6 +28,7 @@ export function TriggerStatusPill() {
   let label = '触发: 空闲';
   const runningRoutes = data.routes.filter((r) => r.phase === 'running').length;
   const busyRoutes = data.routes.filter((r) => r.phase === 'human-busy').length;
+  const hookOnlyRoutes = data.routes.filter((r) => r.phase === 'hook-only').length;
   const counts = data.counts || {};
 
   if (!data.runner.online) {
@@ -39,6 +40,9 @@ export function TriggerStatusPill() {
   } else if ((counts.failed || 0) > 0) {
     color = 'var(--danger)';
     label = `触发: 失败(${counts.failed})`;
+  } else if (hookOnlyRoutes > 0 && hookOnlyRoutes >= data.routes.filter((r) => r.enabled !== false).length) {
+    color = (counts.pending || 0) > 0 ? 'var(--warn)' : 'var(--muted)';
+    label = (counts.pending || 0) > 0 ? `触发: 无头关·待发话处理(${counts.pending})` : '触发: 无头已关';
   } else if (busyRoutes > 0 || (counts.pending || 0) > 0) {
     color = 'var(--warn)';
     label = busyRoutes > 0 ? `触发: 排队中(桌面忙)` : `触发: 待投递(${counts.pending || 0})`;

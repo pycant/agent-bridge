@@ -416,6 +416,10 @@ export class TriggerRunner {
         }
       }
 
+      // Headless mode off: never spawn background CLI for this route. Mails remain pending
+      // on bridge until the desktop session handles them (prompted by Hook on human prompt) or acks.
+      if (routeConfig(cfg, route).headless === false) continue;
+
       // Launch batches for ready sessions (serial per sessionId, bounded global parallelism)
       if (!route.sessionId) continue;
       if (this.active.has(route.sessionId)) continue;
@@ -528,9 +532,10 @@ export class TriggerRunner {
 
   async runBatch(agentCode, route, items, cfgArg) {
     const sessionId = route.sessionId;
-    if (!sessionId || this.active.has(sessionId)) return;
     const baseCfg = cfgArg || this.cfg();
     const cfg = routeConfig(baseCfg, route);
+    if (cfg.headless === false) return;
+    if (!sessionId || this.active.has(sessionId)) return;
     const batchId = crypto.randomBytes(6).toString('hex');
     const startedAt = now();
     for (const it of items) {

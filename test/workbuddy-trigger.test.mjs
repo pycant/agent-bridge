@@ -1213,3 +1213,70 @@ test('trigger config --set triggerMode 与 bind --trigger-mode 校验与生效',
   assert.equal(loadConfig(stateDirFor(dataDir)).routes.workbuddy.triggerMode, 'json');
   await assert.rejects(mainCli(['bind', 'workbuddy', 'sess-tm-route-01', '--trigger-mode', 'bad'], ctx), /--trigger-mode/);
 });
+
+test('headless=false 关闭无头模式：绝不拉起子 CLI，未读留在 bridge 由 Hook 在人工发话时提醒；外部 ack 标 done；重新开启后恢复拉起', async (t) => {
+  const dataDir = setupBridge();
+  const mockDir = tmp();
+  const mockCli = path.join(mockDir, 'should-not-run.mjs');
+  const mockLog = path.join(mockDir, 'calls.log');
+  const bridgeMjs = path.join(ROOT, 'bin', 'bridge.mjs');
+  fs.writeFileSync(mockCli, [
+    "import fs from 'node:fs';",
+    "import { execFileSync } from 'node:child_process';",
+    `const logFile = ${JSON.stringify(mockLog)};`,
+    "fs.appendFileSync(logFile, 'run|');",
+    `const bridgeMjs = ${JSON.stringify(bridgeMjs)};`,
+    "const b = (args) => execFileSync(process.execPath, [bridgeMjs, ...args], { encoding: 'utf8', env: process.env });",
+    "const d = JSON.parse(b(['digest', '--agent', 'workbuddy', '--json', '--limit', '20']));",
+    "for (const x of (d.items || []).filter((i) => i.unread)) b(['ack', '--agent', 'workbuddy', '--conv', x.conv, '--ver', String(x.version)]);",
+    "process.stdout.write('self acked');",
+  ].join('\n'), 'utf8');
+
+  const sessionId = 'sess-headless-off';
+  const cfg = baseCfg(0, sessionId, mockCli, mockLog, { headless: false, triggerMode: 'signal', pollIntervalMs: 250 });
+  const runner = await startInProcessRunner(dataDir, cfg);
+  t.after(async () => { await runner.close(); });
+
+  const m1 = mkMail(dataDir, { subject: '无头关闭不应拉起' });
+  // Give Runner several poll cycles to (incorrectly) launch if the flag is ignored
+  await new Promise((r) => setTimeout(r, 1200));
+  assert.equal(fs.existsSync(mockLog) ? readMockLog(mockLog).length : 0, 0, 'headless=false 时绝不能拉起子 CLI');
+  assert.equal(unreadItems(dataDir, 'workbuddy').length, 1, '邮件应保持未读');
+  const ledgerBefore = getLedger(dataDir)[`workbuddy:${m1.conv}@v1`];
+  assert.equal(ledgerBefore.status, 'pending');
+
+  const st = (await (await fetch(`http://127.0.0.1:${runner.port}/status`)).json());
+  assert.equal(st.headless, false);
+  assert.equal(st.routes[0].headless, false);
+  const { derivePhase, PHASE_LABELS } = await import('../examples/plugins/workbuddy-trigger/src/status.mjs');
+  assert.equal(derivePhase({ route: { sessionId }, runner: { online: true, activeSessions: [] }, activity: null, staleBusyMs: 60000, nowMs: Date.now(), headless: false }), 'hook-only');
+  assert.equal(PHASE_LABELS['hook-only'], '无头已关·发话时提醒');
+
+  // Hook still reminds the human's desktop session about unread mail when they submit a prompt
+  const hookOut = runHookSubprocess({
+    dataDir, stateDir: stateDirFor(dataDir),
+    input: { hook_event_name: 'UserPromptSubmit', session_id: sessionId, prompt: '我来看看邮件' },
+  });
+  const parsedHook = JSON.parse(hookOut);
+  assert.ok(parsedHook.hookSpecificOutput.additionalContext.includes('无头关闭不应拉起'));
+
+  // Finish simulated human turn so busy-tracking does not hold the next batch
+  runHookSubprocess({
+    dataDir, stateDir: stateDirFor(dataDir),
+    input: { hook_event_name: 'Stop', session_id: sessionId },
+  });
+
+  // External ack (user handled it in desktop session) settles pending item to done
+  core.coreAck(dataDir, { agent: 'workbuddy', convInput: m1.conv, ver: 1 });
+  await waitFor(() => getLedger(dataDir)[`workbuddy:${m1.conv}@v1`]?.status === 'done', 5000, 'external ack settles pending item');
+
+  // Re-enable headless -> next mail wakes the mock CLI again
+  const { setHeadless } = await import('../examples/plugins/workbuddy-trigger/src/paths.mjs');
+  setHeadless(dataDir, true);
+  const m2 = mkMail(dataDir, { subject: '重新开启无头' });
+  try {
+    await waitFor(() => getLedger(dataDir)[`workbuddy:${m2.conv}@v1`]?.status === 'done', 15000, 're-enabled headless processes new mail');
+  } catch (e) {
+    throw new Error(`${e.message} | ledger=${JSON.stringify(Object.values(getLedger(dataDir)).map((i) => ({ c: i.conv.slice(-4), s: i.status, err: i.lastError, att: i.attempts })))}`);
+  }
+});

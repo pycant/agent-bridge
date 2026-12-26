@@ -127,3 +127,20 @@ export function shouldShowTriggerBadge(
   if (latestVer !== undefined && it.ver < latestVer) return false;
   return true;
 }
+
+/** Toggle headless background wake (global, or per route when agent is given). */
+export async function setTriggerHeadless(headless: boolean, agent?: string): Promise<void> {
+  const res = await fetch('/api/workbuddy-trigger/headless', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(agent ? { headless, agent } : { headless }),
+  });
+  if (!res.ok) {
+    let msg = `HTTP ${res.status}`;
+    try { const j = await res.json(); if (j?.error?.message) msg = j.error.message; } catch { /* keep status text */ }
+    throw new Error(msg);
+  }
+  cached = (await res.json()) as TriggerStatusResponse;
+  notify();
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(TRIGGER_CHANGED_EVENT));
+}
