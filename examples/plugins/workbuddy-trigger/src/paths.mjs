@@ -23,6 +23,9 @@ export const DEFAULTS = Object.freeze({
   cliScript: null,
   cliExtraArgs: [],
   authFilePath: null,
+  // null = auto-detect from the session's most recent model (so --resume does not switch the GUI model
+  // back to the CLI default like hy4.1-flash-free). Set an explicit model id (e.g. "kimi-k2.5") to pin it.
+  model: null,
   routes: {},
 });
 
@@ -151,4 +154,49 @@ export function inspectRunnerAuth(authPath) {
     return { ...base, ok: false, code: 'expired', reason: 'accessToken 已过期且无 refreshToken 可自动刷新' };
   }
   return { ...base, ok: true, expiresAt: exp || null, hasRefreshToken: hasRefresh };
+}
+
+const MODEL_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,80}$/;
+
+/**
+ * Find the most recent model used in a WorkBuddy session transcript.
+ * Searches `<configDir>/projects/<slug>/<sessionId>.jsonl` (reads tail up to 2MB) and returns the last
+ * assistant entry's model id. Needed because headless CLI `--resume` without `--model` falls back to
+ * `getPrimaryModel()` (CLI default) rather than the session's previous model.
+ */
+export function detectLastSessionModel(sessionId, configDir) {
+  if (!sessionId || !MODEL_ID_RE.test(String(sessionId))) return null;
+  const projectsDir = path.join(configDir, 'projects');
+  let slugs = [];
+  try { slugs = fs.readdirSync(projectsDir); } catch { return null; }
+  for (const slug of slugs) {
+    const file = path.join(projectsDir, slug, `${sessionId}.jsonl`);
+    let fd = null;
+    try {
+      const st = fs.statSync(file);
+      if (!st.isFile() || st.size === 0) continue;
+      const readLen = Math.min(st.size, 2 * 1024 * 1024);
+      const buf = Buffer.alloc(readLen);
+      fd = fs.openSync(file, 'r');
+      fs.readSync(fd, buf, 0, readLen, st.size - readLen);
+      fs.closeSync(fd);
+      fd = null;
+      const lines = buf.toString('utf8').split(/\r?\n/);
+      if (st.size > readLen) lines.shift(); // drop partial first line
+      for (let i = lines.length - 1; i >= 0; i -= 1) {
+        const line = lines[i].trim();
+        if (!line || !line.includes('"model"')) continue;
+        try {
+          const obj = JSON.parse(line);
+          const m = obj?.model || obj?.message?.model || obj?.meta?.model;
+          if (typeof m === 'string' && MODEL_ID_RE.test(m.trim()) && m.trim() !== 'default-model') {
+            return m.trim();
+          }
+        } catch { /* malformed partial line */ }
+      }
+    } catch { /* try next slug */ } finally {
+      if (fd !== null) try { fs.closeSync(fd); } catch { /* ignore */ }
+    }
+  }
+  return null;
 }

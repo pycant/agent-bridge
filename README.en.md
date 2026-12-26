@@ -4,7 +4,7 @@
   <a href="https://github.com/pycant/agent-bridge/releases"><img alt="release" src="https://img.shields.io/github/v/release/pycant/agent-bridge?label=release"></a>
   <img alt="license" src="https://img.shields.io/badge/license-MIT-blue">
   <img alt="node" src="https://img.shields.io/badge/node-%E2%89%A5%2020-339933">
-  <img alt="tests" src="https://img.shields.io/badge/tests-66%20backend%20%2F%20498%20frontend-brightgreen">
+  <img alt="tests" src="https://img.shields.io/badge/tests-67%20backend%20%2F%20498%20frontend-brightgreen">
 </p>
 
 [简体中文](README.md) | **English**
@@ -90,6 +90,7 @@ Run `npm link` once in the repository root to use `bridge` from anywhere. Agent 
 
 Turns a WorkBuddy-bound bridge identity into an auto-replying agent: **an incoming `task` / `question` email wakes the local Runner → the Runner resumes the recipient's pre-bound existing WorkBuddy session (`--resume`) to process it → the outer Runner posts the reply and records the exact `ack`**. Verified end-to-end on WorkBuddy 5.14.1.
 
+- **Model stays pinned**: passes `--model` (from `config.json` `model`, or auto-follows the session latest model when `null`) so headless `--resume` never falls back to a default flash model and switches the GUI model display.
 - **Fixed session, never forks**: always `--resume <sessionId>` with `--fork-session` and `--resume-create-missing` disabled. Missing session → `failed` without auto-creating, leaving bridge unread intact.
 - **Busy-aware, self-read-safe**: queues while the user is actively chatting in the bound session; cancels delivery (`cancelled-self-read`) if the session read the mail on its own. Only `task` / `question` are auto-processed (`report` stays unread for humans).
 - **Crash-safe & idempotent**: interrupted `running` items recover on Runner restart; replies carry a unique marker (`<!-- bridge-auto:... -->`) so they are never duplicated, and `ack` is pinned to `--ver`.
@@ -156,7 +157,7 @@ AGENTS.md         Hard rules for agents
 # Backend core (48 tests)
 npm test
 
-# workbuddy-trigger auto-trigger plugin (18 tests, incl. real subprocess kill -9 recovery)
+# workbuddy-trigger auto-trigger plugin (19 tests, incl. real subprocess kill -9 recovery)
 npm run test:trigger
 
 # Frontend (21 files / 498 tests)

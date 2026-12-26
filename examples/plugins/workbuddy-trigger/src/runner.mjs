@@ -20,6 +20,7 @@ import {
   resolveBundledCliScript,
   runnerAuthFilePath,
   inspectRunnerAuth,
+  detectLastSessionModel,
 } from './paths.mjs';
 
 const TERMINAL_STATUSES = new Set(['done', 'cancelled-self-read', 'skipped', 'superseded', 'failed']);
@@ -416,13 +417,24 @@ export class TriggerRunner {
     return now() - (doc.updatedAt || 0) < staleMs;
   }
 
+  _configDir() {
+    return process.env.CODEBUDDY_CONFIG_DIR || process.env.WORKBUDDY_CONFIG_DIR || path.join(os.homedir(), '.workbuddy');
+  }
+
+  _resolveModelForSession(sessionId, cfg) {
+    if (cfg.model && String(cfg.model).trim()) return String(cfg.model).trim();
+    try { return detectLastSessionModel(sessionId, this._configDir()); } catch { return null; }
+  }
+
   _cliInvocation(prompt, sessionId, cfg) {
     const baseCmd = Array.isArray(cfg.cliCommand) && cfg.cliCommand.length
       ? [...cfg.cliCommand]
       : [process.execPath, resolveBundledCliScript(cfg)];
+    const model = this._resolveModelForSession(sessionId, cfg);
     const tail = [
       '-p', prompt,
       '--resume', sessionId,
+      ...(model ? ['--model', model] : []),
       '--output-format', 'json',
       '--permission-mode', cfg.permissionMode || 'acceptEdits',
       ...(cfg.allowedTools ? ['--allowedTools', String(cfg.allowedTools)] : []),
@@ -443,8 +455,8 @@ export class TriggerRunner {
       CODEBUDDY_FORCE_LITE_WB_BUNDLE: '1',
       // Session storage home dir resolves ONLY via CODEBUDDY_CONFIG_DIR (default brand dir is ~/.codebuddy);
       // WorkBuddy desktop stores sessions under ~/.workbuddy. Keep both vars aligned to .workbuddy.
-      WORKBUDDY_CONFIG_DIR: process.env.CODEBUDDY_CONFIG_DIR || process.env.WORKBUDDY_CONFIG_DIR || path.join(os.homedir(), '.workbuddy'),
-      CODEBUDDY_CONFIG_DIR: process.env.CODEBUDDY_CONFIG_DIR || process.env.WORKBUDDY_CONFIG_DIR || path.join(os.homedir(), '.workbuddy'),
+      CODEBUDDY_CONFIG_DIR: this._configDir(),
+      WORKBUDDY_CONFIG_DIR: this._configDir(),
       // Runner's own plaintext auth file (not desktop's $wbEncrypted workbuddy-desktop.info)
       CODEBUDDY_AUTH_FILE_PATH: runnerAuthFilePath(this.stateDir, cfg),
     };
@@ -497,6 +509,9 @@ export class TriggerRunner {
 
       const prompt = buildBatchPrompt(this.bridgeMjsPath, agentCode, items);
       const { file, args } = this._cliInvocation(prompt, sessionId, cfg);
+      const modelIdx = args.indexOf('--model');
+      const modelUsed = modelIdx >= 0 ? args[modelIdx + 1] : '(cli-default)';
+      this.logger(`batch ${batchId} launching session=${sessionId} model=${modelUsed}`);
       const timeoutMs = Number(cfg.taskTimeoutMs || DEFAULTS.taskTimeoutMs);
       const execRes = await new Promise((resolve) => {
         let child;

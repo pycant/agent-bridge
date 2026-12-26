@@ -45,7 +45,7 @@ workbuddy-trigger/
 
 ```powershell
 cd <你的 agent-bridge 仓库路径>
-npm run test:trigger                                              # 等价于 node --test test/workbuddy-trigger.test.mjs（18 个测试：含真实 kill -9 恢复、自读撤单、防重、独立认证、误判回归）
+npm run test:trigger                                              # 等价于 node --test test/workbuddy-trigger.test.mjs（19 个测试：含真实 kill -9 恢复、自读撤单、防重、独立认证、误判回归、模型跟随）
 node --test test/bridge.test.mjs test/serve.test.mjs test/notify.test.mjs  # 原有 48 个测试（npm test 默认只跑这三个文件）
 ```
 
@@ -129,6 +129,7 @@ node H:\agent-bridge\bin\bridge.mjs plugins disable workbuddy-trigger --dir H:\a
 | `allowedKinds` | `["task","question"]` | 只自动投递这些类型；`report`/`info` 标为 `skipped` 保留未读供人工看 |
 | `allowedFrom` | `[]` | 非空时只自动处理这些发件人的邮件 |
 | `authFilePath` | `null` | Runner 专属明文认证 `.info` 覆盖路径（默认 `<dataDir>/state/workbuddy-trigger/auth/workbuddy-trigger.info`；不要指向桌面加密 `.info`） |
+| `model` | `null` | 传给子 CLI 的 `--model` 模型 ID（如 `"kimi-k2.5"`）。`null` 时自动读取目标会话最近一条回答使用的模型；显式填模型 ID 则固定使用它（推荐固定为你常用的模型，避免会话模型被切到默认模型） |
 | `routes.<code>` | — | `{ sessionId, cwd, enabled }`，`sessionId` 是绑定的已有会话 ID |
 
 ## 已知限制（使用前要接受）

@@ -67,7 +67,7 @@ function writeMockCli(dir) {
     "  seq = (Number(fs.existsSync(cf) ? fs.readFileSync(cf, 'utf8') : '0') || 0) + 1;",
     "  fs.writeFileSync(cf, String(seq));",
     "}",
-    "if (logFile) fs.appendFileSync(logFile, JSON.stringify({ seq, pid: process.pid, resume, hasFork: argv.includes('--fork-session'), hasCreateMissing: argv.includes('--resume-create-missing'), convs, vers, ts: Date.now() }) + '\\n');",
+    "if (logFile) fs.appendFileSync(logFile, JSON.stringify({ seq, pid: process.pid, resume, model: argv.includes('--model') ? argv[argv.indexOf('--model') + 1] : null, hasFork: argv.includes('--fork-session'), hasCreateMissing: argv.includes('--resume-create-missing'), convs, vers, ts: Date.now() }) + '\\n');",
     "if (behavior.markerDir) fs.writeFileSync(path.join(behavior.markerDir, `started-${seq}.json`), JSON.stringify({ seq, convs, resume }));",
     "if (behavior.mode === 'no-session-zero-exit') {",
     "  process.stderr.write(`No conversation found with session ID: ${resume}\\n`);",
@@ -821,4 +821,40 @@ test('误判回归：exit 0 但顶层 result.is_error=true 报 No conversation f
   assert.equal(getLedger(dataDir)[`workbuddy:${mail.conv}@v1`].attempts, 1);
   assert.equal(readMockLog(mockLog).length, 1);
   assert.equal(unreadItems(dataDir, 'workbuddy').length, 1);
+});
+
+test('模型跟随：默认自动取会话最近一次使用的模型传给 --model（避免把 GUI 的 kimi 切回默认 flash 模型）；显式 model 配置优先', async (t) => {
+  const fakeHome = tmp();
+  const cfgDir = path.join(fakeHome, '.workbuddy');
+  const slugDir = path.join(cfgDir, 'projects', 'h-test-project');
+  fs.mkdirSync(slugDir, { recursive: true });
+  const sessionId = 'sess-model-follow-01';
+  const jsonl = [
+    JSON.stringify({ type: 'user', message: { role: 'user', content: 'hi' } }),
+    JSON.stringify({ type: 'assistant', model: 'hy4.1-flash-free', content: [{ type: 'output_text', text: 'earlier' }] }),
+    JSON.stringify({ type: 'assistant', model: 'kimi-k2.5', content: [{ type: 'output_text', text: 'latest model in gui' }] }),
+  ].join('\n') + '\n';
+  fs.writeFileSync(path.join(slugDir, `${sessionId}.jsonl`), jsonl, 'utf8');
+
+  const prevCfgDir = process.env.CODEBUDDY_CONFIG_DIR;
+  process.env.CODEBUDDY_CONFIG_DIR = cfgDir;
+  t.after(() => {
+    if (prevCfgDir === undefined) delete process.env.CODEBUDDY_CONFIG_DIR;
+    else process.env.CODEBUDDY_CONFIG_DIR = prevCfgDir;
+  });
+
+  const dataDir = setupBridge();
+  const mockDir = tmp();
+  const mockCli = writeMockCli(mockDir);
+  const runner = new TriggerRunner({ dataDir, port: 0 });
+  const cfg = baseCfg(0, sessionId, mockCli, path.join(mockDir, 'log.jsonl'), { model: null });
+  const { args: autoArgs } = runner._cliInvocation('prompt', sessionId, cfg);
+  assert.equal(autoArgs[autoArgs.indexOf('--model') + 1], 'kimi-k2.5', '应自动跟随会话最后使用的模型 kimi-k2.5');
+
+  const { args: pinnedArgs } = runner._cliInvocation('prompt', sessionId, { ...cfg, model: 'glm-5.1' });
+  assert.equal(pinnedArgs[pinnedArgs.indexOf('--model') + 1], 'glm-5.1', 'config.json 显式 model 应优先');
+
+  // Unknown session → no --model flag (falls back to CLI default safely)
+  const { args: unknownArgs } = runner._cliInvocation('prompt', 'sess-does-not-exist', cfg);
+  assert.equal(unknownArgs.includes('--model'), false);
 });
