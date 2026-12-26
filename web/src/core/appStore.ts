@@ -687,6 +687,25 @@ export function describeTab(key: string, _snapshot?: Snapshot | null): TabDescri
 let toastSeq = 0;
 let lastAppliedGeneratedAt: string | null = null;
 let pollingTimer: ReturnType<typeof setInterval> | null = null;
+let focusRefreshBound = false;
+let lastFocusRefreshAt = 0;
+
+/** Refresh immediately when the window regains focus or becomes visible again (polling pauses while hidden). */
+function bindFocusCatchUpRefresh(): void {
+  if (focusRefreshBound || typeof window === 'undefined' || typeof document === 'undefined') return;
+  focusRefreshBound = true;
+  const onWake = () => {
+    try { if (document.visibilityState === 'hidden') return; } catch { /* ignore */ }
+    const now = Date.now();
+    if (now - lastFocusRefreshAt < 800) return;
+    lastFocusRefreshAt = now;
+    void actions.refreshSnapshot();
+  };
+  window.addEventListener('focus', onWake);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') onWake();
+  });
+}
 /** preset waiting for the first snapshot (so Mail/Edit presets can use a real conversation) */
 let pendingPreset: PresetName | null = null;
 let initialized = false;
@@ -984,6 +1003,7 @@ export const actions = {
   /** Start polling `/api/snapshot` every `intervalMs` (0 = manual). Only refreshes while the window is focused/visible. */
   startPolling(intervalMs?: number): void {
     actions.stopPolling();
+    bindFocusCatchUpRefresh();
     const interval = intervalMs ?? getSettings().workspace.refreshInterval;
     const ms = Number.isFinite(interval) && interval > 0 ? interval : 0;
     setState({ refreshState: { ...state.refreshState, intervalMs: ms, polling: ms > 0 } });

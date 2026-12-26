@@ -950,3 +950,17 @@ test('onboarding: short usage with first steps, help <cmd>, help --all, missing 
   assert.match(noAs.stderr, /missing --as \(or env BRIDGE_AS\)/);
   assert.match(noAs.stderr, /hint: first run: bridge register --code <name>/);
 });
+
+test('snapshot readBy includes HUMAN after HUMAN ack (fixes real-server MailView acked badge & Graph unread filter)', () => {
+  const d = fresh();
+  reg(d, 'dev');
+  const created = cli(d, ['create', '--as', 'dev', '--to', 'HUMAN', '--kind', 'report', '--project', 'studio', '--branch', 'main', '--task', 't', '--subject', 'HUMAN未读测试', '--body', '结论：测试 HUMAN 已读字段']);
+  assert.equal(created.code, 0);
+  const conv = created.data.conv;
+  const before = cli(d, ['export', '--as', 'HUMAN']).data.conversations.find((c) => c.conv === conv);
+  assert.ok(!(before.readBy || []).includes('HUMAN'), 'ack 前 readBy 不应含 HUMAN');
+  const acked = cli(d, ['ack', '--agent', 'HUMAN', '--conv', conv, '--ver', '1']);
+  assert.equal(acked.code, 0);
+  const after = cli(d, ['export', '--as', 'HUMAN']).data.conversations.find((c) => c.conv === conv);
+  assert.ok(after.readBy.includes('HUMAN'), 'ack 后 snapshot.readBy 必须包含 HUMAN');
+});

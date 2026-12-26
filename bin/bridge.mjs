@@ -1812,8 +1812,8 @@ function coreSnapshot(dir, { actor } = {}) {
   const conversations = [...state.convs.values()].map((c) => {
     const acl = effectiveAcl(c, state.agents, state.perms);
     const latest = c.latest;
-    const readBy = state.agents
-      .map((a) => a.code)
+    const readerCodes = new Set(['HUMAN', ...state.agents.map((a) => a.code)]);
+    const readBy = [...readerCodes]
       .filter((code) => maxReadVer(state.readIdx, c.conv, code) >= c.latestVer);
     return {
       conv: c.conv,

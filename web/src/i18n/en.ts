@@ -107,6 +107,8 @@ export const en = {
   'inbox.candidateBadge': 'candidate · {score}',
   'inbox.candidateLabel': 'candidate',
   'inbox.unreadOnly': 'Unread only',
+  'inbox.markAllRead': 'Mark all read',
+  'inbox.markAllReadDone': 'Marked all HUMAN unread as read',
   'inbox.searchLocal': 'Filter the list…',
   'inbox.priorityHigh': 'high priority',
   'inbox.unreadDot': 'unread',

@@ -104,6 +104,8 @@ export const zhCN: Dictionary = {
   'inbox.candidateBadge': '候选 · {score}',
   'inbox.candidateLabel': '候选',
   'inbox.unreadOnly': '仅未读',
+  'inbox.markAllRead': '全部已读',
+  'inbox.markAllReadDone': '已将全部 HUMAN 未读标记为已读',
   'inbox.searchLocal': '筛选列表…',
   'inbox.priorityHigh': '高优先级',
   'inbox.unreadDot': '未读',

@@ -305,6 +305,20 @@ export function InboxPanel() {
 
   const clearSel = () => setSelected(new Set());
 
+  const runMarkAllRead = async () => {
+    setPending(true);
+    try {
+      await api.ackAll();
+      actions.setToast(t('inbox.markAllReadDone'), 'ok');
+    } catch (e) {
+      actions.setToast(t('inbox.actionFailed', { error: errorMessage(e) }), 'error');
+    } finally {
+      setPending(false);
+      clearSel();
+      await actions.refreshSnapshot();
+    }
+  };
+
   const runBulkAck = async () => {
     const convs = Array.from(selected).map((id) => byConv.get(id)).filter((c): c is Conversation => Boolean(c) && !isDeleted(c as Conversation));
     if (!convs.length) { clearSel(); return; }
@@ -515,6 +529,16 @@ export function InboxPanel() {
           onClick={() => setUnreadOnly(!filter.unreadOnly)}
         >
           {t('inbox.unreadOnly')}
+        </button>
+        <button
+          type="button"
+          className="chip"
+          data-testid="inbox-mark-all-read"
+          disabled={pending}
+          title={t('inbox.markAllRead')}
+          onClick={() => void runMarkAllRead()}
+        >
+          {t('inbox.markAllRead')}
         </button>
         {(anyFilter || chip !== 'all') ? (
           <button type="button" className="link side-clear" data-testid="inbox-clear-filters" onClick={resetFilters}>
