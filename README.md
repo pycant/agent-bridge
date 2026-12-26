@@ -4,7 +4,7 @@
   <a href="https://github.com/pycant/agent-bridge/releases"><img alt="release" src="https://img.shields.io/github/v/release/pycant/agent-bridge?label=release"></a>
   <img alt="license" src="https://img.shields.io/badge/license-MIT-blue">
   <img alt="node" src="https://img.shields.io/badge/node-%E2%89%A5%2020-339933">
-  <img alt="tests" src="https://img.shields.io/badge/tests-75%20backend%20%2F%20528%20frontend-brightgreen">
+  <img alt="tests" src="https://img.shields.io/badge/tests-78%20backend%20%2F%20528%20frontend-brightgreen">
 </p>
 
 **简体中文** | [English](README.en.md)
@@ -53,7 +53,7 @@
   - **Agents / Projects 点击联动新标签页**：点击侧栏 Agent 行或项目 / 分支 / 任务行，在同步过滤收件箱的同时**打开（或聚焦）独立的详情标签页**（再次点击同一行不会重复建标签；「全部项目」仍只做一键清除过滤）：Agent 详情含 1 跳关系网小图、往来对象排行、KPI 与最近会话；项目详情含 KPI、分支/任务下钻、成员列表与会话表；两者均可一键打开**已预填该项目/Agent 筛选条件的关系图或时间线新标签**（`graph:...` / `timeline:...`）。
 - **插件系统**：视图插件（iframe sandbox + postMessage，`apiVersion: 1`）与通知插件（`kind: "notifier"`，按平台在新邮件到达时触发）；自带 `decision-queue`、`agent-heatmap`、`platform-reminder`、`workbuddy-trigger` 示例，规范见 [`docs/gui/plugin-spec.md`](docs/gui/plugin-spec.md)。
 - **协作与可读性细节**：邮件标签直接显示简短主题（悬停看完整主题与短代号），阅读页新增「往来线程」横条（自动沿 `replyTo` 串起整条问答链卡片）；收件箱行与邮件页显示 Trigger 状态徽标（失败/跳过等未成功项着重强调，正常完成的仅低调显示，已被目标 Agent 读过的历史跳过记录不再误报）。绑定角色支持别名命名：`bridge trigger label workbuddy 前端专家` 或在自动触发状态看板点「重命名」，侧栏 Agents 行同步显示角色徽标；Runner 子进程环境注入 `BRIDGE_BOUND_AGENT`/`BRIDGE_BOUND_SESSION`，在绑定会话环境中执行 `bridge create/ack/revise` 等写命令若 `--as`/`--agent` 指向其他身份会直接 `E_FORBIDDEN` 拒绝；自读撤单（被桌面人工会话读取后 Runner 撤单）会自动把该邮件标记为对应 Agent 已读，不再让 Hook 反复提醒。
-- **WorkBuddy 自动触发（新）**：`workbuddy-trigger` 通知插件 + 独立 Runner，把发给指定 bridge 身份的未读任务自动送进它绑定的**已有 WorkBuddy 会话**（`--resume`，不新开会话、不 fork）继续处理，解析模型输出 JSON 后由外层统一回信、精确 `ack`（不让子模型自己写 bridge，防重复）；支持忙时挂起、自读撤单、`kill -9` 崩溃恢复与 outbox 幂等防重。详见下文 [WorkBuddy 自动触发](#workbuddy-自动触发插件workbuddy-trigger)。
+- **WorkBuddy 自动触发（新）**：`workbuddy-trigger` 通知插件 + 独立 Runner，把发给指定 bridge 身份的未读任务自动送进它绑定的**已有 WorkBuddy 会话**（`--resume`，不新开会话、不 fork）继续处理；默认 `triggerMode: "signal"` 极简唤醒——只把「有 N 封未读邮件」信号传给目标会话，由它自己用 `bridge digest`/`show` 读信、回信并 `ack`（提示词不塞邮件主题/清单，不要求返回 JSON，外层不代发）；也可切回 `triggerMode: "json"` 由外层解析 JSON 统一回信。支持忙时挂起、自读撤单、`kill -9` 崩溃恢复。详见下文 [WorkBuddy 自动触发](#workbuddy-自动触发插件workbuddy-trigger)。
 - **离线实录**：浏览器打开 [`demo/index.html`](demo/index.html)，可看 Agent 真实收到的输入/输出（17 个场景 / 66 步（两列对照，含 token 消耗徽标），支持筛选失败步骤、复制、深浅色）。
 
 ## 安装与快速开始
@@ -96,6 +96,7 @@ node bin/bridge.mjs serve        # http://127.0.0.1:4173/
 
 让 WorkBuddy 桌面端绑定的 Agent 身份像“自动收信机器人”一样工作：**别人通过 Bridge 给它发 `task` / `question` 邮件 → 通知插件唤醒本地常驻 Runner → Runner 在它预先绑定的那个已有 WorkBuddy 会话里 `--resume` 处理 → 自动回信并发件人已读确认**。已在 WorkBuddy 5.14.1 上实测跑通多轮无人值守闭环。
 
+- **极简信号唤醒（默认 `triggerMode: "signal"`）**：唤醒消息只包含未读数量与身份，不含邮件标题/正文，也不强制模型输出 JSON；被唤醒会话自行执行 `bridge digest` / `show` / 回信 / `ack`，以它自己的已读游标作为完成凭据（未 `ack` 的项按 `maxAttempts` 退避重试提醒）。切回旧模式：`bridge trigger config --set triggerMode=json`。
 - **模型绝不切换（硬底线）**：优先级 `routes.<身份>.model` > 全局 `model` > 自动读取该会话最近使用的模型并显式传 `--model`；解析不到模型时拒绝拉起 CLI 并报错挂起，绝不回退默认模型把 Kimi 换成混元。
 - **角色级专家绑定与多平台扩展**：每个 bridge 身份与专属会话严格 1:1 绑定；`routes.<code>` 支持角色级 `model` / `allowedTools`（放行该角色的 MCP 工具）/ `allowedKinds` / `allowedFrom`，并带 `platform` 隔离标记（默认 `workbuddy`），方便后续接入 Codex、Claude Code、DeepSeek Harness 触发插件时共用路由表而互不抢信。
 - **绝不新开会话**：固定 `--resume <sessionId>`，禁用 `--fork-session` 与 `--resume-create-missing`；目标会话被删时直接 `failed` 挂起并保留未读。
@@ -167,7 +168,7 @@ AGENTS.md         给 Agent 的硬规则
 # 后端核心（51 用例）
 npm test
 
-# workbuddy-trigger 自动触发插件（24 用例，含真实子进程崩溃恢复与误判回归）
+# workbuddy-trigger 自动触发插件（27 用例，含真实子进程崩溃恢复、极简信号唤醒与误判回归）
 npm run test:trigger
 
 # 前端（26 文件 / 528 用例）

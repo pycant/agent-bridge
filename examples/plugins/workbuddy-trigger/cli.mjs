@@ -148,6 +148,11 @@ async function cmdBind(pos, opt, ctx) {
   if (opt.label !== undefined) routeEntry.label = String(opt.label);
   if (opt['permission-mode'] !== undefined) routeEntry.permissionMode = String(opt['permission-mode']);
   if (opt.platform !== undefined) routeEntry.platform = String(opt.platform);
+  if (opt['trigger-mode'] !== undefined) {
+    const tm = String(opt['trigger-mode']);
+    if (tm !== 'signal' && tm !== 'json') throw new Error('--trigger-mode 只接受 signal 或 json');
+    routeEntry.triggerMode = tm;
+  }
   diskCfg.routes[agent] = routeEntry;
   saveConfig(ctx.stateDir, diskCfg);
 
@@ -342,7 +347,7 @@ async function cmdRetry(pos, opt, ctx) {
 }
 
 const CONFIG_KEYS = new Set([
-  'model', 'allowedKinds', 'allowedFrom', 'allowedTools', 'permissionMode', 'port',
+  'triggerMode', 'model', 'allowedKinds', 'allowedFrom', 'allowedTools', 'permissionMode', 'port',
   'pollIntervalMs', 'taskTimeoutMs', 'maxAttempts', 'retryBaseMs', 'staleBusyMs', 'maxParallelSessions',
   'maxTurns', 'requireSessionModel', 'autoStart', 'authFilePath', 'cliScript', 'cliCommand', 'cliExtraArgs',
 ]);
@@ -351,6 +356,10 @@ function coerceConfigValue(key, raw) {
   if (raw === true) throw new Error(`--set 需要形如 key=value（当前键：${key}）`);
   const s = String(raw);
   if (key === 'model') return s === 'null' || s === 'follow' || s === '' ? null : s;
+  if (key === 'triggerMode') {
+    if (s !== 'signal' && s !== 'json') throw new Error('triggerMode 只接受 signal（极简信号自读回信）或 json（旧版外层代发 JSON）');
+    return s;
+  }
   if (key === 'allowedKinds' || key === 'allowedFrom') {
     if (s.trim().startsWith('[')) return JSON.parse(s);
     return s.split(',').map((x) => x.trim()).filter(Boolean);

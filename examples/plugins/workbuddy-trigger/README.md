@@ -4,7 +4,7 @@
 
 ## 行为约定（与需求一一对应）
 
-1. **回给谁拉起谁**：bridge 按收件人逐个派发通知，Runner 查 `config.json` 的 `routes`（`bridge agent code → 固定 sessionId + cwd`），用 `codebuddy -p --resume <sessionId>` 续跑原会话。禁用 `--fork-session` 和 `--resume-create-missing`；若目标 session 已被删除，标记 `failed` 挂起并保留 bridge 未读，绝不偷偷新建会话。
+1. **回给谁拉起谁**：bridge 按收件人逐个派发通知，Runner 查 `config.json` 的 `routes`（`bridge agent code → 固定 sessionId + cwd`），用 `codebuddy -p --resume <sessionId>` 续跑原会话。默认采用 `triggerMode: "signal"` 极简信号唤醒（只通知「有 N 封未读」，由被唤醒会话自己读信、回信与 `ack`）。禁用 `--fork-session` 和 `--resume-create-missing`；若目标 session 已被删除，标记 `failed` 挂起并保留 bridge 未读，绝不偷偷新建会话。
 2. **后台运行、同会话串行**：后台无头 CLI 干活，不要求桌面窗口打开；同一个 `sessionId` 严格串行，不同 `sessionId` 受 `maxParallelSessions` 限制并行。一批积压多封未读时打包进同一轮 `--resume` 处理，降低冷启动开销。
 3. **忙时先挂着 + 自读撤单（永不重发）**：
    - Hook（`UserPromptSubmit`）标记会话有未结束的手动对话轮次时，或 Runner 自己正在该会话跑任务时，新到邮件只记为 `pending` 挂着，不并发硬塞。
@@ -13,7 +13,9 @@
 4. **手动打断安全**：你随时可以在桌面端终止对话重讲。原始邮件在未确认前始终在 bridge `mail.jsonl` 里；`UserPromptSubmit` Hook 会在你手动发话时把尚未投递的未读摘要注入上下文（Runner 自身的 prompt 自动跳过不重复注入）。
 5. **重启不丢、不重、不错路由**：
    - bridge 先写 `mail.jsonl` 再发通知；bridge 的 `create`/`ack` 走文件锁直接读写磁盘，**不依赖 `bridge serve` 存活**。通知插件的 HTTP 敲门只是加速器，另有 `pollIntervalMs`（默认 30s）定时兜底对账。
-   - 路由表 `config.json`、台账 `ledger.json`、草稿/回信状态全部原子写盘。不让 AI 自己发信或 `ack`：AI 只产出回信文本，Runner 落草稿 → `coreCreate` 回信（带唯一标记 `<!-- bridge-auto:... -->`）→ 落 `sent` 状态 → `coreAck(..., ver)` 精确确认到当前版本。
+   - 路由表 `config.json`、台账 `ledger.json`、草稿/回信状态全部原子写盘。两种回信闭环模式（`triggerMode`）：
+     - **`signal`（默认，极简信号模式）**：Runner 只发送「你有 N 封未读邮件，请自行用 bridge 读取处理」的极简英文信号，提示词不带任何邮件主题/正文/清单，也不要求模型输出 JSON；子会话自己用 Bash 调 `bridge digest`/`show` 读信、`bridge create --reply-to` 回信、`bridge ack` 确认。Runner 只认 bridge 上该 Agent 自己的已读游标（或信件删除）来标 `done`（`note: self-acked`），外层绝不代写回信；未 `ack` 的项按 `maxAttempts` / `retryBaseMs` 退避重试提醒。子进程环境带 `BRIDGE_TRIGGER_RUNNER_CHILD=1` 与 `BRIDGE_BOUND_AGENT`，既不会被 `PostToolUse` 误判成「人工自读撤单」，也不能冒用别的身份发信。
+     - **`json`（旧版外层代发模式）**：提示词附邮件清单并要求模型只输出 `{"replies":[...]}`，由 Runner 落草稿 → `coreCreate` 回信（带唯一标记 `<!-- bridge-auto:... -->`）→ 落 `sent` → `coreAck(..., ver)` 代发代确认（适合不希望自己执行写命令的受限子模型）。
    - 精确 `ack --ver V`：处理 v1 期间若同一会话被 `revise` 成 v2，只确认 v1，v2 保持未读并继续进入队列处理。
 
 ## 文件说明
@@ -165,6 +167,7 @@ node H:\agent-bridge\bin\bridge.mjs plugins disable workbuddy-trigger --dir H:\a
 | `allowedKinds` | `["task","question"]` | 只自动投递这些类型；`report`/`info` 标为 `skipped` 保留未读供人工看 |
 | `allowedFrom` | `[]` | 非空时只自动处理这些发件人的邮件 |
 | `authFilePath` | `null` | Runner 专属明文认证 `.info` 覆盖路径（默认 `<dataDir>/state/workbuddy-trigger/auth/workbuddy-trigger.info`；不要指向桌面加密 `.info`） |
+| `triggerMode` | `"signal"` | 唤醒模式：`signal`（默认，只发未读信号、子会话自读自回自 ack，最省 token/算力）或 `json`（旧版：外层解析 `{"replies":[]}` 统一代发与 ack）。全局可用 `bridge trigger config --set triggerMode=signal|json` 修改；单角色可在路由上设 `routes.<code>.triggerMode`（或 `bind --trigger-mode signal|json`）覆盖 |
 | `model` | `null` | 全局默认模型：`null` 时自动读取目标会话最近一次使用的模型（按 CLI 官方 `requestModelId` 字段）；填具体模型 ID 则全局固定。**路由级 `routes.<code>.model` 优先级更高**（`route.model` > 全局 `model` > 会话最近模型） |
 | `requireSessionModel` | `true` | **模型硬底线**：当最终解析不到模型时直接 `failed` 拒绝拉起 CLI，绝不回退到默认模型导致“Kimi 变混元”。仅 mock 测试环境关闭 |
 | `routes.<code>.platform` | `"workbuddy"` | 平台隔离标记：本插件只处理 `workbuddy`（或缺省）的路由；未来 `codex` / `claude-code` / `deepseek-harness` 触发插件可共用 `routes` 结构处理各自平台的路由，互不抢信 |

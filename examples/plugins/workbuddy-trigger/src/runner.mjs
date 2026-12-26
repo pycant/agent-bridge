@@ -87,6 +87,18 @@ export function parseRepliesFromStdout(stdout) {
   return { ok: false, error: '结果 JSON 中缺少 replies 数组', rawResult: resultText.slice(0, 500) };
 }
 
+/**
+ * Minimal wake signal: no mail subjects/senders/bodies are pushed into the model conversation.
+ * The resumed agent already knows bridge; it runs `bridge digest`/`show` to read and replies/acks itself.
+ */
+export function buildSignalPrompt(bridgeMjsPath, agentCode, unreadCount) {
+  void bridgeMjsPath;
+  return [
+    RUNNER_PROMPT_TAG,
+    `Bridge: ${unreadCount} unread mail for agent "${agentCode}". Use bridge CLI yourself (bridge digest --agent ${agentCode}, bridge show, bridge create reply, bridge ack) to read and handle it. No JSON output required.`,
+  ].join('\n');
+}
+
 export function buildBatchPrompt(bridgeMjsPath, agentCode, items) {
   const lines = items.map((it, idx) =>
     `${idx + 1}. conv=${it.conv} ver=${it.ver} from=${it.from} [${it.kind}] ${JSON.stringify(it.subject)}`);
@@ -548,7 +560,10 @@ export class TriggerRunner {
         return;
       }
 
-      const prompt = buildBatchPrompt(this.bridgeMjsPath, agentCode, items);
+      const signalMode = cfg.triggerMode !== 'json';
+      const prompt = signalMode
+        ? buildSignalPrompt(this.bridgeMjsPath, agentCode, items.length)
+        : buildBatchPrompt(this.bridgeMjsPath, agentCode, items);
       const { file, args } = this._cliInvocation(prompt, sessionId, cfg);
       const modelIdx = args.indexOf('--model');
       const modelUsed = modelIdx >= 0 ? args[modelIdx + 1] : null;
@@ -624,17 +639,19 @@ export class TriggerRunner {
       // Parse success first: resumed-session stdout (--output-format json array) embeds full conversation
       // history, which may legitimately contain strings like "session not found" or "Authentication required".
       // Error classification must therefore NEVER scan successful stdout — only stderr and result.is_error payloads.
-      const parsed = (!execRes.timedOut && execRes.code === 0)
+      const parsed = (!signalMode && !execRes.timedOut && execRes.code === 0)
         ? parseRepliesFromStdout(execRes.stdout)
-        : { ok: false, error: `退出码=${execRes.code} timedOut=${execRes.timedOut}` };
+        : (signalMode ? { ok: true } : { ok: false, error: `退出码=${execRes.code} timedOut=${execRes.timedOut}` });
 
-      if (!parsed.ok) {
+      if (signalMode || !parsed.ok) {
         let resultEntryText = '';
         try {
           const arr = JSON.parse(execRes.stdout);
           if (Array.isArray(arr)) {
             const lastRes = [...arr].reverse().find((e) => e && e.type === 'result');
             if (lastRes) resultEntryText = `${lastRes.is_error ? 'ERROR ' : ''}${lastRes.result || lastRes.error || ''}`;
+          } else if (arr && typeof arr.result === 'string') {
+            resultEntryText = `${arr.is_error ? 'ERROR ' : ''}${arr.result}`;
           }
         } catch { /* not JSON array */ }
         // Only include raw stdout in error scanning when it is small (standalone error text, not a full transcript array)
@@ -663,6 +680,11 @@ export class TriggerRunner {
             it.updatedAt = now();
           }
           this.saveLedger();
+          return;
+        }
+
+        if (signalMode) {
+          await this._settleSignalBatch(items, execRes, timeoutMs, cfg);
           return;
         }
 
@@ -711,6 +733,36 @@ export class TriggerRunner {
         setTimeout(() => { this._track(this.reconcile()); }, 20);
       }
     }
+  }
+
+  /**
+   * Signal-mode settlement: the woken session reads/replies/acks via bridge itself, so its own ack
+   * cursor (or deletion) is the ground truth — never draft/create replies on its behalf, and never
+   * fail a mail just because stdout was not JSON. Un-acked items retry with backoff up to maxAttempts.
+   */
+  async _settleSignalBatch(items, execRes, timeoutMs, cfg) {
+    const { _internal } = await this._bridgeApi();
+    const st = _internal.readState(this.dataDir);
+    const cleanExit = !execRes.timedOut && execRes.code === 0;
+    const tail = (execRes.stderr.trim() || execRes.stdout.trim()).slice(-300);
+    for (const it of items) {
+      const c = st.convs.get(it.conv);
+      if (!c || c.deleted) {
+        it.status = 'done'; it.note = 'conv-deleted'; it.lastError = null; it.doneAt = now(); it.updatedAt = now();
+        continue;
+      }
+      if (it.ver <= _internal.maxReadVer(st.readIdx, it.conv, it.agent)) {
+        it.status = 'done'; it.note = 'self-acked'; it.lastError = null; it.doneAt = now(); it.updatedAt = now();
+        continue;
+      }
+      const reason = !cleanExit
+        ? (execRes.timedOut
+          ? `信号唤醒超时（>${timeoutMs}ms）且邮件仍未 ack | ${tail}`
+          : `信号唤醒 CLI 退出码 ${execRes.code} 且邮件仍未 ack | ${tail}`)
+        : '信号唤醒已结束但邮件仍未 ack（被唤醒方可能尚未处理完），退避后再次提醒';
+      this._failOrRetry(it, reason, cfg);
+    }
+    this.saveLedger();
   }
 
   _failOrRetry(item, reason, cfg) {

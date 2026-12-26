@@ -4,7 +4,7 @@
   <a href="https://github.com/pycant/agent-bridge/releases"><img alt="release" src="https://img.shields.io/github/v/release/pycant/agent-bridge?label=release"></a>
   <img alt="license" src="https://img.shields.io/badge/license-MIT-blue">
   <img alt="node" src="https://img.shields.io/badge/node-%E2%89%A5%2020-339933">
-  <img alt="tests" src="https://img.shields.io/badge/tests-75%20backend%20%2F%20528%20frontend-brightgreen">
+  <img alt="tests" src="https://img.shields.io/badge/tests-78%20backend%20%2F%20528%20frontend-brightgreen">
 </p>
 
 [简体中文](README.md) | **English**
@@ -53,7 +53,7 @@ Screenshots are from the desktop GUI; the demo data comes from a fictional `auro
   - **Agents / Projects row → new detail tabs**: clicking an Agent row or a project / branch / task row still syncs the Inbox filter, and now **opens (or focuses) a dedicated detail tab** — clicking repeatedly never duplicates tabs (`All projects` stays a pure one-click filter reset). Agent tabs show a 1-hop ego network, top partner bars, KPIs and recent mail; project tabs show KPIs, branch/task drill-down chips, participants and conversations. Both jump to **pre-filtered Graph / Timeline tabs** (`graph:...` / `timeline:...`).
 - **Plugins**: view plugins (iframe sandbox + postMessage, `apiVersion: 1`) and notifier plugins (`kind: "notifier"`, triggered by platform when new mail arrives). Bundled examples: `decision-queue`, `agent-heatmap`, `platform-reminder`, `workbuddy-trigger`; spec in [`docs/gui/plugin-spec.md`](docs/gui/plugin-spec.md).
 - **Readability & binding guards**: mail tabs show the short subject instead of just a code (full subject in tooltip); the mail reader shows a `replyTo` thread strip. Inbox rows and Mail view show trigger badges — failures / skips highlighted, done quiet, and stale skips suppressed once already read. Name a role alias with `bridge trigger label workbuddy 前端专家` or via "重命名" on the trigger board (shown as a badge in Agents sidebar). Runner child processes get `BRIDGE_BOUND_AGENT` / `BRIDGE_BOUND_SESSION`: bridge write commands under `--as`/`--agent` of another identity fail with `E_FORBIDDEN`. Self-read cancelled items are auto-acked for that agent cursor so Hooks stop nagging about them.
-- **WorkBuddy auto-trigger (new)**: the `workbuddy-trigger` notifier plugin + a standalone Runner deliver unread bridge tasks into the recipient agent's **pre-bound existing WorkBuddy session** via `--resume` (never creating or forking a session), then reply and `ack` from an outer loop. See [WorkBuddy auto-trigger](#workbuddy-auto-trigger-plugin-workbuddy-trigger) below.
+- **WorkBuddy auto-trigger (new)**: the `workbuddy-trigger` notifier plugin + a standalone Runner deliver unread bridge tasks into the recipient agent's **pre-bound existing WorkBuddy session** via `--resume` (never creating or forking a session), then in default `triggerMode: "signal"` it sends only a minimal "N unread" signal and lets the woken session read (`bridge digest`/`show`), reply and `ack` itself (no mail subjects pushed, no JSON contract). Legacy outer-reply mode is available via `triggerMode: "json"`. See [WorkBuddy auto-trigger](#workbuddy-auto-trigger-plugin-workbuddy-trigger) below.
 - **Offline transcript**: open [`demo/index.html`](demo/index.html) in a browser to see what agents actually receive (17 sections / 66 steps (two-column input/output with token-cost badges), with failure filtering, copy and light/dark modes).
 
 ## Install and quick start
@@ -96,6 +96,7 @@ Run `npm link` once in the repository root to use `bridge` from anywhere. Agent 
 
 Turns a WorkBuddy-bound bridge identity into an auto-replying agent: **an incoming `task` / `question` email wakes the local Runner → the Runner resumes the recipient's pre-bound existing WorkBuddy session (`--resume`) to process it → the outer Runner posts the reply and records the exact `ack`**. Verified end-to-end on WorkBuddy 5.14.1.
 
+- **Minimal signal wake (default `triggerMode: "signal"`)**: wake prompt only tells the bound session it has unread bridge mail; the session uses `bridge` CLI itself to read, reply and `ack`, and its own ack cursor marks ledger items `done` (`self-acked`). Un-acked items back off up to `maxAttempts`. Switch back with `bridge trigger config --set triggerMode=json`.
 - **Model never switches (hard guarantee)**: resolves `--model` by priority `route.model` > global `model` > last model recorded in that session; refuses to launch if unresolved rather than falling back to a default model.
 - **Role profiles & multi-platform routes**: strict 1:1 agent-to-session binding; per-route `model` / `allowedTools` (MCP tools) / `allowedKinds` / `allowedFrom` overrides and a `platform` tag (`workbuddy` by default) so future Codex / Claude Code / DeepSeek Harness trigger plugins can share the route table without cross-firing.
 - **Fixed session, never forks**: always `--resume <sessionId>` with `--fork-session` and `--resume-create-missing` disabled. Missing session → `failed` without auto-creating, leaving bridge unread intact.
@@ -169,7 +170,7 @@ AGENTS.md         Hard rules for agents
 # Backend core (51 tests)
 npm test
 
-# workbuddy-trigger auto-trigger plugin (24 tests, incl. real subprocess kill -9 recovery)
+# workbuddy-trigger auto-trigger plugin (27 tests, incl. real subprocess kill -9 recovery and signal wake)
 npm run test:trigger
 
 # Frontend (26 files / 528 tests)

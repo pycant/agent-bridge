@@ -119,6 +119,7 @@ export async function buildTriggerStatus(dataDir, opts = {}) {
       phaseLabel: PHASE_LABELS[phase] || phase,
       model: rcfg.model || null,
       modelLabel: rcfg.model ? `固定 ${rcfg.model}` : '跟随会话最近模型',
+      triggerMode: rcfg.triggerMode || 'signal',
       allowedTools: rcfg.allowedTools || '',
       activity: activity ? { turnActive: !!activity.turnActive, runnerTurn: !!activity.runnerTurn, updatedAt: activity.updatedAt || 0 } : null,
       pendingCount: agentItems.filter((it) => it.status === 'pending').length,

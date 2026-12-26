@@ -31,6 +31,10 @@ export const DEFAULTS = Object.freeze({
   // Hard rule: never launch a WorkBuddy resume without a resolved model (prevents silent model switch
   // when session model cannot be determined). Only relax in mock/test harnesses.
   requireSessionModel: true,
+  // 'signal' (default): wake with only "you have unread mail" signal; the resumed session checks digest,
+  // reads, replies and acks via bridge itself (no mail context echoed into prompt, no JSON reply contract).
+  // 'json': legacy mode where outer Runner prompts a manifest, parses {"replies":[...]} and sends/acks for it.
+  triggerMode: 'signal',
   routes: {},
 });
 
@@ -169,7 +173,7 @@ const MODEL_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,100}$/;
  */
 export function routeConfig(cfg, route = {}) {
   const out = { ...cfg };
-  for (const k of ['model', 'allowedTools', 'permissionMode', 'maxTurns', 'taskTimeoutMs', 'allowedKinds', 'allowedFrom']) {
+  for (const k of ['model', 'allowedTools', 'permissionMode', 'maxTurns', 'taskTimeoutMs', 'allowedKinds', 'allowedFrom', 'triggerMode']) {
     if (Object.prototype.hasOwnProperty.call(route, k) && route[k] !== undefined) {
       if (k !== 'model' && route[k] === null) continue;
       out[k] = route[k];
@@ -177,6 +181,7 @@ export function routeConfig(cfg, route = {}) {
   }
   if (!Array.isArray(out.allowedKinds)) out.allowedKinds = [...DEFAULTS.allowedKinds];
   if (!Array.isArray(out.allowedFrom)) out.allowedFrom = [];
+  out.triggerMode = out.triggerMode === 'json' ? 'json' : 'signal';
   return out;
 }
 

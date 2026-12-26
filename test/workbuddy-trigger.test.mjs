@@ -179,6 +179,7 @@ function baseCfg(port, sessionId, mockCli, mockLog, extra = {}) {
     permissionMode: 'acceptEdits',
     maxTurns: 10,
     requireSessionModel: false, // mock CLI does not have real WorkBuddy transcripts; strict test overrides explicitly
+    triggerMode: 'json', // legacy tests exercise outer-drafted JSON contract; signal tests override explicitly
     allowedKinds: ['task', 'question'],
     autoStart: false,
     cliCommand: [process.execPath, mockCli],
@@ -1074,4 +1075,141 @@ test('route label: setRouteLabel + bridge trigger label renames and clears role 
   assert.throws(() => setRouteLabel(dataDir, 'no-such-agent', 'x'), /未找到路由绑定/);
   await mainCli(['label', 'workbuddy', '--clear'], { dataDir, io });
   assert.equal(loadConfig(stateDir).routes.workbuddy.label, undefined);
+});
+
+test('极简信号模式 triggerMode=signal：提示词只传未读信号（不含主题/正文/JSON契约），子模型自读自回自 ack 后标 done 且外层不代发', async (t) => {
+  const { buildSignalPrompt } = await import('../examples/plugins/workbuddy-trigger/src/runner.mjs');
+  const { routeConfig: rc } = await import('../examples/plugins/workbuddy-trigger/src/paths.mjs');
+  const dataDir = setupBridge();
+
+  // Unit: default mode is signal, route-level override works, prompt carries zero mail context
+  const defaultCfg = loadConfig(stateDirFor(dataDir));
+  assert.equal(defaultCfg.triggerMode, 'signal');
+  assert.equal(rc(defaultCfg, { triggerMode: 'json' }).triggerMode, 'json');
+  assert.equal(rc(defaultCfg, { triggerMode: 'bogus' }).triggerMode, 'signal');
+  const sp = buildSignalPrompt(path.join(ROOT, 'bin', 'bridge.mjs'), 'workbuddy', 2);
+  assert.ok(sp.includes('<!-- bridge-runner-prompt -->'));
+  assert.ok(sp.includes('2 unread'));
+  assert.ok(!/replies|conv=|subject/i.test(sp), 'signal prompt must not contain JSON contract or mail manifest');
+
+  // Hook must not inject extra unread context into Runner's own signal prompt
+  const hookOut = runHookSubprocess({
+    dataDir, stateDir: stateDirFor(dataDir),
+    input: { hook_event_name: 'UserPromptSubmit', session_id: 'sess-signal-e2e', prompt: sp },
+  });
+  assert.equal(hookOut, '');
+
+  const bridgeMjs = path.join(ROOT, 'bin', 'bridge.mjs');
+  const mockDir = tmp();
+  const mockCli = path.join(mockDir, 'signal-mock.mjs');
+  const logFile = path.join(mockDir, 'prompts.log');
+  fs.writeFileSync(mockCli, [
+    "import fs from 'node:fs';",
+    "import { execFileSync } from 'node:child_process';",
+    `const bridgeMjs = ${JSON.stringify(bridgeMjs)};`,
+    `const prompt = process.argv[process.argv.indexOf('-p') + 1] || '';`,
+    `fs.appendFileSync(${JSON.stringify(logFile)}, prompt + '\\n---\\n');`,
+    "const b = (args) => execFileSync(process.execPath, [bridgeMjs, ...args], { encoding: 'utf8', env: process.env });",
+    "const d = JSON.parse(b(['digest', '--agent', 'workbuddy', '--json', '--all', '--limit', '20']));",
+    "for (const item of (d.items || []).filter((x) => x.unread)) {",
+    "  b(['show', item.conv, '--full']);",
+    `  b(['create', '--as', 'workbuddy', '--to', item.from, '--kind', 'report', '--reply-to', item.conv, '--subject', ('回复:' + item.subject).slice(0, 28), '--body', '子模型自主回信 ' + item.short, '--project', item.project || 'p', '--branch', item.branch || 'main', '--task', item.task || 't']);`,
+    "  b(['ack', '--agent', 'workbuddy', '--conv', item.conv, '--ver', String(item.version)]);",
+    "}",
+    "process.stdout.write('plain text done, not json');",
+  ].join('\n'), 'utf8');
+
+  const sessionId = 'sess-signal-e2e';
+  const runner = await startInProcessRunner(dataDir, baseCfg(0, sessionId, mockCli, logFile, { triggerMode: 'signal', pollIntervalMs: 300 }));
+  t.after(async () => { await runner.close(); });
+
+  const m1 = mkMail(dataDir, { subject: '机密主题Alpha' });
+  const m2 = mkMail(dataDir, { subject: '机密主题Beta' });
+
+  await waitFor(() => {
+    const l = getLedger(dataDir);
+    return l[`workbuddy:${m1.conv}@v1`]?.status === 'done' && l[`workbuddy:${m2.conv}@v1`]?.status === 'done';
+  }, 15000, 'both signal mails done');
+
+  const l = getLedger(dataDir);
+  assert.equal(l[`workbuddy:${m1.conv}@v1`].note, 'self-acked');
+  assert.equal(l[`workbuddy:${m2.conv}@v1`].note, 'self-acked');
+  assert.equal(l[`workbuddy:${m1.conv}@v1`].replyConv || null, null, '外层不应代写 replyConv');
+
+  // Child replied exactly once per mail, with its own body (no outer marker wrapper)
+  const r1 = _internal.readState(dataDir).events.filter((e) => e.replyTo === m1.conv && e.from === 'workbuddy');
+  const r2 = _internal.readState(dataDir).events.filter((e) => e.replyTo === m2.conv && e.from === 'workbuddy');
+  assert.equal(r1.length, 1);
+  assert.equal(r2.length, 1);
+  assert.equal(unreadItems(dataDir, 'workbuddy').length, 0);
+
+  // Prompt log never leaked subjects or conv ids
+  const loggedPrompts = fs.readFileSync(logFile, 'utf8');
+  assert.ok(!loggedPrompts.includes('机密主题Alpha') && !loggedPrompts.includes('机密主题Beta'));
+  assert.ok(!loggedPrompts.includes(m1.conv));
+});
+
+test('极简信号模式容错与退避：未 ack 的项按 maxAttempts 退避重试直至 failed；已自行 ack 的部分项立即 done 不重试；stdout 非 JSON 不判解析失败', async (t) => {
+  const dataDir = setupBridge();
+  const mockDir = tmp();
+  const mockCli = path.join(mockDir, 'signal-lazy-mock.mjs');
+  const bridgeMjs = path.join(ROOT, 'bin', 'bridge.mjs');
+  const counterFile = path.join(mockDir, 'count.txt');
+  // Only acks the first mail on the very first run; never acks the second mail.
+  fs.writeFileSync(mockCli, [
+    "import fs from 'node:fs';",
+    "import { execFileSync } from 'node:child_process';",
+    `const cf = ${JSON.stringify(counterFile)};`,
+    "const n = (fs.existsSync(cf) ? Number(fs.readFileSync(cf, 'utf8')) : 0) + 1;",
+    "fs.writeFileSync(cf, String(n));",
+    `const bridgeMjs = ${JSON.stringify(bridgeMjs)};`,
+    "const b = (args) => execFileSync(process.execPath, [bridgeMjs, ...args], { encoding: 'utf8', env: process.env });",
+    "const d = JSON.parse(b(['digest', '--agent', 'workbuddy', '--json', '--limit', '20']));",
+    "const unread = (d.items || []).filter((x) => x.unread);",
+    "if (n === 1 && unread.length) {",
+    "  b(['ack', '--agent', 'workbuddy', '--conv', unread[0].conv, '--ver', String(unread[0].version)]);",
+    "}",
+    "process.stdout.write('free-form answer without replies json');",
+  ].join('\n'), 'utf8');
+
+  const sessionId = 'sess-signal-retry';
+  const runner = await startInProcessRunner(dataDir, baseCfg(0, sessionId, mockCli, null, {
+    triggerMode: 'signal',
+    pollIntervalMs: 300,
+    maxAttempts: 2,
+    retryBaseMs: 250,
+  }));
+  t.after(async () => { await runner.close(); });
+
+  const mA = mkMail(dataDir, { subject: 'A' });
+  const mB = mkMail(dataDir, { subject: 'B' });
+  // Find which conv was acked on first run by sorting conv id (unread[0] order from digest)
+  await waitFor(() => {
+    const l = getLedger(dataDir);
+    const statuses = [l[`workbuddy:${mA.conv}@v1`], l[`workbuddy:${mB.conv}@v1`]];
+    return statuses.some((x) => x && x.status === 'failed') && statuses.some((x) => x && x.status === 'done');
+  }, 15000, 'one done one failed after maxAttempts');
+
+  const l = getLedger(dataDir);
+  const doneItem = [l[`workbuddy:${mA.conv}@v1`], l[`workbuddy:${mB.conv}@v1`]].find((x) => x.status === 'done');
+  const failedItem = [l[`workbuddy:${mA.conv}@v1`], l[`workbuddy:${mB.conv}@v1`]].find((x) => x.status === 'failed');
+  assert.equal(doneItem.note, 'self-acked');
+  assert.equal(doneItem.attempts, 0, '首轮已自行 ack 的项 attempts 不应增加');
+  assert.equal(failedItem.attempts, 2);
+  assert.match(failedItem.lastError, /仍未 ack/);
+  // Outer never created a reply for either item
+  const replies = _internal.readState(dataDir).events.filter((e) => e.from === 'workbuddy' && e.replyTo);
+  assert.equal(replies.length, 0);
+});
+
+test('trigger config --set triggerMode 与 bind --trigger-mode 校验与生效', async () => {
+  const dataDir = setupBridge();
+  const io = { stdout() {}, stderr() {} };
+  const ctx = { dataDir, io };
+  await mainCli(['config', '--set', 'triggerMode=signal'], ctx);
+  assert.equal(loadConfig(stateDirFor(dataDir)).triggerMode, 'signal');
+  await assert.rejects(mainCli(['config', '--set', 'triggerMode=bad'], ctx), /triggerMode/);
+  await mainCli(['bind', 'workbuddy', 'sess-tm-route-01', '--trigger-mode', 'json'], ctx);
+  assert.equal(loadConfig(stateDirFor(dataDir)).routes.workbuddy.triggerMode, 'json');
+  await assert.rejects(mainCli(['bind', 'workbuddy', 'sess-tm-route-01', '--trigger-mode', 'bad'], ctx), /--trigger-mode/);
 });
