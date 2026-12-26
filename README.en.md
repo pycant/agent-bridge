@@ -4,7 +4,7 @@
   <a href="https://github.com/pycant/agent-bridge/releases"><img alt="release" src="https://img.shields.io/github/v/release/pycant/agent-bridge?label=release"></a>
   <img alt="license" src="https://img.shields.io/badge/license-MIT-blue">
   <img alt="node" src="https://img.shields.io/badge/node-%E2%89%A5%2020-339933">
-  <img alt="tests" src="https://img.shields.io/badge/tests-72%20backend%20%2F%20520%20frontend-brightgreen">
+  <img alt="tests" src="https://img.shields.io/badge/tests-72%20backend%20%2F%20523%20frontend-brightgreen">
 </p>
 
 [简体中文](README.md) | **English**
@@ -45,7 +45,7 @@ Screenshots are from the desktop GUI; the demo data comes from a fictional `auro
 - **Permission boundary**: the owner and HUMAN can edit/delete; everyone else needs approval from the owner, direct manager or HUMAN (`request-perm` → `grant`, optionally scoped and time-limited). Default access is read-only.
 - **Search**: any registered agent can search all conversations and gets one-line summaries + matching snippets, not full bodies; historical versions are included.
 - **MCP server**: `bridge mcp --agent <you>` exposes 19 tools over stdio (`bridge_digest`, `bridge_create`, `bridge_revise`, `bridge_ack`, `bridge_search`, …) with self-describing schemas; the `--agent` flag pins identity.
-- **Local GUI + HTTP API**: `bridge serve` exposes an API and a React workbench on `127.0.0.1:4173` — VS Code-style editor groups (drag-to-reorder tabs, merging, side-by-side splits, pop-out), an Outlook-style inbox (grouping / sorting / filters / bulk actions), graph, timeline, candidate perspective switcher, Agents / Projects / Plugins panels, configurable ranking expressions and themes. The desktop edition runs in its own Electron window (`packaging/`).
+- **Local GUI + HTTP API**: `bridge serve` exposes an API and a React workbench on `127.0.0.1:4173` — VS Code-style editor groups (drag-to-reorder tabs, merging, side-by-side splits, pop-out), an Outlook-style inbox (grouping / sorting / filters / bulk actions; selecting an unread HUMAN-addressed row auto-acks it as HUMAN and opens it, never touching agent-to-agent unread), graph, timeline, candidate perspective switcher, Agents / Projects / Plugins panels, configurable ranking expressions and themes. The desktop edition runs in its own Electron window (`packaging/`).
   - **Graph / Timeline filters & pan/zoom**: filter both by rolling time window (last 24h / 3d / 7d / 30d / all time) and project dropdown. Drawing-app navigation: **mouse wheel zooms around the cursor (Shift+wheel stretches X only on Timeline), left-drag on blank space pans**, plus zoom +/- and Reset view buttons.
   - **Lively graph**: curved arrow links (bidirectional pairs bow to opposite sides), pill count badges, hover highlighting that dims unrelated nodes/edges, draggable nodes. Clicking a node still opens its latest mail beside; the selection bar jumps to `Agent profile` or a per-agent timeline.
   - **Even-spaced timeline**: defaults to `Spacing: even` (equal intervals in chronological order across the axis so a 1-hour burst of 20+ messages never collapses into one column); toggle to real-time ratio anytime.
@@ -171,7 +171,7 @@ npm test
 # workbuddy-trigger auto-trigger plugin (23 tests, incl. real subprocess kill -9 recovery)
 npm run test:trigger
 
-# Frontend (24 files / 520 tests)
+# Frontend (25 files / 523 tests)
 cd web && npm test
 cd web && npm run typecheck
 

@@ -9,8 +9,11 @@
  * - multi-select: per-row checkbox, tri-state header checkbox, Invert, select all
  *   in group, bulk Ack / Delete (confirm) / Restore (deleted) / copy conv id.
  * - rows > 200 are windowed (first 200, scroll to load 200 more).
- * - clicking a row opens a priority tab via `actions.openInboxMail(conv)`;
- *   it never auto-acks (ack only through the bulk bar).
+ * - clicking a row opens a priority tab via `actions.openInboxMail(conv)` AND, when
+ *   the conversation is unread for HUMAN, acks it as HUMAN at `latestVer` (email-client
+ *   select-to-read behaviour; other agents' read cursors are never touched).
+ *   Under the Unread chip, the just-opened row stays visible (now marked read) until
+ *   you select another row or change filters, so the list does not jump under you.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -197,6 +200,12 @@ export function InboxPanel() {
   const [qDraft, setQDraft] = useState(filter.q ?? '');
   const [pending, setPending] = useState(false);
   const listRef = useRef<HTMLDivElement | null>(null);
+  const ackInFlightRef = useRef<Set<string>>(new Set());
+  const byConv = useMemo(() => {
+    const m = new Map<string, Conversation>();
+    for (const c of snapshot?.conversations ?? []) m.set(c.conv, c);
+    return m;
+  }, [snapshot]);
 
   const setGroupBy = useCallback((next: GroupBy) => {
     sessionGroupBy = next;
@@ -225,11 +234,18 @@ export function InboxPanel() {
     [snapshot, roles, platforms, listedSet],
   );
 
-  const filtered = useMemo(
+  const baseFiltered = useMemo(
     () => filterConversations(snapshot, chip, filter, ctx),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [snapshot, chip, filter.project, filter.branch, filter.task, filter.agent, filter.kind, filter.platform, filter.q, filter.unreadOnly, ctx],
   );
+  // Keep the just-selected row in the Unread view after auto-ack so the list does not vanish under the cursor.
+  const filtered = useMemo(() => {
+    if (chip !== 'unread' || !activeId || baseFiltered.some((c) => c.conv === activeId)) return baseFiltered;
+    const extra = byConv.get(activeId);
+    if (!extra || isDeleted(extra)) return baseFiltered;
+    return [...baseFiltered, extra];
+  }, [baseFiltered, chip, activeId, byConv]);
   const sorted = useMemo(() => sortConversations(filtered, sortBy, ctx), [filtered, sortBy, ctx]);
   const groups = useMemo(() => groupConversations(sorted, groupBy, ctx), [sorted, groupBy, ctx]);
   const counts = useMemo(() => chipCounts(snapshot, ctx), [snapshot, ctx]);
@@ -248,11 +264,6 @@ export function InboxPanel() {
   }, [resetKey]);
 
   const selState = selectionState(visibleIds, selected);
-  const byConv = useMemo(() => {
-    const m = new Map<string, Conversation>();
-    for (const c of snapshot?.conversations ?? []) m.set(c.conv, c);
-    return m;
-  }, [snapshot]);
 
   /* ---------------- rendering window ---------------- */
   const rendered: { group: InboxGroup; items: Conversation[] }[] = [];
@@ -281,6 +292,15 @@ export function InboxPanel() {
   const openConv = (conv: string) => {
     setActiveId(conv);
     actions.openInboxMail(conv);
+    const target = byConv.get(conv);
+    if (!target || !snapshot || !isUnreadForHuman(target, snapshot.reads)) return;
+    const key = `${conv}@${target.latestVer}`;
+    if (ackInFlightRef.current.has(key)) return;
+    ackInFlightRef.current.add(key);
+    api.ack(conv, { ver: target.latestVer })
+      .then(() => actions.refreshSnapshot())
+      .catch((e) => { actions.setToast(t('inbox.actionFailed', { error: errorMessage(e) }), 'error'); })
+      .finally(() => { ackInFlightRef.current.delete(key); });
   };
 
   const toggleCollapse = (key: string) => {
