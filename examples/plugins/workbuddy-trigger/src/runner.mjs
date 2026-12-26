@@ -31,6 +31,11 @@ function now() {
   return Date.now();
 }
 
+function cIsDeletedOrMissing(st, convId) {
+  const c = st.convs.get(convId);
+  return !c || c.deleted;
+}
+
 function safeSubject(s, fallback) {
   const raw = String(s || fallback || '回复').replace(/\s+/g, ' ').trim() || '回复';
   return Array.from(raw).slice(0, 28).join('');
@@ -297,7 +302,7 @@ export class TriggerRunner {
 
   async _reconcileOnce() {
     const cfg = this.cfg();
-    const { _internal } = await this._bridgeApi();
+    const { core, _internal } = await this._bridgeApi();
     const st = _internal.readState(this.dataDir);
     let dirty = false;
 
@@ -373,6 +378,28 @@ export class TriggerRunner {
           item.status = 'cancelled-self-read';
           item.cancelledAt = now();
           item.updatedAt = now();
+          dirty = true;
+        }
+      }
+
+      // Self-read cancelled items: ack for this agent cursor once so the mail stops
+      // haunting the Hook / digest unread list forever (it was taken over by desktop human).
+      for (const item of Object.values(this.ledger.items)) {
+        if (item.agent !== agentCode || item.status !== 'cancelled-self-read' || item.selfReadAcked) continue;
+        try {
+          if (cIsDeletedOrMissing(_internal.readState(this.dataDir), item.conv) || item.ver <= _internal.maxReadVer(st.readIdx, item.conv, agentCode)) {
+            item.selfReadAcked = true;
+            if (!item.note) item.note = 'self-read-acked';
+            dirty = true;
+            continue;
+          }
+          core.coreAck(this.dataDir, { agent: agentCode, convInput: item.conv, ver: item.ver });
+          item.selfReadAcked = true;
+          if (!item.note) item.note = 'self-read-acked';
+          item.updatedAt = now();
+          dirty = true;
+        } catch (e) {
+          item.lastError = `自读撤单消未读失败: ${e.message}`;
           dirty = true;
         }
       }
@@ -461,6 +488,10 @@ export class TriggerRunner {
       BRIDGE_AS: agentCode,
       BRIDGE_TRIGGER_STATE_DIR: this.stateDir,
       BRIDGE_TRIGGER_RUNNER_CHILD: '1',
+      // Bind this child environment to a single bridge identity + session: bridge CLI
+      // rejects any write (--as/--agent/--from) attempting another identity (E_FORBIDDEN).
+      BRIDGE_BOUND_AGENT: agentCode,
+      BRIDGE_BOUND_SESSION: String((cfg.routes && cfg.routes[agentCode] && cfg.routes[agentCode].sessionId) || ''),
       CODEBUDDY_FORCE_LITE_WB_BUNDLE: '1',
       // Session storage home dir resolves ONLY via CODEBUDDY_CONFIG_DIR (default brand dir is ~/.codebuddy);
       // WorkBuddy desktop stores sessions under ~/.workbuddy. Keep both vars aligned to .workbuddy.

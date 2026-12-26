@@ -365,7 +365,8 @@ export function EditorGroups() {
                     {g.tabs.map((key, idx) => {
                       const info = describeTab(key, snapshot);
                       const priority = state.priorityTabs.includes(key);
-                      const title = `${info.title}${priority ? ` — ${t('views.tabPriorityTip')}` : ''} — ${t('views.tabDragTip')}`;
+                      const convSubj = key.startsWith('mail:') ? snapshot?.conversations.find((c) => c.conv === key.slice(5))?.subject : undefined;
+                      const title = convSubj ? `${convSubj} · ${key.slice(-4)}${priority ? ` — ${t('views.tabPriorityTip')}` : ''} — ${t('views.tabDragTip')}` : `${info.title}${priority ? ` — ${t('views.tabPriorityTip')}` : ''} — ${t('views.tabDragTip')}`;
                       return (
                         <button
                           key={key}

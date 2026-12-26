@@ -1419,6 +1419,8 @@ function formatShow(r) {
     const nextFlag = r.end === WINDOW_SIZE ? ' (or --next)' : '';
     const prevHint = r.prevVer ? ` | old ver: --ver ${r.prevVer}` : '';
     lines.push(`-- next ${r.remaining} chars: bridge show ${r.conv} --range ${r.next.from}-${r.next.to}${nextFlag} | --full${prevHint}`);
+    const ov = Math.min(WINDOW_OVERLAP, r.end);
+    lines.push(`[未完 · 还剩 ${r.remaining} 字] 省 token 分段续读：bridge show ${r.conv} --from ${r.end}（从第 ${r.end} 字往后读 ${WINDOW_SIZE} 字，自动向前重叠 ${ov} 字衔接上下文；也可 --range ${r.end}-${r.end + WINDOW_SIZE} 精确定位）`);
   } else {
     lines.push(`-- end of text (${r.total} chars)${r.prevVer ? ` | old ver: --ver ${r.prevVer}` : ''}`);
   }
@@ -2126,6 +2128,41 @@ function runAck(dir, options) {
   };
 }
 
+const BOUND_IDENTITY_COMMANDS = new Set([
+  'register', 'retire', 'create', 'send', 'revise', 'delete', 'restore',
+  'ack', 'request-perm', 'grant', 'revoke', 'export', 'import', 'trigger', 'plugins',
+]);
+
+/**
+ * Session-bound identity guard: when Runner (or another host) spawns a subprocess
+ * for a specific bound session, it sets `BRIDGE_BOUND_AGENT` (+ `BRIDGE_BOUND_SESSION`).
+ * Any write/admin bridge command executed in that environment must act as that exact
+ * agent code; attempting `--as` / `--agent` / `--from` of another identity (or HUMAN)
+ * is rejected with E_FORBIDDEN (non-zero exit code).
+ */
+function assertBoundIdentity(command, options) {
+  const rawBound = String(process.env.BRIDGE_BOUND_AGENT || '').trim();
+  if (!rawBound) return;
+  const bound = normActor(rawBound);
+  const boundSession = String(process.env.BRIDGE_BOUND_SESSION || '').trim();
+  if (!BOUND_IDENTITY_COMMANDS.has(command)) return;
+  const explicitAs = optionalStr(options, 'as');
+  const explicitFrom = optionalStr(options, 'from');
+  const explicitAgent = optionalStr(options, 'agent');
+  const envAs = String(process.env.BRIDGE_AS || '').trim();
+  const effective = explicitAgent || explicitAs || envAs;
+  const claimed = [explicitAs, explicitFrom, explicitAgent, effective].filter(Boolean);
+  const mismatch = claimed.find((c) => normActor(c) !== bound);
+  if (!effective || mismatch) {
+    const got = mismatch || '(missing)';
+    throw new BridgeError(
+      'E_FORBIDDEN',
+      `bound session identity mismatch: current session is bound to "${bound}"${boundSession ? ` (${boundSession})` : ''}, refusing "${command}" as "${got}"`,
+      { hint: `bound session may only perform bridge writes as "${bound}"`, details: { boundAgent: bound, claimed: got } },
+    );
+  }
+}
+
 function runRequestPerm(dir, options) {
   const data = coreRequestPerm(dir, {
     actor: requireAs(options),
@@ -2690,6 +2727,7 @@ export async function run(argv = process.argv.slice(2), opts = {}) {
   }
 
   try {
+    assertBoundIdentity(command, options);
     if (positionals.length > 0) {
       if (command === 'show') {
         if (positionals.length > 1) throw new BridgeError('E_USAGE', `unexpected positional argument: ${positionals[1]}`);

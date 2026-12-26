@@ -964,3 +964,31 @@ test('snapshot readBy includes HUMAN after HUMAN ack (fixes real-server MailView
   const after = cli(d, ['export', '--as', 'HUMAN']).data.conversations.find((c) => c.conv === conv);
   assert.ok(after.readBy.includes('HUMAN'), 'ack 后 snapshot.readBy 必须包含 HUMAN');
 });
+
+test('session-bound identity guard: BRIDGE_BOUND_AGENT rejects writes as another agent, allows matching identity and reads', () => {
+  const d = fresh();
+  reg(d, 'dev');
+  reg(d, 'main');
+  const created = cli(d, ['create', '--as', 'main', '--to', 'dev', '--kind', 'task', '--project', 'studio', '--branch', 'main', '--task', 't', '--subject', '绑定身份测试', '--body', '结论：测试绑定校验']);
+  assert.equal(created.code, 0);
+  const conv = created.data.conv;
+  const boundEnv = { BRIDGE_BOUND_AGENT: 'dev', BRIDGE_BOUND_SESSION: 'sess-bound-test', BRIDGE_AS: '' };
+
+  const badAck = spawnSync(process.execPath, [BIN, 'ack', '--agent', 'main', '--conv', conv, '--dir', d, '--json'], { encoding: 'utf8', env: { ...process.env, ...boundEnv } });
+  assert.notEqual(badAck.status, 0, '绑定 dev 的会话不得替 main 消未读');
+  assert.match(badAck.stderr + badAck.stdout, /E_FORBIDDEN/);
+
+  const badCreate = spawnSync(process.execPath, [BIN, 'create', '--as', 'HUMAN', '--to', 'main', '--kind', 'info', '--project', 'studio', '--branch', 'main', '--task', 't', '--subject', '冒充', '--body', 'x', '--dir', d, '--json'], { encoding: 'utf8', env: { ...process.env, ...boundEnv } });
+  assert.notEqual(badCreate.status, 0);
+  assert.match(badCreate.stderr + badCreate.stdout, /E_FORBIDDEN/);
+
+  const okCreate = spawnSync(process.execPath, [BIN, 'create', '--as', 'dev', '--to', 'main', '--kind', 'info', '--project', 'studio', '--branch', 'main', '--task', 't', '--subject', '本人回信', '--body', '结论：本人身份', '--dir', d, '--json'], { encoding: 'utf8', env: { ...process.env, ...boundEnv } });
+  assert.equal(okCreate.status, 0, okCreate.stderr);
+
+  const okAck = spawnSync(process.execPath, [BIN, 'ack', '--agent', 'dev', '--conv', conv, '--ver', '1', '--dir', d, '--json'], { encoding: 'utf8', env: { ...process.env, ...boundEnv } });
+  assert.equal(okAck.status, 0, okAck.stderr);
+
+  const okRead = spawnSync(process.execPath, [BIN, 'show', conv, '--full', '--dir', d], { encoding: 'utf8', env: { ...process.env, ...boundEnv } });
+  assert.equal(okRead.status, 0, '只读命令不受绑定身份限制');
+  assert.match(okRead.stdout, /续读|bridge show|-- end of text/);
+});

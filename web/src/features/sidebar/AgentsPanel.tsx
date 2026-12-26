@@ -14,6 +14,7 @@ import { AgentAvatar } from './AgentAvatar';
 import { buildAgentRows, groupAgentRowsByPlatform, type AgentRow } from './agentsModel';
 import { setAgentFilter, useSidebarFilter } from './filterStore';
 import { ExpandIcon } from './icons';
+import { useTriggerSnapshot } from '../trigger/triggerStore';
 
 export function agentSubtitle(row: AgentRow, locale: Locale, t: TranslateFn): string {
   if (row.human) return t('agents.humanSub');
@@ -29,6 +30,12 @@ export function AgentsPanel() {
   const { t, locale } = useLocale();
   const { snapshot } = useAppStore();
   const filter = useSidebarFilter();
+  const triggerSnap = useTriggerSnapshot();
+  const routeLabelByAgent = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const r of triggerSnap?.routes ?? []) if (r.label && r.label !== r.agent) m.set(r.agent, r.label);
+    return m;
+  }, [triggerSnap]);
   const rows = useMemo(() => buildAgentRows(snapshot), [snapshot]);
   const groups = useMemo(() => groupAgentRowsByPlatform(rows), [rows]);
 
@@ -99,6 +106,7 @@ export function AgentsPanel() {
                     <div className="ag-info">
                       <div className="ag-name">{row.name}<code>{row.human ? t('agents.humanCode') : row.code}</code></div>
                       <div className="ag-sub">
+                        {routeLabelByAgent.get(row.code) ? <span className="wt-label-badge" data-testid={`ag-label-${row.code}`} title="角色名称映射">{routeLabelByAgent.get(row.code)}</span> : null}
                         {!row.human ? (
                           <span className={`pf-badge sm${row.platform ? '' : ' none'}`} title={t('agents.platform')}>{row.platform || t('agents.platformNone')}</span>
                         ) : null}

@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import { actions } from '../../core/appStore';
 import type { ViewProps } from '../../core/registry';
+import { renameRouteLabel } from './triggerStore';
 
 export interface TriggerRouteRow {
   agent: string;
@@ -28,6 +29,7 @@ export interface TriggerItemRow {
   status: string;
   statusLabel: string;
   skipReason: string | null;
+  note?: string | null;
   attempts: number;
   model: string | null;
   lastError: string | null;
@@ -89,6 +91,23 @@ export function WorkbuddyTriggerView(_props: ViewProps) {
   const [data, setData] = useState<TriggerStatusResponse | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [expandedErr, setExpandedErr] = useState<Record<string, boolean>>({});
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState('');
+  const [renameBusy, setRenameBusy] = useState(false);
+
+  const submitRename = async (agent: string) => {
+    setRenameBusy(true);
+    try {
+      await renameRouteLabel(agent, renameDraft.trim());
+      setRenaming(null);
+      await load();
+      actions.setToast(renameDraft.trim() ? `已命名为「${renameDraft.trim()}」` : '已恢复默认名称', 'ok');
+    } catch (e) {
+      actions.setToast(`重命名失败：${e instanceof Error ? e.message : String(e)}`, 'error');
+    } finally {
+      setRenameBusy(false);
+    }
+  };
 
   const load = useCallback(async () => {
     try {
@@ -159,7 +178,36 @@ export function WorkbuddyTriggerView(_props: ViewProps) {
             {data.routes.map((r) => (
               <div key={r.agent} className="wt-route-card">
                 <div className="wt-route-top">
-                  <span className="wt-route-name">{r.label} <span className="wt-muted">({r.agent})</span></span>
+                  {renaming === r.agent ? (
+                    <span className="wt-rename-box">
+                      <input
+                        className="wt-rename-input"
+                        data-testid={`wt-rename-input-${r.agent}`}
+                        value={renameDraft}
+                        placeholder={`角色名，如 前端专家`}
+                        maxLength={40}
+                        autoFocus
+                        onChange={(e) => setRenameDraft(e.target.value)}
+                        onKeyDown={(e) => { if (e.key === 'Enter') void submitRename(r.agent); if (e.key === 'Escape') setRenaming(null); }}
+                      />
+                      <button type="button" className="wt-btn" disabled={renameBusy} data-testid={`wt-rename-save-${r.agent}`} onClick={() => void submitRename(r.agent)}>保存</button>
+                      <button type="button" className="wt-btn" onClick={() => setRenaming(null)}>取消</button>
+                    </span>
+                  ) : (
+                    <span className="wt-route-name">
+                      {r.label} <span className="wt-muted">({r.agent})</span>
+                      <button
+                        type="button"
+                        className="wt-link"
+                        style={{ marginLeft: 6, fontSize: 11 }}
+                        data-testid={`wt-rename-btn-${r.agent}`}
+                        title="给该角色起一个人类可识别的名称（如：前端专家），侧栏同步显示"
+                        onClick={() => { setRenaming(r.agent); setRenameDraft(r.label === r.agent ? '' : r.label); }}
+                      >
+                        重命名
+                      </button>
+                    </span>
+                  )}
                   <span className="wt-pill" style={{ color: phaseColor(r.phase), borderColor: phaseColor(r.phase) }}>
                     <span className="wt-dot" style={{ background: phaseColor(r.phase) }} />
                     {r.phaseLabel}

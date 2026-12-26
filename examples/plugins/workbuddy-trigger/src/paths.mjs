@@ -225,3 +225,22 @@ export function detectLastSessionModel(sessionId, configDir) {
   }
   return null;
 }
+
+/**
+ * Rename / clear the human-friendly label of a bound route (e.g. "前端专家").
+ * Stored in state/workbuddy-trigger/config.json under `routes[agent].label`.
+ */
+export function setRouteLabel(dataDir, agentCode, label) {
+  const agent = String(agentCode || '').trim();
+  if (!agent) throw new Error('agent 不能为空');
+  const stateDir = stateDirFor(dataDir);
+  const cfg = loadConfig(stateDir);
+  const route = cfg.routes && cfg.routes[agent];
+  if (!route) throw new Error(`未找到路由绑定：${agent}（先 bind 绑定后再命名）`);
+  const clean = String(label == null ? '' : label).trim();
+  if (clean.length > 40) throw new Error('名称最长 40 个字符');
+  if (clean) route.label = clean;
+  else delete route.label;
+  saveConfig(stateDir, cfg);
+  return { agent, label: clean || agent };
+}

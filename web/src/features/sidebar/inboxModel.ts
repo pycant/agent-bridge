@@ -30,6 +30,8 @@ export interface InboxModelContext {
   platforms?: Record<string, string>;
   /** conv ids listed as candidates for the current perspective */
   candidateListed?: ReadonlySet<string>;
+  /** whose Inbox is viewed (default HUMAN): unread / toMe(recipient) / sent(sender) follow this */
+  perspective?: string;
 }
 
 export interface InboxFilterLike {
@@ -143,6 +145,32 @@ export function isUnreadForAgent(conv: Conversation, reads: readonly Read[] | un
   return Number(conv.latestVer) > maxReadVer(reads, conv.conv, code);
 }
 
+export function perspectiveCode(ctx: InboxModelContext = {}): string {
+  const p = String(ctx.perspective || '').trim();
+  return p || 'HUMAN';
+}
+
+/** Unread for the viewed perspective identity (HUMAN or a specific agent code). */
+export function unreadForPerspective(conv: Conversation, ctx: InboxModelContext = {}): boolean {
+  const p = perspectiveCode(ctx);
+  if (p === 'HUMAN') return isUnreadForHuman(conv, ctx.reads);
+  return isUnreadForAgent(conv, ctx.reads, p);
+}
+
+/** "Recipient side": addressed to the viewed perspective identity. */
+export function isToPerspective(conv: Conversation, ctx: InboxModelContext = {}): boolean {
+  const p = perspectiveCode(ctx);
+  if (p === 'HUMAN') return isToMe(conv);
+  return isAddressedToAgent(conv, p);
+}
+
+/** "Sender side": sent by the viewed perspective identity. */
+export function isSentByPerspective(conv: Conversation, ctx: InboxModelContext = {}): boolean {
+  const p = perspectiveCode(ctx);
+  if (p === 'HUMAN') return isSentByHuman(conv);
+  return conv.from === p;
+}
+
 /** toDesc-only conversation (no named recipients, non-empty target description). */
 export function isCandidateConv(conv: Conversation): boolean {
   return targetsOf(conv).length === 0 && typeof conv.toDesc === 'string' && conv.toDesc.trim() !== '';
@@ -208,7 +236,7 @@ export function matchesInboxFilter(conv: Conversation, filter: InboxFilterLike, 
   if (filter.kind && conv.kind !== filter.kind) return false;
   if (filter.platform && !convPlatforms(conv, ctx).includes(filter.platform.trim().toLowerCase())) return false;
   if (filter.agent && !matchesAgent(conv, filter.agent)) return false;
-  if (filter.unreadOnly && !isUnreadForHuman(conv, ctx.reads)) return false;
+  if (filter.unreadOnly && !unreadForPerspective(conv, ctx)) return false;
   if (filter.q && !textMatches(conv, filter.q)) return false;
   return true;
 }
@@ -222,11 +250,11 @@ export function matchesChip(conv: Conversation, chip: InboxChip, ctx: InboxModel
     case 'candidates':
       return !deleted && Boolean(ctx.candidateListed?.has(conv.conv));
     case 'unread':
-      return !deleted && isUnreadForHuman(conv, ctx.reads);
+      return !deleted && unreadForPerspective(conv, ctx);
     case 'toMe':
-      return !deleted && isToMe(conv);
+      return !deleted && isToPerspective(conv, ctx);
     case 'sent':
-      return !deleted && isSentByHuman(conv);
+      return !deleted && isSentByPerspective(conv, ctx);
     case 'all':
     default:
       return !deleted;
@@ -251,9 +279,9 @@ export function chipCounts(snapshot: Pick<Snapshot, 'conversations'> | null | un
   for (const c of convs) {
     if (isDeleted(c)) { out.deleted += 1; continue; }
     out.all += 1;
-    if (isUnreadForHuman(c, ctx.reads)) out.unread += 1;
-    if (isToMe(c)) out.toMe += 1;
-    if (isSentByHuman(c)) out.sent += 1;
+    if (unreadForPerspective(c, ctx)) out.unread += 1;
+    if (isToPerspective(c, ctx)) out.toMe += 1;
+    if (isSentByPerspective(c, ctx)) out.sent += 1;
   }
   // A listed candidate id may be stale (acked/deleted since the fetch) — count only live, listed ones.
   if (listed && listed.size) {
@@ -278,7 +306,7 @@ export function matchesSavedViewFilter(conv: Conversation, filter: SavedViewFilt
   if (filter.task && conv.task !== filter.task) return false;
   if (filter.agent && !matchesAgent(conv, filter.agent)) return false;
   if (Array.isArray(filter.kinds) && filter.kinds.length > 0 && !filter.kinds.includes(conv.kind)) return false;
-  if (filter.unreadOnly && !isUnreadForHuman(conv, ctx.reads)) return false;
+  if (filter.unreadOnly && !unreadForPerspective(conv, ctx)) return false;
   if (filter.text && !textMatches(conv, filter.text)) return false;
   return true;
 }

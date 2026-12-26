@@ -16,6 +16,8 @@ import { api, errorMessage } from '../../api/client';
 import type { DiffResult } from '../../api/types';
 import { formatDateTime, useLocale } from '../../i18n/i18n';
 import { centerText } from './text';
+import { buildThreadChain, threadCardTitle } from './threadChain';
+import { TriggerBadge } from '../trigger/TriggerBadge';
 import {
   MAIL_PAGE_SIZE,
   buildDiffView,
@@ -294,7 +296,41 @@ export function MailView({ viewKey }: ViewProps) {
               {t('mail.readOnlyCandidate')}
             </span>
           )}
+          <TriggerBadge conv={conv.conv} latestVer={conv.latestVer} readBy={conv.readBy} />
         </div>
+
+        {(() => {
+          const thread = buildThreadChain(snapshot?.conversations, conv.conv);
+          if (thread.convs.length <= 1) return null;
+          return (
+            <div className="thread-strip" data-testid="mail-thread-strip">
+              <div className="ts-head">
+                <span>{locale.startsWith('zh') ? `往来线程 · 共 ${thread.total} 封` : `Thread · ${thread.total} messages`}</span>
+                <span className="ts-hint">{locale.startsWith('zh') ? '（同一 replyTo 链上的往返邮件）' : ''}</span>
+              </div>
+              <div className="ts-cards">
+                {thread.convs.map((c, idx) => {
+                  const on = c.conv === conv.conv;
+                  const ts = c.createdAt || c.versions?.[0]?.ts || c.updatedAt || '';
+                  return (
+                    <button
+                      key={c.conv}
+                      type="button"
+                      className={`ts-card${on ? ' on' : ''}${c.status === 'deleted' ? ' is-deleted' : ''}`}
+                      data-testid={`thread-card-${c.conv}`}
+                      title={`${c.subject} (${c.from} → ${(c.to || []).join(',') || c.toDesc || '-'}) · v${c.latestVer} · ${shortTime(ts)}`}
+                      onClick={() => { if (!on) actions.openView(`mail:${c.conv}`); }}
+                    >
+                      <span className="ts-idx">#{idx + 1}</span>
+                      <span className="ts-subj">{threadCardTitle(c)}</span>
+                      <span className="ts-from">{c.from} → {(c.to || []).slice(0, 2).join(',')}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })()}
 
         {deleted && (
           <div className="banner warn mail-banner" data-testid="mail-deleted-banner">
@@ -491,3 +527,9 @@ export function MailView({ viewKey }: ViewProps) {
 }
 
 export default MailView;
+
+function shortTime(iso: string): string {
+  if (!iso) return '';
+  const m = /T(\d{2}:\d{2})/.exec(iso);
+  return m ? m[1] : iso.slice(0, 10);
+}

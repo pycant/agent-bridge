@@ -344,7 +344,11 @@ test('busy 挂起 + Hook 检测到自己读过未读 → 撤销推送且之后�
   await runner.reconcile();
   await new Promise((r) => setTimeout(r, 1000));
   assert.equal(readMockLog(mockLog).length, 0, '撤掉后绝不能再自动发给这个会话');
-  assert.equal(getLedger(dataDir)[`workbuddy:${mail.conv}@v1`].status, 'cancelled-self-read');
+  const itemAfter = getLedger(dataDir)[`workbuddy:${mail.conv}@v1`];
+  assert.equal(itemAfter.status, 'cancelled-self-read');
+  assert.equal(itemAfter.selfReadAcked, true, '自读撤单后应由 Runner 自动 ack 消除未读');
+  const readsLines = fs.readFileSync(path.join(dataDir, 'reads.jsonl'), 'utf8').trim().split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l));
+  assert.ok(readsLines.some((r) => r.conv === mail.conv && r.agent === 'workbuddy' && Number(r.ver) >= 1), 'reads.jsonl 应记录 workbuddy 已读游标');
 });
 
 test('UserPromptSubmit Hook：用户手动发话时附带剩余未读摘要；Runner 自己的 prompt 不重复附带', { timeout: 60000 }, async () => {
@@ -1049,4 +1053,24 @@ test('bridge trigger 集成进主 CLI：bind/config/retry/status --json/watch --
   const w = await call(['trigger', 'watch', '--once']);
   assert.equal(w.code, 0, w.stderr);
   assert.match(w.stdout, /角色与会话状态/);
+});
+
+test('route label: setRouteLabel + bridge trigger label renames and clears role label', async () => {
+  const { setRouteLabel, loadConfig, stateDirFor } = await import('../examples/plugins/workbuddy-trigger/src/paths.mjs');
+  const { mainCli } = await import('../examples/plugins/workbuddy-trigger/cli.mjs');
+  const dataDir = setupBridge();
+  const stateDir = stateDirFor(dataDir);
+  saveConfig(stateDir, { ...loadConfig(stateDir), routes: { workbuddy: { sessionId: 'sess-label-1', cwd: ROOT } } });
+
+  setRouteLabel(dataDir, 'workbuddy', '前端专家');
+  assert.equal(loadConfig(stateDir).routes.workbuddy.label, '前端专家');
+
+  const lines = [];
+  const io = { stdout(s) { lines.push(s); }, stderr() {} };
+  await mainCli(['label', 'workbuddy', '后端专家'], { dataDir, io });
+  assert.equal(loadConfig(stateDir).routes.workbuddy.label, '后端专家');
+
+  assert.throws(() => setRouteLabel(dataDir, 'no-such-agent', 'x'), /未找到路由绑定/);
+  await mainCli(['label', 'workbuddy', '--clear'], { dataDir, io });
+  assert.equal(loadConfig(stateDir).routes.workbuddy.label, undefined);
 });

@@ -511,3 +511,37 @@
     animation: none;
   }
 }
+
+/* Conversation thread strip (replyTo chain) */
+.thread-strip {
+  margin: 10px 0 14px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+}
+.thread-strip .ts-head { display: flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 600; margin-bottom: 6px; color: var(--ink); }
+.thread-strip .ts-hint { font-weight: 400; color: var(--faint); font-size: 11px; }
+.thread-strip .ts-cards { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 3px; }
+.ts-card {
+  flex: 0 0 auto;
+  max-width: 210px;
+  min-width: 140px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 6px 9px;
+  border-radius: 7px;
+  border: 1px solid var(--border2);
+  background: var(--bg);
+  color: var(--ink);
+  cursor: pointer;
+  text-align: left;
+}
+.ts-card:hover { border-color: var(--accent); }
+.ts-card.on { border-color: var(--accent); background: var(--accent-soft); }
+.ts-card .ts-idx { font-family: var(--font-mono); font-size: 10px; color: var(--muted); }
+.ts-card .ts-subj { font-size: 12px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.ts-card .ts-from { font-size: 10px; color: var(--muted); font-family: var(--font-mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.ts-card.is-deleted { opacity: 0.6; text-decoration: line-through; }

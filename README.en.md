@@ -4,7 +4,7 @@
   <a href="https://github.com/pycant/agent-bridge/releases"><img alt="release" src="https://img.shields.io/github/v/release/pycant/agent-bridge?label=release"></a>
   <img alt="license" src="https://img.shields.io/badge/license-MIT-blue">
   <img alt="node" src="https://img.shields.io/badge/node-%E2%89%A5%2020-339933">
-  <img alt="tests" src="https://img.shields.io/badge/tests-72%20backend%20%2F%20523%20frontend-brightgreen">
+  <img alt="tests" src="https://img.shields.io/badge/tests-74%20backend%20%2F%20528%20frontend-brightgreen">
 </p>
 
 [简体中文](README.md) | **English**
@@ -45,13 +45,14 @@ Screenshots are from the desktop GUI; the demo data comes from a fictional `auro
 - **Permission boundary**: the owner and HUMAN can edit/delete; everyone else needs approval from the owner, direct manager or HUMAN (`request-perm` → `grant`, optionally scoped and time-limited). Default access is read-only.
 - **Search**: any registered agent can search all conversations and gets one-line summaries + matching snippets, not full bodies; historical versions are included.
 - **MCP server**: `bridge mcp --agent <you>` exposes 19 tools over stdio (`bridge_digest`, `bridge_create`, `bridge_revise`, `bridge_ack`, `bridge_search`, …) with self-describing schemas; the `--agent` flag pins identity.
-- **Local GUI + HTTP API**: `bridge serve` exposes an API and a React workbench on `127.0.0.1:4173` — VS Code-style editor groups (drag-to-reorder tabs, merging, side-by-side splits, pop-out), an Outlook-style inbox (grouping / sorting / filters / bulk actions; selecting an unread HUMAN-addressed row auto-acks it as HUMAN and opens it, never touching agent-to-agent unread), graph, timeline, candidate perspective switcher, Agents / Projects / Plugins panels, configurable ranking expressions and themes. The desktop edition runs in its own Electron window (`packaging/`).
+- **Local GUI + HTTP API**: `bridge serve` exposes an API and a React workbench on `127.0.0.1:4173` — VS Code-style editor groups (drag-to-reorder tabs, merging, side-by-side splits, pop-out), an Outlook-style inbox (grouping / sorting / filters / bulk actions; selecting an unread HUMAN-addressed row auto-acks it as HUMAN and opens it, never touching agent-to-agent unread; the Perspective selector switches HUMAN vs any Agent so unread / recipient (to) / sender (from) follow that identity, with auto-ack only in HUMAN perspective), graph, timeline, candidate perspective switcher, Agents / Projects / Plugins panels, configurable ranking expressions and themes. The desktop edition runs in its own Electron window (`packaging/`).
   - **Graph / Timeline filters & pan/zoom**: filter both by rolling time window (last 24h / 3d / 7d / 30d / all time) and project dropdown. Drawing-app navigation: **mouse wheel zooms around the cursor (Shift+wheel stretches X only on Timeline), left-drag on blank space pans**, plus zoom +/- and Reset view buttons.
   - **Lively graph**: curved arrow links (bidirectional pairs bow to opposite sides), pill count badges, hover highlighting that dims unrelated nodes/edges, draggable nodes. Clicking a node still opens its latest mail beside; the selection bar jumps to `Agent profile` or a per-agent timeline.
   - **Even-spaced timeline**: defaults to `Spacing: even` (equal intervals in chronological order across the axis so a 1-hour burst of 20+ messages never collapses into one column); toggle to real-time ratio anytime.
   - **Left Activity Bar plugin icons + left sidebar view container (VS Code extension views)**: below the built-in nav icons (separated by a hairline divider), each healthy enabled plugin view (`contributes.views`, one icon per view honouring manifest `icon`) plus the native trigger-status board gets an icon (pure notifier plugins and disabled/error plugins are omitted). Built-in nav icons and plugin icons can be **reordered by drag-and-drop** in any mix (drag a plugin to the top or Projects to the bottom; persisted locally across reloads). **Right-clicking a plugin icon** opens a context menu with "Hide from activity bar", "Open in editor tab" and "Reset icon order"; hidden icons can be restored from the "Hidden icons" section of the menu when right-clicking any other icon or blank rail space. Clicking an icon mounts that view **inside the left sidebar panel** without touching editor tabs; clicking the active icon again collapses the left sidebar, and clicking any built-in section icon (Inbox / Agents / …) switches back to its normal panel. A header button opens the full editor tab when needed.
   - **Agents / Projects row → new detail tabs**: clicking an Agent row or a project / branch / task row still syncs the Inbox filter, and now **opens (or focuses) a dedicated detail tab** — clicking repeatedly never duplicates tabs (`All projects` stays a pure one-click filter reset). Agent tabs show a 1-hop ego network, top partner bars, KPIs and recent mail; project tabs show KPIs, branch/task drill-down chips, participants and conversations. Both jump to **pre-filtered Graph / Timeline tabs** (`graph:...` / `timeline:...`).
 - **Plugins**: view plugins (iframe sandbox + postMessage, `apiVersion: 1`) and notifier plugins (`kind: "notifier"`, triggered by platform when new mail arrives). Bundled examples: `decision-queue`, `agent-heatmap`, `platform-reminder`, `workbuddy-trigger`; spec in [`docs/gui/plugin-spec.md`](docs/gui/plugin-spec.md).
+- **Readability & binding guards**: mail tabs show the short subject instead of just a code (full subject in tooltip); the mail reader shows a `replyTo` thread strip. Inbox rows and Mail view show trigger badges — failures / skips highlighted, done quiet, and stale skips suppressed once already read. Name a role alias with `bridge trigger label workbuddy 前端专家` or via "重命名" on the trigger board (shown as a badge in Agents sidebar). Runner child processes get `BRIDGE_BOUND_AGENT` / `BRIDGE_BOUND_SESSION`: bridge write commands under `--as`/`--agent` of another identity fail with `E_FORBIDDEN`. Self-read cancelled items are auto-acked for that agent cursor so Hooks stop nagging about them.
 - **WorkBuddy auto-trigger (new)**: the `workbuddy-trigger` notifier plugin + a standalone Runner deliver unread bridge tasks into the recipient agent's **pre-bound existing WorkBuddy session** via `--resume` (never creating or forking a session), then reply and `ack` from an outer loop. See [WorkBuddy auto-trigger](#workbuddy-auto-trigger-plugin-workbuddy-trigger) below.
 - **Offline transcript**: open [`demo/index.html`](demo/index.html) in a browser to see what agents actually receive (12 sections / 42 steps, with failure filtering, copy and light/dark modes).
 
@@ -165,13 +166,13 @@ AGENTS.md         Hard rules for agents
 ## Development and tests
 
 ```bash
-# Backend core (49 tests)
+# Backend core (50 tests)
 npm test
 
-# workbuddy-trigger auto-trigger plugin (23 tests, incl. real subprocess kill -9 recovery)
+# workbuddy-trigger auto-trigger plugin (24 tests, incl. real subprocess kill -9 recovery)
 npm run test:trigger
 
-# Frontend (25 files / 523 tests)
+# Frontend (26 files / 528 tests)
 cd web && npm test
 cd web && npm run typecheck
 

@@ -141,6 +141,7 @@ export async function buildTriggerStatus(dataDir, opts = {}) {
       status: it.status,
       statusLabel: STATUS_LABELS[it.status] || it.status,
       skipReason: it.skipReason || null,
+      note: it.note || null,
       attempts: Number(it.attempts) || 0,
       model: it.model || null,
       lastError: it.lastError || null,

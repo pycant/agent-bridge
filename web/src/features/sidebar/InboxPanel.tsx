@@ -33,6 +33,7 @@ import {
   isCandidateConv,
   isDeleted,
   isUnreadForHuman,
+  unreadForPerspective,
   kindDotClass,
   selectionState,
   sortConversations,
@@ -57,6 +58,7 @@ import {
 } from './filterStore';
 import { CheckIcon, ChevronIcon } from './icons';
 import { Select } from '../../ui/Select';
+import { TriggerBadge } from '../trigger/TriggerBadge';
 
 /* ------------------------------------------------------------------ */
 /* Session-persistent group/sort (kept while the app is open)          */
@@ -167,6 +169,7 @@ export function InboxRow({ conv, unread, active, checked, candidate, candidateSc
           {conv.task && conv.task !== '-' ? <span className="badge">{conv.task}</span> : null}
           <span className="badge">v{conv.latestVer}</span>
           {conv.priority === 'high' ? <span className="badge high">{t('inbox.priorityHigh')}</span> : null}
+          <TriggerBadge conv={conv.conv} latestVer={conv.latestVer} readBy={conv.readBy} />
           {candidate ? (
             <span className="badge cand">
               {candidateScore !== undefined ? t('inbox.candidateBadge', { score: formatScore(candidateScore) }) : t('inbox.candidateLabel')}
@@ -230,8 +233,8 @@ export function InboxPanel() {
   const roles = useMemo(() => agentRoles(snapshot), [snapshot]);
   const platforms = useMemo(() => agentPlatforms(snapshot), [snapshot]);
   const ctx: InboxModelContext = useMemo(
-    () => ({ reads: snapshot?.reads, roles, platforms, candidateListed: listedSet }),
-    [snapshot, roles, platforms, listedSet],
+    () => ({ reads: snapshot?.reads, roles, platforms, candidateListed: listedSet, perspective }),
+    [snapshot, roles, platforms, listedSet, perspective],
   );
 
   const baseFiltered = useMemo(
@@ -293,7 +296,7 @@ export function InboxPanel() {
     setActiveId(conv);
     actions.openInboxMail(conv);
     const target = byConv.get(conv);
-    if (!target || !snapshot || !isUnreadForHuman(target, snapshot.reads)) return;
+    if (perspective !== 'HUMAN' || !target || !snapshot || !isUnreadForHuman(target, snapshot.reads)) return;
     const key = `${conv}@${target.latestVer}`;
     if (ackInFlightRef.current.has(key)) return;
     ackInFlightRef.current.add(key);
@@ -531,6 +534,19 @@ export function InboxPanel() {
             options={[{ value: '', label: t('common.all') }, ...platformOptions.map((p) => ({ value: p, label: p }))]}
           />
         </div>
+        <div className="select-like" title={locale.startsWith('zh') ? '收件箱视角：未读 / 发给我的(收件方) / 我发出的(发起方) 都按此身份统计；非 HUMAN 视角只读打开、不自动消未读' : 'Inbox perspective: unread, recipient (to) and sender (from) follow this identity; non-HUMAN views never auto-ack'}>
+          <span>{locale.startsWith('zh') ? '视角' : 'View'}</span>
+          <Select
+            ariaLabel={locale.startsWith('zh') ? '收件箱视角' : 'Inbox perspective'}
+            testId="inbox-perspective-select"
+            value={perspective}
+            onChange={(v) => actions.setPerspective(v || 'HUMAN')}
+            options={[
+              { value: 'HUMAN', label: 'HUMAN' },
+              ...Array.from(new Set((snapshot?.agents ?? []).map((a) => a.code))).filter((c) => c !== 'HUMAN').sort().map((c) => ({ value: c, label: c })),
+            ]}
+          />
+        </div>
         <div className="select-like">
           <span>{t('field.kind.label')}</span>
           <Select
@@ -686,7 +702,7 @@ export function InboxPanel() {
                   </div>
                 ) : null}
                 {items.map((conv) => {
-                  const unread = isUnreadForHuman(conv, snapshot.reads);
+                  const unread = unreadForPerspective(conv, ctx);
                   const candidate = isCandidateConv(conv);
                   return (
                     <InboxRow

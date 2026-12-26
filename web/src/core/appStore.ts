@@ -654,10 +654,20 @@ const BUILTIN_TAB_TITLES: Record<string, string> = {
  * - unregistered `plugin:<id>:<key>` → `Plugin · <key>`, `custom:<id>` → saved view title or `View · <id>`.
  * `priority` reflects the Inbox priority-tab flag (from the live app state).
  */
-export function describeTab(key: string, _snapshot?: Snapshot | null): TabDescription {
+export function describeTab(key: string, snapshot?: Snapshot | null): TabDescription {
   const priority = state.priorityTabs.includes(key);
   if (key === 'edit:new') return { key, title: t('tab.newMessage'), icon: 'edit', priority, kind: 'builtin' };
-  if (key.startsWith('mail:')) return { key, title: t('tab.mail', { short: shortConv(key.slice(5)) }), icon: 'mail', priority, kind: 'builtin' };
+  if (key.startsWith('mail:')) {
+    const id = key.slice(5);
+    const snap = snapshot !== undefined ? snapshot : state.snapshot;
+    const conv = snap?.conversations.find((c) => c.conv === id);
+    const subj = conv?.subject ? conv.subject.trim() : '';
+    if (subj) {
+      const shortTitle = subj.length > 14 ? `${subj.slice(0, 13)}…` : subj;
+      return { key, title: shortTitle, icon: 'mail', priority, kind: 'builtin' };
+    }
+    return { key, title: t('tab.mail', { short: shortConv(id) }), icon: 'mail', priority, kind: 'builtin' };
+  }
   if (key.startsWith('edit:')) return { key, title: t('tab.edit', { short: shortConv(key.slice(5)) }), icon: 'edit', priority, kind: 'builtin' };
   if (key.startsWith('details:')) return { key, title: t('tab.details', { short: shortConv(key.slice(8)) }), icon: 'details', priority, kind: 'builtin' };
   if (key in BUILTIN_TAB_TITLES) return { key, title: t(BUILTIN_TAB_TITLES[key]), icon: BUILTIN_TAB_ICONS[key], priority, kind: 'builtin' };

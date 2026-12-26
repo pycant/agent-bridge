@@ -20,6 +20,7 @@ import {
   findBridgeRoot,
   runnerAuthFilePath,
   inspectRunnerAuth,
+  setRouteLabel,
 } from './src/paths.mjs';
 import { buildTriggerStatus, PHASE_LABELS, STATUS_LABELS } from './src/status.mjs';
 
@@ -171,6 +172,14 @@ async function cmdUnbind(pos, ctx) {
   delete diskCfg.routes[agent];
   saveConfig(ctx.stateDir, diskCfg);
   return { data: { ok: true, agent }, text: `已解除 bridge「${agent}」的路由绑定。` };
+}
+
+function cmdLabel(ctx, args, opt) {
+  const agent = args[0];
+  if (!agent) throw new Error('用法：bridge trigger label <agent> <名称>（清空加 --clear）');
+  const label = opt.clear ? '' : args.slice(1).join(' ');
+  const r = setRouteLabel(ctx.dataDir, agent, label);
+  return { data: r, text: `已${label ? '命名' : '清除命名'}：${agent} -> ${r.label}` };
 }
 
 function cmdRoutes(ctx) {
@@ -459,6 +468,7 @@ const HELP_TEXT = [
   '  status [--json] [--full]          角色会话激活状态与投递进度',
   '  watch [--interval 2000] [--once]  终端实时刷新状态面板',
   '  bind <agent> <sessionId> [--model <id|follow>] [--tools ...] [--label ...]  绑定角色到已有会话',
+  '  label <agent> <名称> [--clear]                 给绑定角色起别名/重命名（GUI 同步显示）',
   '  unbind <agent> | routes           解绑 / 查看路由',
   '  retry [conv或短id...] [--all-failed]  把失败的邮件重置为 pending 重新处理',
   '  config [--set key=value]...       查看或修改配置（如 allowedKinds=task,question,info）',
@@ -486,6 +496,7 @@ export async function mainCli(argv = process.argv.slice(2), deps = {}) {
     case 'install-plugin': result = await cmdInstallPlugin(opt, ctx); break;
     case 'bind': result = await cmdBind(pos, opt, ctx); break;
     case 'unbind': result = await cmdUnbind(pos, ctx); break;
+    case 'label': result = cmdLabel(ctx, pos, opt); break;
     case 'routes': result = cmdRoutes(ctx); break;
     case 'status': result = await cmdStatus(ctx, opt); break;
     case 'watch': result = await cmdWatch(opt, ctx, writeRaw); break;

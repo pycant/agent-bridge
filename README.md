@@ -4,7 +4,7 @@
   <a href="https://github.com/pycant/agent-bridge/releases"><img alt="release" src="https://img.shields.io/github/v/release/pycant/agent-bridge?label=release"></a>
   <img alt="license" src="https://img.shields.io/badge/license-MIT-blue">
   <img alt="node" src="https://img.shields.io/badge/node-%E2%89%A5%2020-339933">
-  <img alt="tests" src="https://img.shields.io/badge/tests-72%20backend%20%2F%20523%20frontend-brightgreen">
+  <img alt="tests" src="https://img.shields.io/badge/tests-74%20backend%20%2F%20528%20frontend-brightgreen">
 </p>
 
 **简体中文** | [English](README.en.md)
@@ -45,13 +45,14 @@
 - **权限边界**：创建者（owner）与 HUMAN 可改/删；其他人需 owner / 直属上级 / HUMAN 批准（`request-perm` → `grant`，可限范围与时长，默认只读）。
 - **搜索**：任何已注册 Agent 都能搜全部对话，只返回一行摘要 + 命中片段，不直接倾倒正文；支持历史版本。
 - **MCP server**：`bridge mcp --agent <you>` 通过 stdio 提供 19 个工具（`bridge_digest` / `bridge_create` / `bridge_revise` / `bridge_ack` / `bridge_search` …），工具自带说明与参数；启动时的 `--agent` 锁定身份。
-- **本地 GUI + HTTP API**：`bridge serve` 在 `127.0.0.1:4173` 提供 API 与 React 工作台——VS Code 式编辑组（标签拖拽排序、合并、左右分屏、拖出新建）、Outlook 式收件箱（分组 / 排序 / 筛选 / 批量；选中发给 HUMAN 的未读行自动标记已读并打开，点 Agent 间邮件不写 HUMAN 已读）、关系图、时间线、候选区视角、Agents / Projects / Plugins 面板、可自定义的排序表达式与主题；桌面版是独立的 Electron 窗口（`packaging/`）。
+- **本地 GUI + HTTP API**：`bridge serve` 在 `127.0.0.1:4173` 提供 API 与 React 工作台——VS Code 式编辑组（标签拖拽排序、合并、左右分屏、拖出新建）、Outlook 式收件箱（分组 / 排序 / 筛选 / 批量；选中发给 HUMAN 的未读行自动标记已读并打开，点 Agent 间邮件不写 HUMAN 已读；顶部「视角」切换 HUMAN 或任一 Agent 时，未读/发给我（收件方）/我发出（发起方）均按该身份统计，非 HUMAN 视角只打开不自动消未读）、关系图、时间线、候选区视角、Agents / Projects / Plugins 面板、可自定义的排序表达式与主题；桌面版是独立的 Electron 窗口（`packaging/`）。
   - **关系图 / 时间线筛选与缩放平移**：顶部支持按时间范围（近 24 小时 / 3 天 / 1 周 / 30 天 / 全部）和项目筛选；像画图软件一样**滚轮缩放（时间线 Shift+滚轮横向拉伸）、左键按住空白区域拖动平移**，配缩放 ± 与「复位视图」按钮。
   - **关系图视觉与交互**：曲线箭头连线（双向往来自动向两侧弯曲不重叠）、气泡计数徽标、悬停高亮相关边并淡化无关节点、可自由拖动节点摆位；单击节点在右侧打开该 Agent 最新邮件，选中栏可一键打开 `Agent 详情` 或该 Agent 的时间线。
   - **时间线等距排列**：默认「排列：等距」，按事件先后次序等间隔分布在时间轴上（1 小时发几十条也不会挤成一柱），可一键切换回「真实比例」。
   - **左侧 Activity Bar 插件小图标 + 左侧栏功能区（与 VS Code 扩展视图容器一致）**：左侧主导航图标下方（分隔线下）显示各已启用且带界面的插件视图小图标（每个 `contributes.views` 一个，优先用 manifest `icon`）以及原生「自动触发状态」看板图标（纯通知型插件、禁用/异常插件不显示）。内置导航图标与插件图标支持**鼠标拖拽自由调整顺序**（可把插件拖到最前、把“项目”拖到末尾，顺序保存在本地，刷新后保持）。**右键任意插件图标**可弹出菜单选择「在侧边栏隐藏」（同时支持「在中间标签页打开」「重置图标顺序」）；隐藏后右键轨道上任意图标或空白区域，在菜单底部「已隐藏的图标」列表中点击即可恢复显示。点击小图标直接在**左侧栏面板**里挂载该插件界面或 React 看板，不占用中间编辑区标签；再点一次当前图标收起左侧栏，点其它内置图标（收件箱 / Agents 等）自动切回普通面板；面板顶部提供「在中间打开」按钮把完整标签开进编辑区。
   - **Agents / Projects 点击联动新标签页**：点击侧栏 Agent 行或项目 / 分支 / 任务行，在同步过滤收件箱的同时**打开（或聚焦）独立的详情标签页**（再次点击同一行不会重复建标签；「全部项目」仍只做一键清除过滤）：Agent 详情含 1 跳关系网小图、往来对象排行、KPI 与最近会话；项目详情含 KPI、分支/任务下钻、成员列表与会话表；两者均可一键打开**已预填该项目/Agent 筛选条件的关系图或时间线新标签**（`graph:...` / `timeline:...`）。
 - **插件系统**：视图插件（iframe sandbox + postMessage，`apiVersion: 1`）与通知插件（`kind: "notifier"`，按平台在新邮件到达时触发）；自带 `decision-queue`、`agent-heatmap`、`platform-reminder`、`workbuddy-trigger` 示例，规范见 [`docs/gui/plugin-spec.md`](docs/gui/plugin-spec.md)。
+- **协作与可读性细节**：邮件标签直接显示简短主题（悬停看完整主题与短代号），阅读页新增「往来线程」横条（自动沿 `replyTo` 串起整条问答链卡片）；收件箱行与邮件页显示 Trigger 状态徽标（失败/跳过等未成功项着重强调，正常完成的仅低调显示，已被目标 Agent 读过的历史跳过记录不再误报）。绑定角色支持别名命名：`bridge trigger label workbuddy 前端专家` 或在自动触发状态看板点「重命名」，侧栏 Agents 行同步显示角色徽标；Runner 子进程环境注入 `BRIDGE_BOUND_AGENT`/`BRIDGE_BOUND_SESSION`，在绑定会话环境中执行 `bridge create/ack/revise` 等写命令若 `--as`/`--agent` 指向其他身份会直接 `E_FORBIDDEN` 拒绝；自读撤单（被桌面人工会话读取后 Runner 撤单）会自动把该邮件标记为对应 Agent 已读，不再让 Hook 反复提醒。
 - **WorkBuddy 自动触发（新）**：`workbuddy-trigger` 通知插件 + 独立 Runner，把发给指定 bridge 身份的未读任务自动送进它绑定的**已有 WorkBuddy 会话**（`--resume`，不新开会话、不 fork）继续处理，解析模型输出 JSON 后由外层统一回信、精确 `ack`（不让子模型自己写 bridge，防重复）；支持忙时挂起、自读撤单、`kill -9` 崩溃恢复与 outbox 幂等防重。详见下文 [WorkBuddy 自动触发](#workbuddy-自动触发插件workbuddy-trigger)。
 - **离线实录**：浏览器打开 [`demo/index.html`](demo/index.html)，可看 Agent 真实收到的输入/输出（12 个场景 / 42 步，支持筛选失败步骤、复制、深浅色）。
 
@@ -163,13 +164,13 @@ AGENTS.md         给 Agent 的硬规则
 ## 开发与测试
 
 ```bash
-# 后端核心（49 用例）
+# 后端核心（50 用例）
 npm test
 
-# workbuddy-trigger 自动触发插件（23 用例，含真实子进程崩溃恢复与误判回归）
+# workbuddy-trigger 自动触发插件（24 用例，含真实子进程崩溃恢复与误判回归）
 npm run test:trigger
 
-# 前端（25 文件 / 523 用例）
+# 前端（26 文件 / 528 用例）
 cd web && npm test
 cd web && npm run typecheck
 
