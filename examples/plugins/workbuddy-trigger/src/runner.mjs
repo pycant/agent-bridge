@@ -21,6 +21,7 @@ import {
   runnerAuthFilePath,
   inspectRunnerAuth,
   detectLastSessionModel,
+  routeConfig,
 } from './paths.mjs';
 
 const TERMINAL_STATUSES = new Set(['done', 'cancelled-self-read', 'skipped', 'superseded', 'failed']);
@@ -291,6 +292,9 @@ export class TriggerRunner {
     for (const [agentCode, routeRaw] of Object.entries(cfg.routes)) {
       const route = routeRaw || {};
       if (route.enabled === false) continue;
+      // Multi-platform route isolation: this plugin only drives WorkBuddy routes. Routes for
+      // codex / claude-code / deepseek-harness are left to their own trigger plugins/Runners.
+      if ((route.platform || 'workbuddy') !== 'workbuddy') continue;
       const unreadConvs = [];
       for (const c of st.convs.values()) {
         if (!c.latest || c.deleted) continue;
@@ -305,8 +309,9 @@ export class TriggerRunner {
         if (this.ledger.items[key]) continue;
         let status = 'pending';
         let skipReason = null;
-        if (!cfg.allowedKinds.includes(l.kind)) { status = 'skipped'; skipReason = 'kind-filter'; }
-        else if (cfg.allowedFrom.length && !cfg.allowedFrom.includes(l.from)) { status = 'skipped'; skipReason = 'from-filter'; }
+        const rcfg = routeConfig(cfg, route);
+        if (!rcfg.allowedKinds.includes(l.kind)) { status = 'skipped'; skipReason = 'kind-filter'; }
+        else if (rcfg.allowedFrom.length && !rcfg.allowedFrom.includes(l.from)) { status = 'skipped'; skipReason = 'from-filter'; }
         this.ledger.items[key] = {
           key,
           agent: agentCode,
@@ -469,7 +474,8 @@ export class TriggerRunner {
   async runBatch(agentCode, route, items, cfgArg) {
     const sessionId = route.sessionId;
     if (!sessionId || this.active.has(sessionId)) return;
-    const cfg = cfgArg || this.cfg();
+    const baseCfg = cfgArg || this.cfg();
+    const cfg = routeConfig(baseCfg, route);
     const batchId = crypto.randomBytes(6).toString('hex');
     const startedAt = now();
     for (const it of items) {
@@ -502,8 +508,21 @@ export class TriggerRunner {
       const prompt = buildBatchPrompt(this.bridgeMjsPath, agentCode, items);
       const { file, args } = this._cliInvocation(prompt, sessionId, cfg);
       const modelIdx = args.indexOf('--model');
-      const modelUsed = modelIdx >= 0 ? args[modelIdx + 1] : '(cli-default)';
-      this.logger(`batch ${batchId} launching session=${sessionId} model=${modelUsed}`);
+      const modelUsed = modelIdx >= 0 ? args[modelIdx + 1] : null;
+      // HARD RULE: never silently change the session's model (e.g. Kimi -> default Hunyuan). Fail closed
+      // rather than launch `--resume` without `--model` when we cannot confirm the previous model.
+      if (!modelUsed && cfg.requireSessionModel !== false) {
+        this.logger(`batch ${batchId} blocked: session model unknown, refusing to fall back to CLI default`);
+        for (const it of items) {
+          it.attempts += 1;
+          it.status = 'failed';
+          it.lastError = `未能确认会话 ${sessionId} 上次使用的模型（已拒绝回退到 CLI 默认模型，防止擅自换模型）。请在 config.json 的 routes.${agentCode}.model 或全局 model 显式指定模型后重置重试。`;
+          it.updatedAt = now();
+        }
+        this.saveLedger();
+        return;
+      }
+      this.logger(`batch ${batchId} launching session=${sessionId} model=${modelUsed || '(cli-default)'}`);
       const timeoutMs = Number(cfg.taskTimeoutMs || DEFAULTS.taskTimeoutMs);
       const execRes = await new Promise((resolve) => {
         let child;

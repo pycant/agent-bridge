@@ -24,8 +24,11 @@ export const DEFAULTS = Object.freeze({
   cliExtraArgs: [],
   authFilePath: null,
   // null = auto-detect from the session's most recent model (so --resume does not switch the GUI model
-  // back to the CLI default like hy4.1-flash-free). Set an explicit model id (e.g. "kimi-k2.5") to pin it.
+  // back to the CLI default). Set an explicit model id to pin it globally (route.model overrides per route).
   model: null,
+  // Hard rule: never launch a WorkBuddy resume without a resolved model (prevents silent model switch
+  // when session model cannot be determined). Only relax in mock/test harnesses.
+  requireSessionModel: true,
   routes: {},
 });
 
@@ -156,13 +159,29 @@ export function inspectRunnerAuth(authPath) {
   return { ...base, ok: true, expiresAt: exp || null, hasRefreshToken: hasRefresh };
 }
 
-const MODEL_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,80}$/;
+const MODEL_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,100}$/;
 
 /**
- * Find the most recent model used in a WorkBuddy session transcript.
- * Searches `<configDir>/projects/<slug>/<sessionId>.jsonl` (reads tail up to 2MB) and returns the last
- * assistant entry's model id. Needed because headless CLI `--resume` without `--model` falls back to
- * `getPrimaryModel()` (CLI default) rather than the session's previous model.
+ * Effective config for a route (role profile). Route fields override globals when defined.
+ * Special case: explicit `model: null` on a route means "follow session's model" even if global model is pinned.
+ */
+export function routeConfig(cfg, route = {}) {
+  const out = { ...cfg };
+  for (const k of ['model', 'allowedTools', 'permissionMode', 'maxTurns', 'taskTimeoutMs', 'allowedKinds', 'allowedFrom']) {
+    if (Object.prototype.hasOwnProperty.call(route, k) && route[k] !== undefined) {
+      if (k !== 'model' && route[k] === null) continue;
+      out[k] = route[k];
+    }
+  }
+  if (!Array.isArray(out.allowedKinds)) out.allowedKinds = [...DEFAULTS.allowedKinds];
+  if (!Array.isArray(out.allowedFrom)) out.allowedFrom = [];
+  return out;
+}
+
+/**
+ * Find the model that the session itself used most recently, using the same priority as WorkBuddy CLI's
+ * own `UsageUtils.readExecutedModelId` (`providerData.requestModelId` -> `providerData.model`), with
+ * fallback to top-level `model`. Reads the tail (up to 4MB) of `<configDir>/projects/<slug>/<sessionId>.jsonl`.
  */
 export function detectLastSessionModel(sessionId, configDir) {
   if (!sessionId || !MODEL_ID_RE.test(String(sessionId))) return null;
@@ -175,7 +194,7 @@ export function detectLastSessionModel(sessionId, configDir) {
     try {
       const st = fs.statSync(file);
       if (!st.isFile() || st.size === 0) continue;
-      const readLen = Math.min(st.size, 2 * 1024 * 1024);
+      const readLen = Math.min(st.size, 4 * 1024 * 1024);
       const buf = Buffer.alloc(readLen);
       fd = fs.openSync(file, 'r');
       fs.readSync(fd, buf, 0, readLen, st.size - readLen);
@@ -185,11 +204,15 @@ export function detectLastSessionModel(sessionId, configDir) {
       if (st.size > readLen) lines.shift(); // drop partial first line
       for (let i = lines.length - 1; i >= 0; i -= 1) {
         const line = lines[i].trim();
-        if (!line || !line.includes('"model"')) continue;
+        if (!line || (!line.includes('requestModelId') && !line.includes('"model"'))) continue;
         try {
           const obj = JSON.parse(line);
-          const m = obj?.model || obj?.message?.model || obj?.meta?.model;
-          if (typeof m === 'string' && MODEL_ID_RE.test(m.trim()) && m.trim() !== 'default-model') {
+          if (!obj || obj.type === 'session-meta') continue;
+          const entry = obj.providerData ? obj : (obj.message && typeof obj.message === 'object' ? obj.message : obj);
+          const pd = entry.providerData || {};
+          if (pd.agent === 'compact') continue;
+          const m = pd.requestModelId || pd.model || entry.model || entry.message?.model;
+          if (typeof m === 'string' && MODEL_ID_RE.test(m.trim()) && !m.trim().startsWith('default-model')) {
             return m.trim();
           }
         } catch { /* malformed partial line */ }

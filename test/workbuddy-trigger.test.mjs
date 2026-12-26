@@ -67,7 +67,7 @@ function writeMockCli(dir) {
     "  seq = (Number(fs.existsSync(cf) ? fs.readFileSync(cf, 'utf8') : '0') || 0) + 1;",
     "  fs.writeFileSync(cf, String(seq));",
     "}",
-    "if (logFile) fs.appendFileSync(logFile, JSON.stringify({ seq, pid: process.pid, resume, model: argv.includes('--model') ? argv[argv.indexOf('--model') + 1] : null, hasFork: argv.includes('--fork-session'), hasCreateMissing: argv.includes('--resume-create-missing'), convs, vers, ts: Date.now() }) + '\\n');",
+    "if (logFile) fs.appendFileSync(logFile, JSON.stringify({ seq, pid: process.pid, resume, model: argv.includes('--model') ? argv[argv.indexOf('--model') + 1] : null, allowedTools: argv.includes('--allowedTools') ? argv[argv.indexOf('--allowedTools') + 1] : null, hasFork: argv.includes('--fork-session'), hasCreateMissing: argv.includes('--resume-create-missing'), convs, vers, ts: Date.now() }) + '\\n');",
     "if (behavior.markerDir) fs.writeFileSync(path.join(behavior.markerDir, `started-${seq}.json`), JSON.stringify({ seq, convs, resume }));",
     "if (behavior.mode === 'no-session-zero-exit') {",
     "  process.stderr.write(`No conversation found with session ID: ${resume}\\n`);",
@@ -178,6 +178,7 @@ function baseCfg(port, sessionId, mockCli, mockLog, extra = {}) {
     maxParallelSessions: 2,
     permissionMode: 'acceptEdits',
     maxTurns: 10,
+    requireSessionModel: false, // mock CLI does not have real WorkBuddy transcripts; strict test overrides explicitly
     allowedKinds: ['task', 'question'],
     autoStart: false,
     cliCommand: [process.execPath, mockCli],
@@ -192,10 +193,10 @@ function seedTestAuth(dataDir) {
   });
 }
 
-async function startInProcessRunner(dataDir, cfg, { seedAuth = true } = {}) {
+async function startInProcessRunner(dataDir, cfg, { seedAuth = true, logger } = {}) {
   if (seedAuth) seedTestAuth(dataDir);
   saveConfig(stateDirFor(dataDir), cfg);
-  const runner = new TriggerRunner({ dataDir, port: 0 });
+  const runner = new TriggerRunner({ dataDir, port: 0, logger });
   await runner.start();
   // Persist actual ephemeral port into config so notifier plugin pings the right port
   saveConfig(stateDirFor(dataDir), { ...cfg, port: runner.port });
@@ -830,9 +831,10 @@ test('模型跟随：默认自动取会话最近一次使用的模型传给 --mo
   fs.mkdirSync(slugDir, { recursive: true });
   const sessionId = 'sess-model-follow-01';
   const jsonl = [
-    JSON.stringify({ type: 'user', message: { role: 'user', content: 'hi' } }),
-    JSON.stringify({ type: 'assistant', model: 'hy4.1-flash-free', content: [{ type: 'output_text', text: 'earlier' }] }),
-    JSON.stringify({ type: 'assistant', model: 'kimi-k2.5', content: [{ type: 'output_text', text: 'latest model in gui' }] }),
+    JSON.stringify({ type: 'session-meta', sessionId, meta: { label: 'ignore-me' } }),
+    JSON.stringify({ type: 'message', role: 'assistant', providerData: { requestModelId: 'hy4.1-flash', model: 'hy4.1-flash-free', usage: { inputTokens: 10 } } }),
+    JSON.stringify({ type: 'message', role: 'assistant', providerData: { agent: 'compact', model: 'compact-model' } }),
+    JSON.stringify({ type: 'message', role: 'assistant', providerData: { requestModelId: 'kimi-k3.2-flash', model: 'kimi-k3.2-flash-real', usage: { inputTokens: 20 } } }),
   ].join('\n') + '\n';
   fs.writeFileSync(path.join(slugDir, `${sessionId}.jsonl`), jsonl, 'utf8');
 
@@ -849,7 +851,7 @@ test('模型跟随：默认自动取会话最近一次使用的模型传给 --mo
   const runner = new TriggerRunner({ dataDir, port: 0 });
   const cfg = baseCfg(0, sessionId, mockCli, path.join(mockDir, 'log.jsonl'), { model: null });
   const { args: autoArgs } = runner._cliInvocation('prompt', sessionId, cfg);
-  assert.equal(autoArgs[autoArgs.indexOf('--model') + 1], 'kimi-k2.5', '应自动跟随会话最后使用的模型 kimi-k2.5');
+  assert.equal(autoArgs[autoArgs.indexOf('--model') + 1], 'kimi-k3.2-flash', '应按官方 requestModelId 优先跟随会话最后使用的模型（跳过 compact 与 session-meta）');
 
   const { args: pinnedArgs } = runner._cliInvocation('prompt', sessionId, { ...cfg, model: 'glm-5.1' });
   assert.equal(pinnedArgs[pinnedArgs.indexOf('--model') + 1], 'glm-5.1', 'config.json 显式 model 应优先');
@@ -857,4 +859,77 @@ test('模型跟随：默认自动取会话最近一次使用的模型传给 --mo
   // Unknown session → no --model flag (falls back to CLI default safely)
   const { args: unknownArgs } = runner._cliInvocation('prompt', 'sess-does-not-exist', cfg);
   assert.equal(unknownArgs.includes('--model'), false);
+});
+
+test('模型硬底线：strictModel 开启时无法确认会话上次模型则拒绝拉起 CLI（绝不回退默认模型换模型）；显式 route.model 可放行', { timeout: 20000 }, async (t) => {
+  const fakeHome = tmp();
+  const prevCfgDir = process.env.CODEBUDDY_CONFIG_DIR;
+  process.env.CODEBUDDY_CONFIG_DIR = path.join(fakeHome, '.workbuddy'); // empty projects -> detect returns null
+  t.after(() => {
+    if (prevCfgDir === undefined) delete process.env.CODEBUDDY_CONFIG_DIR;
+    else process.env.CODEBUDDY_CONFIG_DIR = prevCfgDir;
+  });
+
+  const dataDir = setupBridge();
+  const mockDir = tmp();
+  const mockCli = writeMockCli(mockDir);
+  const mockLog = path.join(mockDir, 'calls.jsonl');
+  process.env.MOCK_LOG_FILE = mockLog;
+  t.after(() => { delete process.env.MOCK_LOG_FILE; });
+
+  const sessionId = 'sess-strict-model';
+  const mail1 = mkMail(dataDir, { subject: '未知模型严禁回退测试' });
+  const runner = await startInProcessRunner(dataDir, baseCfg(0, sessionId, mockCli, mockLog, { requireSessionModel: true, model: null }));
+  t.after(async () => { await runner.close(); });
+
+  await waitFor(() => getLedger(dataDir)[`workbuddy:${mail1.conv}@v1`]?.status === 'failed', 10000, 'blocked without known model');
+  const it1 = getLedger(dataDir)[`workbuddy:${mail1.conv}@v1`];
+  assert.equal(it1.attempts, 1, '模型硬错误不应重试');
+  assert.match(it1.lastError, /拒绝回退到 CLI 默认模型/);
+  assert.equal(readMockLog(mockLog).length, 0, '未确认模型时绝不应启动子 CLI');
+
+  // Route-level explicit model override lets the specialist run with its pinned model
+  const cfgWithRouteModel = loadConfig(stateDirFor(dataDir));
+  cfgWithRouteModel.routes.workbuddy = { ...cfgWithRouteModel.routes.workbuddy, model: 'kimi-k3.2-flash' };
+  saveConfig(stateDirFor(dataDir), cfgWithRouteModel);
+  const mail2 = mkMail(dataDir, { subject: '指定模型后正常放行' });
+  await waitFor(() => getLedger(dataDir)[`workbuddy:${mail2.conv}@v1`]?.status === 'done', 15000, 'route.model allows run');
+  const calls = readMockLog(mockLog);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].model, 'kimi-k3.2-flash');
+});
+
+test('角色档案与多平台隔离：路由级 allowedKinds/allowedTools 生效，非 workbuddy 平台的路由不由本插件处理', { timeout: 30000 }, async (t) => {
+  const dataDir = setupBridge();
+  const mockDir = tmp();
+  const mockCli = writeMockCli(mockDir);
+  const mockLog = path.join(mockDir, 'calls.jsonl');
+  fs.writeFileSync(mockLog, '');
+  process.env.MOCK_LOG_FILE = mockLog;
+  t.after(() => { delete process.env.MOCK_LOG_FILE; });
+
+  installNotifierPlugin(dataDir);
+  core.coreRegister(dataDir, { code: 'codexbot', name: 'Codex Bot', role: 'builder', platform: 'codex' });
+  const base = baseCfg(0, 'sess-role-A', mockCli, mockLog, {
+    routes: {
+      workbuddy: { sessionId: 'sess-role-A', cwd: ROOT, enabled: true, platform: 'workbuddy', allowedKinds: ['question'], allowedTools: 'Bash,Read,mcp__demo__query' },
+      codexbot: { sessionId: 'sess-codex-1', cwd: ROOT, enabled: true, platform: 'codex' },
+    },
+  });
+  const runner = await startInProcessRunner(dataDir, base);
+  t.after(async () => { await runner.close(); });
+
+  const mTask = mkMail(dataDir, { to: ['workbuddy'], kind: 'task', subject: '路由级类型过滤 task' });
+  const mQ = mkMail(dataDir, { to: ['workbuddy'], kind: 'question', subject: '路由级工具白名单 question' });
+  const mCodex = mkMail(dataDir, { to: ['codexbot'], kind: 'task', subject: '发给 codex 平台的任务' });
+
+  await waitFor(() => getLedger(dataDir)[`workbuddy:${mQ.conv}@v1`]?.status === 'done', 20000, 'route question done');
+  await waitFor(() => getLedger(dataDir)[`workbuddy:${mTask.conv}@v1`]?.status === 'skipped', 10000, 'route task skipped');
+
+  const l = getLedger(dataDir);
+  assert.equal(l[`workbuddy:${mTask.conv}@v1`].skipReason, 'kind-filter');
+  assert.ok(!Object.keys(l).some((k) => k.startsWith('codexbot:')), '本 WorkBuddy Runner 绝不应处理 platform=codex 路由的信');
+  assert.equal(readMockLog(mockLog).length, 1);
+  assert.equal(readMockLog(mockLog)[0].allowedTools, 'Bash,Read,mcp__demo__query', '路由级 allowedTools（含 MCP 工具）应传给子 CLI');
+  assert.equal(unreadItems(dataDir, 'codexbot').length, 1, 'codex 的信必须原样保留给 codex 插件');
 });

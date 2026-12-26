@@ -45,7 +45,7 @@ workbuddy-trigger/
 
 ```powershell
 cd <你的 agent-bridge 仓库路径>
-npm run test:trigger                                              # 等价于 node --test test/workbuddy-trigger.test.mjs（19 个测试：含真实 kill -9 恢复、自读撤单、防重、独立认证、误判回归、模型跟随）
+npm run test:trigger                                              # 等价于 node --test test/workbuddy-trigger.test.mjs（21 个测试：含真实 kill -9 恢复、自读撤单、防重、独立认证、误判回归、模型跟随与严禁回退底线、多平台路由隔离）
 node --test test/bridge.test.mjs test/serve.test.mjs test/notify.test.mjs  # 原有 48 个测试（npm test 默认只跑这三个文件）
 ```
 
@@ -129,7 +129,13 @@ node H:\agent-bridge\bin\bridge.mjs plugins disable workbuddy-trigger --dir H:\a
 | `allowedKinds` | `["task","question"]` | 只自动投递这些类型；`report`/`info` 标为 `skipped` 保留未读供人工看 |
 | `allowedFrom` | `[]` | 非空时只自动处理这些发件人的邮件 |
 | `authFilePath` | `null` | Runner 专属明文认证 `.info` 覆盖路径（默认 `<dataDir>/state/workbuddy-trigger/auth/workbuddy-trigger.info`；不要指向桌面加密 `.info`） |
-| `model` | `null` | 传给子 CLI 的 `--model` 模型 ID（如 `"kimi-k2.5"`）。`null` 时自动读取目标会话最近一条回答使用的模型；显式填模型 ID 则固定使用它（推荐固定为你常用的模型，避免会话模型被切到默认模型） |
+| `model` | `null` | 全局默认模型：`null` 时自动读取目标会话最近一次使用的模型（按 CLI 官方 `requestModelId` 字段）；填具体模型 ID 则全局固定。**路由级 `routes.<code>.model` 优先级更高**（`route.model` > 全局 `model` > 会话最近模型） |
+| `requireSessionModel` | `true` | **模型硬底线**：当最终解析不到模型时直接 `failed` 拒绝拉起 CLI，绝不回退到默认模型导致“Kimi 变混元”。仅 mock 测试环境关闭 |
+| `routes.<code>.platform` | `"workbuddy"` | 平台隔离标记：本插件只处理 `workbuddy`（或缺省）的路由；未来 `codex` / `claude-code` / `deepseek-harness` 触发插件可共用 `routes` 结构处理各自平台的路由，互不抢信 |
+| `routes.<code>.model` | 继承全局 | 角色专属模型：填模型 ID 固定该角色模型；显式填 `null` 强制该角色自动跟随会话模型（`bind --model <id>` 或 `--model follow`） |
+| `routes.<code>.allowedTools` | 继承全局 | 角色专属工具白名单（`bind --tools`）：需要调用特定 MCP 工具的专家角色务必在这里放行（如 `"Bash,Read,mcp__postgres__*"`），避免无头 `-p` 模式下 MCP 工具被权限拒绝 |
+| `routes.<code>.allowedKinds / allowedFrom` | 继承全局 | 角色专属邮件类型 / 发件人白名单：例如专家角色只收 `task` 或只收来自 `deepseek-harness` 的信 |
+| `routes.<code>.label` | — | 角色备注名（仅展示用，`bind --label`），不影响会话上下文（角色人设与 Skills 已在原会话里） |
 | `routes.<code>` | — | `{ sessionId, cwd, enabled }`，`sessionId` 是绑定的已有会话 ID |
 
 ## 已知限制（使用前要接受）

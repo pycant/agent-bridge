@@ -103,13 +103,28 @@ async function cmdBind(pos, opt, ctx) {
 
   const diskCfg = readJsonSafe(path.join(ctx.stateDir, 'config.json'), {});
   if (!diskCfg.routes || typeof diskCfg.routes !== 'object') diskCfg.routes = {};
-  diskCfg.routes[agent] = {
+  const routeEntry = {
+    platform: 'workbuddy',
     ...(diskCfg.routes[agent] || {}),
     sessionId,
     cwd: effectiveCwd || cwd || process.cwd(),
     enabled: true,
   };
+  if (opt.model !== undefined) routeEntry.model = opt.model === 'follow' || opt.model === null ? null : String(opt.model);
+  if (opt.tools !== undefined) routeEntry.allowedTools = String(opt.tools);
+  if (opt.label !== undefined) routeEntry.label = String(opt.label);
+  diskCfg.routes[agent] = routeEntry;
   saveConfig(ctx.stateDir, diskCfg);
+
+  // Non-blocking sanity check: notifier only fires for agents registered with platform=workbuddy.
+  try {
+    const agentsDoc = readJsonSafe(path.join(ctx.dataDir, 'agents.json'), { agents: [] });
+    const reg = (agentsDoc.agents || []).find((a) => a && a.code === agent);
+    if (!reg) console.log(`提示：bridge 尚未注册身份「${agent}」，发信前请先 bridge register --code ${agent} --platform workbuddy。`);
+    else if ((reg.platform || reg.runtime || '') !== 'workbuddy') {
+      console.log(`⚠️ 注意：身份「${agent}」注册平台是「${reg.platform || reg.runtime}」而非 workbuddy，新邮件不会触发本插件（只能等轮询或改绑平台）。建议用 --platform workbuddy 重新注册或换身份。`);
+    }
+  } catch { /* best effort */ }
   try { await pingRunner(ctx.port, '/wake'); } catch { /* Runner may start later; unread stays in bridge */ }
   console.log(`已绑定：bridge「${agent}」 → 已有 session ${sessionId}（cwd: ${diskCfg.routes[agent].cwd}）。不会新建会话。`);
 }
