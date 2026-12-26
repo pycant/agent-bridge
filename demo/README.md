@@ -1,6 +1,6 @@
 # 03 · agent-bridge 实跑记录：Agent 在各种情况下看到的输入与输出
 
-> 生成方式：`node demo/build-demo.mjs` 真实执行并逐条抓取 stdout / stderr / 退出码（2026/12/26 23:44:38，Node v22.23.4）。演示数据在系统临时目录（`<tmp>/agent-bridge-demo-data`），**不碰真实 `./data`**。
+> 生成方式：`node demo/build-demo.mjs` 真实执行并逐条抓取 stdout / stderr / 退出码（2026/12/26 23:49:43，Node v22.23.4）。演示数据在系统临时目录（`<tmp>/agent-bridge-demo-data`），**不碰真实 `./data`**。
 > 读法：`**输入**` 是 Agent 执行的命令；`**输出**` 是 Agent 真正拿到的内容（非 `--json` 时错误走 stderr，退出码见标题）。`> 观察` 是给你看的解读，不是工具输出。
 > 对照网页版：`demo/index.html`（单文件、可离线打开）。
 
@@ -73,7 +73,7 @@ node bin/bridge.mjs register --code studio-dev --dir <demo>
 ```text
 error [E_DUPLICATE_NAME]: name already registered: studio-dev
 hint: if this is you, add --resume; otherwise pick another name
-  details: {"code":"studio-dev","registeredAt":"2026-12-26T15:44:38.590Z","role":"builder"}
+  details: {"code":"studio-dev","registeredAt":"2026-12-26T15:49:43.307Z","role":"builder"}
 ```
 
 > 重名且没加 `--resume` → 报 `E_DUPLICATE_NAME`，退出码 1；hint 直接告诉 Agent 怎么续用。
@@ -103,7 +103,7 @@ node bin/bridge.mjs create --as main --to studio-dev --kind task --project studi
 **输出**（退出码 0 · 66 字符 · 约 20 token）
 
 ```text
-created c-1798299879008-78e6 v1 main->studio-dev task 补 README 双入口
+created c-1798300183706-a95e v1 main->studio-dev task 补 README 双入口
 ```
 
 > 创建成功：输出给 Agent 一行确认（conv id、版本 v1、谁发给谁、标题）。正文共 800 个字。
@@ -114,11 +114,11 @@ created c-1798299879008-78e6 v1 main->studio-dev task 补 README 双入口
 node bin/bridge.mjs digest --agent studio-dev --project studio --branch ep/demo-31s --task p0-env --dir <demo>
 ```
 
-**输出**（退出码 0 · 151 字符 · 约 42 token）
+**输出**（退出码 0 · 131 字符 · 约 37 token）
 
 ```text
-[unread] 78e6 · 12-26 23:44 · studio/ep/demo-31s · p0-env · main→studio-dev · task · 补 README 双入口 · v1
-unread 1, related 1, shown 1; more: digest --all
+[unread] a95e · 12-26 23:49 · studio/ep/demo-31s · p0-env · main→studio-dev · task · 补 README 双入口 · v1
+unread 1, related 1, shown 1
 ```
 
 > `studio-dev` 开工只跑这一条：默认池 = 发给它的未读 + 它发的；排序 = 收件对象（发给我的未读最前）→ 项目/分支/任务匹配 → 时间；默认 4 条，一行一条，约 60 字，不打印正文。
@@ -128,13 +128,13 @@ unread 1, related 1, shown 1; more: digest --all
 **输入**
 
 ```bash
-node bin/bridge.mjs show c-1798299879008-78e6 --dir <demo>
+node bin/bridge.mjs show c-1798300183706-a95e --dir <demo>
 ```
 
 **输出**（退出码 0 · 458 字符 · 约 240 token）
 
 ```text
-c-1798299879008-78e6 (v1/1 · 补 README 双入口 · 800 chars · shown 0-300)
+c-1798300183706-a95e (v1/1 · 补 README 双入口 · 800 chars · shown 0-300)
 结论：先把 studio 的双入口文档补齐——README.md 给用户看，AGENTS.md 给 Agent 看；所有数字只指向 studio.config.json。
 细节：
 1. 第 1 条细节：把编号 1 的信息写进对应文件，并在验收清单里核对。
@@ -143,7 +143,7 @@ c-1798299879008-78e6 (v1/1 · 补 README 双入口 · 800 chars · shown 0-300)
 4. 第 4 条细节：把编号 4 的信息写进对应文件，并在验收清单里核对。
 5. 第 5 条细节：把编号 5 的信息写进对应文件，并在验收清单里核对。
 6. 第 6 条细节：把编号 6 的信息
--- next 500 chars: bridge show c-1798299879008-78e6 --range 300-600 (or --next) | --full
+-- next 500 chars: bridge show c-1798300183706-a95e --range 300-600 (or --next) | --full
 ```
 
 > 默认窗口 0–300 个码点；尾部直接告诉 Agent"后续多少字、下一段命令是什么、怎么看旧版"。
@@ -151,13 +151,13 @@ c-1798299879008-78e6 (v1/1 · 补 README 双入口 · 800 chars · shown 0-300)
 **输入**
 
 ```bash
-node bin/bridge.mjs show c-1798299879008-78e6 --next --dir <demo>
+node bin/bridge.mjs show c-1798300183706-a95e --next --dir <demo>
 ```
 
 **输出**（退出码 0 · 481 字符 · 约 272 token）
 
 ```text
-c-1798299879008-78e6 (v1/1 · 补 README 双入口 · 800 chars · shown 280-600 · overlap 20)
+c-1798300183706-a95e (v1/1 · 补 README 双入口 · 800 chars · shown 280-600 · overlap 20)
 6. 第 6 条细节：把编号 6 的信息写进对应文件，并在验收清单里核对。
 7. 第 7 条细节：把编号 7 的信息写进对应文件，并在验收清单里核对。
 8. 第 8 条细节：把编号 8 的信息写进对应文件，并在验收清单里核对。
@@ -167,7 +167,7 @@ c-1798299879008-78e6 (v1/1 · 补 README 双入口 · 800 chars · shown 280-600
 12. 第 12 条细节：把编号 12 的信息写进对应文件，并在验收清单里核对。
 13. 第 13 条细节：把编号 13 的信息写进对应文件，并在验收清单里核对。
 14. 
--- next 200 chars: bridge show c-1798299879008-78e6 --range 600-800 | --full
+-- next 200 chars: bridge show c-1798300183706-a95e --range 600-800 | --full
 ```
 
 > `--next` 等价从 300 继续：显示 280–600（前 20 字重叠用于衔接），标出"重叠 20 字"。
@@ -175,13 +175,13 @@ c-1798299879008-78e6 (v1/1 · 补 README 双入口 · 800 chars · shown 280-600
 **输入**
 
 ```bash
-node bin/bridge.mjs show c-1798299879008-78e6 --range 600-900 --dir <demo>
+node bin/bridge.mjs show c-1798300183706-a95e --range 600-900 --dir <demo>
 ```
 
 **输出**（退出码 0 · 331 字符 · 约 188 token）
 
 ```text
-c-1798299879008-78e6 (v1/1 · 补 README 双入口 · 800 chars · shown 580-800 · overlap 20)
+c-1798300183706-a95e (v1/1 · 补 README 双入口 · 800 chars · shown 580-800 · overlap 20)
 对应文件，并在验收清单里核对。
 14. 第 14 条细节：把编号 14 的信息写进对应文件，并在验收清单里核对。
 15. 第 15 条细节：把编号 15 的信息写进对应文件，并在验收清单里核对。
@@ -196,13 +196,13 @@ c-1798299879008-78e6 (v1/1 · 补 README 双入口 · 800 chars · shown 580-800
 **输入**
 
 ```bash
-node bin/bridge.mjs show c-1798299879008-78e6 --full --dir <demo>
+node bin/bridge.mjs show c-1798300183706-a95e --full --dir <demo>
 ```
 
 **输出**（退出码 0 · 896 字符 · 约 580 token）
 
 ```text
-c-1798299879008-78e6 (v1/1 · 补 README 双入口 · 800 chars · shown 0-800)
+c-1798300183706-a95e (v1/1 · 补 README 双入口 · 800 chars · shown 0-800)
 结论：先把 studio 的双入口文档补齐——README.md 给用户看，AGENTS.md 给 Agent 看；所有数字只指向 studio.config.json。
 细节：
 1. 第 1 条细节：把编号 1 的信息写进对应文件，并在验收清单里核对。
@@ -233,13 +233,13 @@ c-1798299879008-78e6 (v1/1 · 补 README 双入口 · 800 chars · shown 0-800)
 **输入**
 
 ```bash
-node bin/bridge.mjs ack --agent studio-dev --conv c-1798299879008-78e6 --dir <demo>
+node bin/bridge.mjs ack --agent studio-dev --conv c-1798300183706-a95e --dir <demo>
 ```
 
 **输出**（退出码 0 · 27 字符 · 约 7 token）
 
 ```text
-acked 78e6@v1 by studio-dev
+acked a95e@v1 by studio-dev
 ```
 
 > 回执写到 `reads.jsonl`（不改消息本身），记的是 `(conv, ver=1, agent)`。
@@ -263,13 +263,13 @@ digest empty (no unread; write with: bridge create --as studio-dev — see: brid
 **输入**
 
 ```bash
-node bin/bridge.mjs revise --conv c-1798299879008-78e6 --base-ver 1 --as main --subject "补 README 双入口（v2）" --body "结论：v2 修订版——把\"补 README 双入口\"拆成三小步。\n细节：其余条目沿用 v1；旧版仍可用 --ver 1 读。" --dir <demo>
+node bin/bridge.mjs revise --conv c-1798300183706-a95e --base-ver 1 --as main --subject "补 README 双入口（v2）" --body "结论：v2 修订版——把\"补 README 双入口\"拆成三小步。\n细节：其余条目沿用 v1；旧版仍可用 --ver 1 读。" --dir <demo>
 ```
 
 **输出**（退出码 0 · 34 字符 · 约 9 token）
 
 ```text
-revised c-1798299879008-78e6 -> v2
+revised c-1798300183706-a95e -> v2
 ```
 
 > owner 是 main，可以改；写新版本 v2，旧版 v1 永久保留。
@@ -280,11 +280,11 @@ revised c-1798299879008-78e6 -> v2
 node bin/bridge.mjs digest --agent studio-dev --dir <demo>
 ```
 
-**输出**（退出码 0 · 155 字符 · 约 45 token）
+**输出**（退出码 0 · 135 字符 · 约 39 token）
 
 ```text
-[unread] 78e6 · 12-26 23:44 · studio/ep/demo-31s · p0-env · main→studio-dev · task · 补 README 双入口（v2） · v2
-unread 1, related 1, shown 1; more: digest --all
+[unread] a95e · 12-26 23:49 · studio/ep/demo-31s · p0-env · main→studio-dev · task · 补 README 双入口（v2） · v2
+unread 1, related 1, shown 1
 ```
 
 > dev 只回过执到 v1，v2 出来后自动重新变成未读（版本号变了）。
@@ -292,15 +292,15 @@ unread 1, related 1, shown 1; more: digest --all
 **输入**
 
 ```bash
-node bin/bridge.mjs revise --conv c-1798299879008-78e6 --base-ver 1 --as main --body 结论：拿旧版本号写的尝试 --dir <demo>
+node bin/bridge.mjs revise --conv c-1798300183706-a95e --base-ver 1 --as main --body 结论：拿旧版本号写的尝试 --dir <demo>
 ```
 
 **输出**（退出码 3 · 248 字符 · 约 65 token）
 
 ```text
-error [E_CONFLICT]: version conflict: 78e6 is at v2
-hint: re-read (bridge show c-1798299879008-78e6) then retry with --base-ver 2
-  details: {"conv":"c-1798299879008-78e6","currentVer":2,"currentActor":"main","currentTs":"2026-12-26T15:44:39.818Z"}
+error [E_CONFLICT]: version conflict: a95e is at v2
+hint: re-read (bridge show c-1798300183706-a95e) then retry with --base-ver 2
+  details: {"conv":"c-1798300183706-a95e","currentVer":2,"currentActor":"main","currentTs":"2026-12-26T15:49:44.491Z"}
 ```
 
 > 拿旧 `--base-ver 1` 写 → `E_CONFLICT`、退出码 3；hint 直接给出"重读 + 用 2"；日志一行都没加。
@@ -308,7 +308,7 @@ hint: re-read (bridge show c-1798299879008-78e6) then retry with --base-ver 2
 **输入**
 
 ```bash
-node bin/bridge.mjs revise --conv c-1798299879008-78e6 --base-ver 1 --as main --body 结论：拿旧版本号写的尝试 --dir <demo> --json
+node bin/bridge.mjs revise --conv c-1798300183706-a95e --base-ver 1 --as main --body 结论：拿旧版本号写的尝试 --dir <demo> --json
 ```
 
 **输出**（退出码 3 · --json · 343 字符 · 约 90 token）
@@ -317,13 +317,13 @@ node bin/bridge.mjs revise --conv c-1798299879008-78e6 --base-ver 1 --as main --
 {
   "error": {
     "code": "E_CONFLICT",
-    "message": "version conflict: 78e6 is at v2",
-    "hint": "re-read (bridge show c-1798299879008-78e6) then retry with --base-ver 2",
+    "message": "version conflict: a95e is at v2",
+    "hint": "re-read (bridge show c-1798300183706-a95e) then retry with --base-ver 2",
     "details": {
-      "conv": "c-1798299879008-78e6",
+      "conv": "c-1798300183706-a95e",
       "currentVer": 2,
       "currentActor": "main",
-      "currentTs": "2026-12-26T15:44:39.818Z"
+      "currentTs": "2026-12-26T15:49:44.491Z"
     }
   }
 }
@@ -336,15 +336,15 @@ node bin/bridge.mjs revise --conv c-1798299879008-78e6 --base-ver 1 --as main --
 **输入**
 
 ```bash
-node bin/bridge.mjs revise --conv c-1798299879008-78e6 --base-ver 2 --as studio-review --body "结论：reviewer 想直接改" --dir <demo>
+node bin/bridge.mjs revise --conv c-1798300183706-a95e --base-ver 2 --as studio-review --body "结论：reviewer 想直接改" --dir <demo>
 ```
 
 **输出**（退出码 6 · 316 字符 · 约 83 token）
 
 ```text
-error [E_FORBIDDEN]: studio-review may not revise 78e6
-hint: only owner (main), manager (none) or HUMAN may revise; request: bridge request-perm --conv c-1798299879008-78e6 --scope revise --as studio-review --note "why"
-  details: {"conv":"c-1798299879008-78e6","owner":"main","manager":null,"actor":"studio-review"}
+error [E_FORBIDDEN]: studio-review may not revise a95e
+hint: only owner (main), manager (none) or HUMAN may revise; request: bridge request-perm --conv c-1798300183706-a95e --scope revise --as studio-review --note "why"
+  details: {"conv":"c-1798300183706-a95e","owner":"main","manager":null,"actor":"studio-review"}
 ```
 
 > `studio-review` 不是 owner、不是 manager、没有 grant → `E_FORBIDDEN`、退出码 6；hint 里直接给出申请命令和授权命令，Agent 不用猜。
@@ -352,13 +352,13 @@ hint: only owner (main), manager (none) or HUMAN may revise; request: bridge req
 **输入**
 
 ```bash
-node bin/bridge.mjs request-perm --conv c-1798299879008-78e6 --scope revise --as studio-review --note 校对错别字 --dir <demo>
+node bin/bridge.mjs request-perm --conv c-1798300183706-a95e --scope revise --as studio-review --note 校对错别字 --dir <demo>
 ```
 
 **输出**（退出码 0 · 71 字符 · 约 19 token）
 
 ```text
-requested revise on 78e6 -> question c-1798299880320-d0b7 to main,HUMAN
+requested revise on a95e -> question c-1798300184982-5f5c to main,HUMAN
 ```
 
 > 申请 = 自动给 owner(main) 和 HUMAN 各发一条 question（带 `perm` 字段与 `replyTo`）。输出告诉申请者：发给谁、生成的是哪条 question。
@@ -369,12 +369,12 @@ requested revise on 78e6 -> question c-1798299880320-d0b7 to main,HUMAN
 node bin/bridge.mjs digest --agent main --project studio --branch ep/demo-31s --task p0-env --dir <demo>
 ```
 
-**输出**（退出码 0 · 282 字符 · 约 78 token）
+**输出**（退出码 0 · 262 字符 · 约 73 token）
 
 ```text
-[unread] d0b7 · 12-26 23:44 · studio/ep/demo-31s · p0-env · studio-review→main,HUMAN · question · perm request: 78e6 revise · v1
-[read] 78e6 · 12-26 23:44 · studio/ep/demo-31s · p0-env · main→studio-dev · task · 补 README 双入口（v2） · v2
-unread 1, related 2, shown 2; more: digest --all
+[unread] 5f5c · 12-26 23:49 · studio/ep/demo-31s · p0-env · studio-review→main,HUMAN · question · perm request: a95e revise · v1
+[read] a95e · 12-26 23:49 · studio/ep/demo-31s · p0-env · main→studio-dev · task · 补 README 双入口（v2） · v2
+unread 1, related 2, shown 2
 ```
 
 > main 的默认视图：最上面就是发给它未读的"perm request"（收件对象优先）；自己发的消息也列出但标 `[read]`。
@@ -382,13 +382,13 @@ unread 1, related 2, shown 2; more: digest --all
 **输入**
 
 ```bash
-node bin/bridge.mjs grant --conv c-1798299879008-78e6 --to studio-review --scope revise --as main --note 校对 --dir <demo>
+node bin/bridge.mjs grant --conv c-1798300183706-a95e --to studio-review --scope revise --as main --note 校对 --dir <demo>
 ```
 
 **输出**（退出码 0 · 39 字符 · 约 10 token）
 
 ```text
-granted revise on 78e6 to studio-review
+granted revise on a95e to studio-review
 ```
 
 > owner 授权：写 `perms.jsonl`；文本输出只有一行确认，`--json` 的 data 里还会带授权后的 acl（revise / delete 名单）。
@@ -396,13 +396,13 @@ granted revise on 78e6 to studio-review
 **输入**
 
 ```bash
-node bin/bridge.mjs revise --conv c-1798299879008-78e6 --base-ver 2 --as studio-review --body "结论：reviewer 校对后的 v3。\n细节：只改了措辞。" --dir <demo>
+node bin/bridge.mjs revise --conv c-1798300183706-a95e --base-ver 2 --as studio-review --body "结论：reviewer 校对后的 v3。\n细节：只改了措辞。" --dir <demo>
 ```
 
 **输出**（退出码 0 · 34 字符 · 约 9 token）
 
 ```text
-revised c-1798299879008-78e6 -> v3
+revised c-1798300183706-a95e -> v3
 ```
 
 > 拿到 grant 后放行，成为 v3；actor 记录为 studio-review，owner 仍是 main。
@@ -418,7 +418,7 @@ node bin/bridge.mjs create --as studio-dev --to main --kind report --project stu
 **输出**（退出码 0 · 62 字符 · 约 20 token）
 
 ```text
-created c-1798299880739-eb5b v1 studio-dev->main report 渲染参数备忘
+created c-1798300185412-f7ca v1 studio-dev->main report 渲染参数备忘
 ```
 
 > `studio-dev` 自己发的一条记录（owner = studio-dev）。
@@ -426,13 +426,13 @@ created c-1798299880739-eb5b v1 studio-dev->main report 渲染参数备忘
 **输入**
 
 ```bash
-node bin/bridge.mjs revise --conv c-1798299880739-eb5b --base-ver 1 --as main --subject "渲染参数备忘（main 修订）" --body "结论：1080p 统一 18M 码率上限；4K 用 40M。\n细节：由 manager 补充了 4K 一行。" --dir <demo>
+node bin/bridge.mjs revise --conv c-1798300185412-f7ca --base-ver 1 --as main --subject "渲染参数备忘（main 修订）" --body "结论：1080p 统一 18M 码率上限；4K 用 40M。\n细节：由 manager 补充了 4K 一行。" --dir <demo>
 ```
 
 **输出**（退出码 0 · 34 字符 · 约 9 token）
 
 ```text
-revised c-1798299880739-eb5b -> v2
+revised c-1798300185412-f7ca -> v2
 ```
 
 > `studio-dev` 注册时写了 `--manager main`，所以 main 能直接修订 → 成为 v2，actor=main，owner 仍是 studio-dev。
@@ -440,15 +440,15 @@ revised c-1798299880739-eb5b -> v2
 **输入**
 
 ```bash
-node bin/bridge.mjs delete --conv c-1798299880739-eb5b --base-ver 2 --as main --dir <demo>
+node bin/bridge.mjs delete --conv c-1798300185412-f7ca --base-ver 2 --as main --dir <demo>
 ```
 
 **输出**（退出码 6 · 295 字符 · 约 78 token）
 
 ```text
-error [E_FORBIDDEN]: main may not delete eb5b
-hint: only owner (studio-dev) or HUMAN may delete/restore; request: bridge request-perm --conv c-1798299880739-eb5b --scope delete --as main --note "why"
-  details: {"conv":"c-1798299880739-eb5b","owner":"studio-dev","manager":"main","actor":"main"}
+error [E_FORBIDDEN]: main may not delete f7ca
+hint: only owner (studio-dev) or HUMAN may delete/restore; request: bridge request-perm --conv c-1798300185412-f7ca --scope delete --as main --note "why"
+  details: {"conv":"c-1798300185412-f7ca","owner":"studio-dev","manager":"main","actor":"main"}
 ```
 
 > manager 不能 delete（只给了 revise）→ `E_FORBIDDEN`、退出码 6；hint 指向 owner / HUMAN / grant(delete)。
@@ -458,13 +458,13 @@ hint: only owner (studio-dev) or HUMAN may delete/restore; request: bridge reque
 **输入**
 
 ```bash
-node bin/bridge.mjs delete --conv c-1798299880739-eb5b --base-ver 2 --as studio-dev --reason 演示墓碑 --dir <demo>
+node bin/bridge.mjs delete --conv c-1798300185412-f7ca --base-ver 2 --as studio-dev --reason 演示墓碑 --dir <demo>
 ```
 
 **输出**（退出码 0 · 69 字符 · 约 18 token）
 
 ```text
-deleted c-1798299880739-eb5b -> v3 (tombstone; old versions readable)
+deleted c-1798300185412-f7ca -> v3 (tombstone; old versions readable)
 ```
 
 > owner 删除 → 追加 v3（type=delete）；不物理删任何一行。
@@ -475,12 +475,12 @@ deleted c-1798299880739-eb5b -> v3 (tombstone; old versions readable)
 node bin/bridge.mjs digest --agent studio-dev --deleted --dir <demo>
 ```
 
-**输出**（退出码 0 · 264 字符 · 约 80 token）
+**输出**（退出码 0 · 244 字符 · 约 74 token）
 
 ```text
-[unread] 78e6 · 12-26 23:44 · studio/ep/demo-31s · p0-env · main→studio-dev · task · 补 README 双入口（v2） · v3
-[deleted] eb5b · 12-26 23:44 · studio/ep/demo-31s · p0-env · studio-dev→main · report · 渲染参数备忘（main 修订） · v3
-unread 1, related 2, shown 2; more: digest --all
+[unread] a95e · 12-26 23:49 · studio/ep/demo-31s · p0-env · main→studio-dev · task · 补 README 双入口（v2） · v3
+[deleted] f7ca · 12-26 23:49 · studio/ep/demo-31s · p0-env · studio-dev→main · report · 渲染参数备忘（main 修订） · v3
+unread 1, related 2, shown 2
 ```
 
 > 默认视图隐藏已删；加 `--deleted` 才看到 `[deleted]` 行。
@@ -488,13 +488,13 @@ unread 1, related 2, shown 2; more: digest --all
 **输入**
 
 ```bash
-node bin/bridge.mjs restore --conv c-1798299880739-eb5b --base-ver 3 --as studio-dev --dir <demo>
+node bin/bridge.mjs restore --conv c-1798300185412-f7ca --base-ver 3 --as studio-dev --dir <demo>
 ```
 
 **输出**（退出码 0 · 35 字符 · 约 9 token）
 
 ```text
-restored c-1798299880739-eb5b -> v4
+restored c-1798300185412-f7ca -> v4
 ```
 
 > 恢复 → 追加 v4（type=restore），内容取最近一个非删除版本（v2）。
@@ -510,7 +510,7 @@ node bin/bridge.mjs search --as studio-review --text 码率 --dir <demo>
 **输出**（退出码 0 · 206 字符 · 约 73 token）
 
 ```text
-[read] eb5b · 12-26 23:44 · studio/ep/demo-31s · p0-env · studio-dev→main · report · 渲染参数备忘（main 修订） · v4 ｜ 结论：1080p 统一 18M 【码率】上限；4K 用 40M。
+[read] f7ca · 12-26 23:49 · studio/ep/demo-31s · p0-env · studio-dev→main · report · 渲染参数备忘（main 修订） · v4 ｜ 结论：1080p 统一 18M 【码率】上限；4K 用 40M。
 细节：由 ma…
 hits 1, shown 1 (offset 0); narrow filters or --offset 1
 ```
@@ -587,7 +587,7 @@ node bin/bridge.mjs create --as studio-dev --to main --kind report --project stu
 **输出**（退出码 0 · 66 字符 · 约 24 token）
 
 ```text
-created c-1798299881743-8b42 v1 studio-dev->main report 记录：一条合规的写入
+created c-1798300186487-4988 v1 studio-dev->main report 记录：一条合规的写入
 ```
 
 > 修好后写入成功；连续失败计数清零（下一次再错又从第 1 次开始算）。
@@ -603,7 +603,7 @@ node bin/bridge.mjs create --as studio-dev --to HUMAN --kind decision_request --
 **输出**（退出码 0 · 76 字符 · 约 23 token）
 
 ```text
-created c-1798299881846-4202 v1 studio-dev->HUMAN decision_request 要不要 4K 母版
+created c-1798300186603-1d65 v1 studio-dev->HUMAN decision_request 要不要 4K 母版
 ```
 
 > Agent 需要人拍板 → 发到保留收件人 `HUMAN`。
@@ -617,7 +617,7 @@ node bin/bridge.mjs decisions --dir <demo>
 **输出**（退出码 0 · 119 字符 · 约 35 token）
 
 ```text
-[unread] 4202 · 12-26 23:44 · studio/ep/demo-31s · p0-env · studio-dev→HUMAN · decision_request · 要不要 4K 母版 · v1 [open]
+[unread] 1d65 · 12-26 23:49 · studio/ep/demo-31s · p0-env · studio-dev→HUMAN · decision_request · 要不要 4K 母版 · v1 [open]
 ```
 
 > `decisions` 列出未处理的拍板请求（给 HUMAN 看；尾部 `[open]`）。
@@ -625,13 +625,13 @@ node bin/bridge.mjs decisions --dir <demo>
 **输入**
 
 ```bash
-node bin/bridge.mjs ack --agent HUMAN --conv <c-1798299881846-4202> --dir <demo>
+node bin/bridge.mjs ack --agent HUMAN --conv <c-1798300186603-1d65> --dir <demo>
 ```
 
 **输出**（退出码 0 · 22 字符 · 约 6 token）
 
 ```text
-acked 4202@v1 by HUMAN
+acked 1d65@v1 by HUMAN
 ```
 
 > HUMAN 处理完 → 记回执（`reads.jsonl` 里 agent=HUMAN）。
@@ -659,7 +659,7 @@ node bin/bridge.mjs create --as main --to-desc "负责渲染的 Agent" --kind in
 **输出**（退出码 0 · 65 字符 · 约 25 token）
 
 ```text
-created c-1798299882234-95e9 v1 main->(负责渲染的 Agent) info 找不到对象的消息
+created c-1798300187020-87ef v1 main->(负责渲染的 Agent) info 找不到对象的消息
 ```
 
 > 不知道收件人是谁 → 用 `--to-desc`，不填 `--to`。
@@ -673,7 +673,7 @@ node bin/bridge.mjs digest --agent main --unrouted --dir <demo>
 **输出**（退出码 0 · 128 字符 · 约 42 token）
 
 ```text
-[read] 95e9 · 12-26 23:44 · studio/ep/demo-31s · p0-env · main→(负责渲染的 Agent) · info · 找不到对象的消息 · v1
+[read] 87ef · 12-26 23:49 · studio/ep/demo-31s · p0-env · main→(负责渲染的 Agent) · info · 找不到对象的消息 · v1
 unrouted (toDesc) 1, shown 1
 ```
 
@@ -685,15 +685,15 @@ unrouted (toDesc) 1, shown 1
 node bin/bridge.mjs digest --agent studio-dev --project studio --branch ep/demo-31s --task p0-env --dir <demo>
 ```
 
-**输出**（退出码 0 · 677 字符 · 约 206 token）
+**输出**（退出码 0 · 657 字符 · 约 201 token）
 
 ```text
-[unread] 78e6 · 12-26 23:44 · studio/ep/demo-31s · p0-env · main→studio-dev · task · 补 README 双入口（v2） · v3
-[read] 4202 · 12-26 23:44 · studio/ep/demo-31s · p0-env · studio-dev→HUMAN · decision_request · 要不要 4K 母版 · v1
-[read] 8b42 · 12-26 23:44 · studio/ep/demo-31s · p0-env · studio-dev→main · report · 记录：一条合规的写入 · v1
-[read] eb5b · 12-26 23:44 · studio/ep/demo-31s · p0-env · studio-dev→main · report · 渲染参数备忘（main 修订） · v4
-unread 1, related 4, shown 4; more: digest --all
-[candidate] 95e9 · 12-26 23:44 · studio/ep/demo-31s · p0-env · main→(负责渲染的 Agent) · info · 找不到对象的消息 · v1 · 0.75 PBT
+[unread] a95e · 12-26 23:49 · studio/ep/demo-31s · p0-env · main→studio-dev · task · 补 README 双入口（v2） · v3
+[read] 1d65 · 12-26 23:49 · studio/ep/demo-31s · p0-env · studio-dev→HUMAN · decision_request · 要不要 4K 母版 · v1
+[read] 4988 · 12-26 23:49 · studio/ep/demo-31s · p0-env · studio-dev→main · report · 记录：一条合规的写入 · v1
+[read] f7ca · 12-26 23:49 · studio/ep/demo-31s · p0-env · studio-dev→main · report · 渲染参数备忘（main 修订） · v4
+unread 1, related 4, shown 4
+[candidate] 87ef · 12-26 23:49 · studio/ep/demo-31s · p0-env · main→(负责渲染的 Agent) · info · 找不到对象的消息 · v1 · 0.75 PBT
 candidates 1/1 (by score; not unread; ack --conv <id> to dismiss; more: --candidates N)
 ```
 
@@ -955,13 +955,13 @@ registered ops-bot (ops-bot) role=builder manager=- status=active
 **输入**
 
 ```bash
-node bin/bridge.mjs grant --conv c-1798299880739-eb5b --to studio-review --scope revise --as studio-dev --dir <demo>
+node bin/bridge.mjs grant --conv c-1798300185412-f7ca --to studio-review --scope revise --as studio-dev --dir <demo>
 ```
 
 **输出**（退出码 0 · 39 字符 · 约 10 token）
 
 ```text
-granted revise on eb5b to studio-review
+granted revise on f7ca to studio-review
 ```
 
 > studio-dev（owner）给 reviewer 授权 revise。
@@ -969,13 +969,13 @@ granted revise on eb5b to studio-review
 **输入**
 
 ```bash
-node bin/bridge.mjs revoke --conv c-1798299880739-eb5b --to studio-review --scope revise --as studio-dev --dir <demo>
+node bin/bridge.mjs revoke --conv c-1798300185412-f7ca --to studio-review --scope revise --as studio-dev --dir <demo>
 ```
 
 **输出**（退出码 0 · 41 字符 · 约 11 token）
 
 ```text
-revoked revise on eb5b from studio-review
+revoked revise on f7ca from studio-review
 ```
 
 > owner 撤回授权（revoke）：一行确认，约 15–20 token。
@@ -983,13 +983,13 @@ revoked revise on eb5b from studio-review
 **输入**
 
 ```bash
-node bin/bridge.mjs revise --conv c-1798299880739-eb5b --base-ver 4 --as studio-dev --body "结论：补充 4K 导出码率。\n细节：4K 用 40M，1080p 仍 18M。" --subject 渲染参数备忘（补充） --dir <demo>
+node bin/bridge.mjs revise --conv c-1798300185412-f7ca --base-ver 4 --as studio-dev --body "结论：补充 4K 导出码率。\n细节：4K 用 40M，1080p 仍 18M。" --subject 渲染参数备忘（补充） --dir <demo>
 ```
 
 **输出**（退出码 0 · 34 字符 · 约 9 token）
 
 ```text
-revised c-1798299880739-eb5b -> v5
+revised c-1798300185412-f7ca -> v5
 ```
 
 > owner 把 v4 修订到下一版，为 diff 准备真实差异。
@@ -997,13 +997,13 @@ revised c-1798299880739-eb5b -> v5
 **输入**
 
 ```bash
-node bin/bridge.mjs diff c-1798299880739-eb5b 4 5 --dir <demo>
+node bin/bridge.mjs diff c-1798300185412-f7ca 4 5 --dir <demo>
 ```
 
 **输出**（退出码 0 · 231 字符 · 约 98 token）
 
 ```text
-diff c-1798299880739-eb5b v4 -> v5 (1 field change(s), body changed)
+diff c-1798300185412-f7ca v4 -> v5 (1 field change(s), body changed)
 ~ subject: "渲染参数备忘（main 修订）" → "渲染参数备忘（补充）"
 ~ body:
   - 结论：1080p 统一 18M 码率上限；4K 用 40M。
@@ -1033,13 +1033,13 @@ no plugins in <demo-data>\plugins
 **输入**
 
 ```bash
-node bin/bridge.mjs ack --agent main --conv c-1798299879008-78e6 --dir <demo>
+node bin/bridge.mjs ack --agent main --conv c-1798300183706-a95e --dir <demo>
 ```
 
 **输出**（退出码 0 · 21 字符 · 约 6 token）
 
 ```text
-acked 78e6@v3 by main
+acked a95e@v3 by main
 ```
 
 > 不设绑定环境变量时的普通 CLI：ack --agent 不校验调用者（HUMAN 之外谁都能替别人消未读）。
@@ -1069,7 +1069,7 @@ node bin/bridge.mjs ack --agent studio-dev --conv <短码> --dir <demo>
 **输出**（退出码 0 · 27 字符 · 约 7 token）
 
 ```text
-acked 78e6@v3 by studio-dev
+acked a95e@v3 by studio-dev
 ```
 
 > （此行环境同样带 BRIDGE_BOUND_AGENT=studio-dev）以本人 studio-dev 身份 ack → 正常放行。
@@ -1085,7 +1085,7 @@ node bin/bridge.mjs create --as main --to studio-dev --kind task --project studi
 **输出**（退出码 0 · 64 字符 · 约 23 token）
 
 ```text
-created c-1798299884036-3347 v1 main->studio-dev task 大正文纯文本回执对照
+created c-1798300188939-996e v1 main->studio-dev task 大正文纯文本回执对照
 ```
 
 > 纯文本 create 回执（正文 1178 字）：只回一行确认。
@@ -1100,10 +1100,10 @@ node bin/bridge.mjs create --as main --to studio-dev --kind task --project studi
 
 ```text
 {
-  "id": "e-1798299884142-42ad",
-  "ts": "2026-12-26T15:44:44.142Z",
+  "id": "e-1798300189062-47cd",
+  "ts": "2026-12-26T15:49:49.062Z",
   "type": "create",
-  "conv": "c-1798299884143-c111",
+  "conv": "c-1798300189062-40d6",
   "ver": 1,
   "baseVer": 0,
   "actor": {
@@ -1119,17 +1119,17 @@ node bin/bridge.mjs create --as main --to studio-dev --kind task --project studi
 **输入**
 
 ```bash
-node bin/bridge.mjs revise --conv c-1798299884143-c111 --base-ver 1 --as main --body "结论：这是一封约 1500 字的大型任务正文，用来对比不同输出格式的回执开销。\n第1条要求：核对模块输入输出契约，补齐边界条件与失败回退逻辑，并跑通单元测试。\n第2条要求：核对模块输入输出契约，补齐边界条件与失败回退逻辑，并跑通单元测试。\n第3条要求：核对模块输入输出契约，补齐边界条件与失败回退逻辑，并跑通单元测试。\n第4条要求：核对模块输入输出契约，补齐边界条件与失败回退逻辑，并跑通单元测试。\n第5条要求：核对模块输入输出契约，补齐边界条件与失败回退逻辑，并跑通单元测试。\n第6条要求：核对模块输入输出契约，补齐边界条件与失败回退逻辑，并跑通单元测试。\n第7条要求：核对模块输入输出契约，补齐边界条件与失败回退逻辑，并跑通单元测试。\n第8条要求：核对模块输入输出契约，补齐边界条件与失败回退逻辑，并跑通单元测试。\n第9条要求：核对模块输入输出契约，补齐边界条件与失败回退逻辑，并跑通单元测试。\n第10条要求：核对模块输入输出契约，补齐边界条件与失败回退逻辑，并跑通单元测试。\n第11条要求：核对模块输入输出契约，补齐边界条件与失败回退逻辑，并跑通单元测试。\n第12条要求：核对模块输入输出契约，补齐边界条件与失败回退逻辑，并跑通单元测试。\n第13条要求：核对模块输入输出契约，补齐边界条件与失败回退逻辑，并跑通单元测试。\n第14条要求：核对模块输入输出契约，补齐边界条件与失败回退逻辑，并跑通单元测试。\n第15条要求：核对模块输入输出契约，补齐边界条件与失败回退逻辑，并跑通单元测试。\n第16条要求：核对模块输入输出契约，补齐边界条件与失败回退逻辑，并跑通单元测试。\n第17条要求：核对模块输入输出契约，补齐边界条件与失败回退逻辑，并跑通单元测试。\n第18条要求：核对模块输入输出契约，补齐边界条件与失败回退逻辑，并跑通单元测试。\n第19条要求：核对模块输入输出契约，补齐边界条件与失败回退逻辑，并跑通单元测试。\n第20条要求：核对模块输入输出契约，补齐边界条件与失败回退逻辑，并跑通单元测试。\n第21条要求：核对模块输入输出契约，补齐边界条件与失败回退逻辑，并跑通单元测试。\n第22条要求：核对模块输入输出契约，补齐边界条件与失败回退逻辑，并跑通单元测试。\n第23条要求：核对模块输入输出契约，补齐边界条件与失败回退逻辑，并跑通单元测试。\n第24条要求：核对模块输入输出契约，补齐边界条件与失败回退逻辑，并跑通单元测试。\n第25条要求：核对模块输入输出契约，补齐边界条件与失败回退逻辑，并跑通单元测试。\n第26条要求：核对模块输入输出契约，补齐边界条件与失败回退逻辑，并跑通单元测试。\n第27条要求：核对模块输入输出契约，补齐边界条件与失败回退逻辑，并跑通单元测试。\n第28条要求：核对模块输入输出契约，补齐边界条件与失败回退逻辑，并跑通单元测试。\n补充第 29 条修订。" --json --dir <demo>
+node bin/bridge.mjs revise --conv c-1798300189062-40d6 --base-ver 1 --as main --body "结论：这是一封约 1500 字的大型任务正文，用来对比不同输出格式的回执开销。\n第1条要求：核对模块输入输出契约，补齐边界条件与失败回退逻辑，并跑通单元测试。\n第2条要求：核对模块输入输出契约，补齐边界条件与失败回退逻辑，并跑通单元测试。\n第3条要求：核对模块输入输出契约，补齐边界条件与失败回退逻辑，并跑通单元测试。\n第4条要求：核对模块输入输出契约，补齐边界条件与失败回退逻辑，并跑通单元测试。\n第5条要求：核对模块输入输出契约，补齐边界条件与失败回退逻辑，并跑通单元测试。\n第6条要求：核对模块输入输出契约，补齐边界条件与失败回退逻辑，并跑通单元测试。\n第7条要求：核对模块输入输出契约，补齐边界条件与失败回退逻辑，并跑通单元测试。\n第8条要求：核对模块输入输出契约，补齐边界条件与失败回退逻辑，并跑通单元测试。\n第9条要求：核对模块输入输出契约，补齐边界条件与失败回退逻辑，并跑通单元测试。\n第10条要求：核对模块输入输出契约，补齐边界条件与失败回退逻辑，并跑通单元测试。\n第11条要求：核对模块输入输出契约，补齐边界条件与失败回退逻辑，并跑通单元测试。\n第12条要求：核对模块输入输出契约，补齐边界条件与失败回退逻辑，并跑通单元测试。\n第13条要求：核对模块输入输出契约，补齐边界条件与失败回退逻辑，并跑通单元测试。\n第14条要求：核对模块输入输出契约，补齐边界条件与失败回退逻辑，并跑通单元测试。\n第15条要求：核对模块输入输出契约，补齐边界条件与失败回退逻辑，并跑通单元测试。\n第16条要求：核对模块输入输出契约，补齐边界条件与失败回退逻辑，并跑通单元测试。\n第17条要求：核对模块输入输出契约，补齐边界条件与失败回退逻辑，并跑通单元测试。\n第18条要求：核对模块输入输出契约，补齐边界条件与失败回退逻辑，并跑通单元测试。\n第19条要求：核对模块输入输出契约，补齐边界条件与失败回退逻辑，并跑通单元测试。\n第20条要求：核对模块输入输出契约，补齐边界条件与失败回退逻辑，并跑通单元测试。\n第21条要求：核对模块输入输出契约，补齐边界条件与失败回退逻辑，并跑通单元测试。\n第22条要求：核对模块输入输出契约，补齐边界条件与失败回退逻辑，并跑通单元测试。\n第23条要求：核对模块输入输出契约，补齐边界条件与失败回退逻辑，并跑通单元测试。\n第24条要求：核对模块输入输出契约，补齐边界条件与失败回退逻辑，并跑通单元测试。\n第25条要求：核对模块输入输出契约，补齐边界条件与失败回退逻辑，并跑通单元测试。\n第26条要求：核对模块输入输出契约，补齐边界条件与失败回退逻辑，并跑通单元测试。\n第27条要求：核对模块输入输出契约，补齐边界条件与失败回退逻辑，并跑通单元测试。\n第28条要求：核对模块输入输出契约，补齐边界条件与失败回退逻辑，并跑通单元测试。\n补充第 29 条修订。" --json --dir <demo>
 ```
 
 **输出**（退出码 0 · 1689 字符 · 约 1152 token）
 
 ```text
 {
-  "id": "e-1798299884246-5901",
-  "ts": "2026-12-26T15:44:44.246Z",
+  "id": "e-1798300189195-e073",
+  "ts": "2026-12-26T15:49:49.195Z",
   "type": "revise",
-  "conv": "c-1798299884143-c111",
+  "conv": "c-1798300189062-40d6",
   "ver": 2,
   "baseVer": 1,
   "actor": {
@@ -1147,8 +1147,8 @@ node bin/bridge.mjs search --as studio-dev --text 大正文 --dir <demo>
 **输出**（退出码 0 · 259 字符 · 约 79 token）
 
 ```text
-[unread] c111 · 12-26 23:44 · studio/ep/demo-31s · p0-env · main→studio-dev · task · 大正文JSON回执对照 · v2
-[unread] 3347 · 12-26 23:44 · studio/ep/demo-31s · p0-env · main→studio-dev · task · 大正文纯文本回执对照 · v1
+[unread] 40d6 · 12-26 23:49 · studio/ep/demo-31s · p0-env · main→studio-dev · task · 大正文JSON回执对照 · v2
+[unread] 996e · 12-26 23:49 · studio/ep/demo-31s · p0-env · main→studio-dev · task · 大正文纯文本回执对照 · v1
 hits 2, shown 2 (offset 0); narrow filters or --offset 2
 ```
 
@@ -1167,9 +1167,9 @@ node bin/bridge.mjs search --as studio-dev --text 大正文 --json --dir <demo>
   "actor": "studio-dev",
   "items": [
     {
-      "conv": "c-1798299884143-c111",
-      "short": "c111",
-      "ts": "2026-12-26T15:44:44.246Z",
+      "conv": "c-1798300189062-40d6",
+      "short": "40d6",
+      "ts": "2026-12-26T15:49:49.195Z",
       "project": "studio",
       "branch": "ep/demo-31s",
       "task": "p0-env",
@@ -1188,7 +1188,7 @@ node bin/bridge.mjs search --as studio-dev --text 大正文 --json --dir <demo>
       "snippet": null
     },
     {
-      "conv": "c-1798299884036-3347",
+      "conv": "c-1798300188939-996e",
 ……（节选前 26 行展示；实际完整输出共 51 行 / 1040 字符；剩余 JSON 字段省略）
 ```
 
@@ -1200,17 +1200,17 @@ node bin/bridge.mjs search --as studio-dev --text 大正文 --json --dir <demo>
 node bin/bridge.mjs digest --agent studio-dev --dir <demo>
 ```
 
-**输出**（退出码 0 · 477 字符 · 约 143 token）
+**输出**（退出码 0 · 501 字符 · 约 150 token）
 
 ```text
-[unread] 9e09 · 12-26 23:44 · studio/ep/demo-31s · digest-pool · main→studio-dev · task · 未读池补充消息 #12 · v1
-[unread] f991 · 12-26 23:44 · studio/ep/demo-31s · digest-pool · main→studio-dev · task · 未读池补充消息 #11 · v1
-[unread] e877 · 12-26 23:44 · studio/ep/demo-31s · digest-pool · main→studio-dev · task · 未读池补充消息 #10 · v1
-[unread] 6d74 · 12-26 23:44 · studio/ep/demo-31s · digest-pool · main→studio-dev · task · 未读池补充消息 #9 · v1
-unread 14, related 17, shown 4; more: digest --all
+[unread] fb5d · 12-26 23:49 · studio/ep/demo-31s · digest-pool · main→studio-dev · task · 未读池补充消息 #12 · v1
+[unread] 41e9 · 12-26 23:49 · studio/ep/demo-31s · digest-pool · main→studio-dev · task · 未读池补充消息 #11 · v1
+[unread] 7e70 · 12-26 23:49 · studio/ep/demo-31s · digest-pool · main→studio-dev · task · 未读池补充消息 #10 · v1
+[unread] 39e9 · 12-26 23:49 · studio/ep/demo-31s · digest-pool · main→studio-dev · task · 未读池补充消息 #9 · v1
+unread 14, related 17, shown 4; more: digest --agent studio-dev --limit 17
 ```
 
-> 未读超过 4 条时，默认只列 4 条，页脚印：more: digest --all（见最后一条页的输出末行）。
+> 未读超过 4 条时默认只列 4 条；页脚已改为给出真实有效的扩量命令 more: digest --agent ... --limit 20（修掉了原先只提示 --all 却仍只出 4 条的死循环误导）。
 
 **输入**
 
@@ -1218,17 +1218,17 @@ unread 14, related 17, shown 4; more: digest --all
 node bin/bridge.mjs digest --agent studio-dev --all --dir <demo>
 ```
 
-**输出**（退出码 0 · 477 字符 · 约 143 token）
+**输出**（退出码 0 · 507 字符 · 约 151 token）
 
 ```text
-[unread] 9e09 · 12-26 23:44 · studio/ep/demo-31s · digest-pool · main→studio-dev · task · 未读池补充消息 #12 · v1
-[unread] f991 · 12-26 23:44 · studio/ep/demo-31s · digest-pool · main→studio-dev · task · 未读池补充消息 #11 · v1
-[unread] e877 · 12-26 23:44 · studio/ep/demo-31s · digest-pool · main→studio-dev · task · 未读池补充消息 #10 · v1
-[unread] 6d74 · 12-26 23:44 · studio/ep/demo-31s · digest-pool · main→studio-dev · task · 未读池补充消息 #9 · v1
-unread 14, related 18, shown 4; more: digest --all
+[unread] fb5d · 12-26 23:49 · studio/ep/demo-31s · digest-pool · main→studio-dev · task · 未读池补充消息 #12 · v1
+[unread] 41e9 · 12-26 23:49 · studio/ep/demo-31s · digest-pool · main→studio-dev · task · 未读池补充消息 #11 · v1
+[unread] 7e70 · 12-26 23:49 · studio/ep/demo-31s · digest-pool · main→studio-dev · task · 未读池补充消息 #10 · v1
+[unread] 39e9 · 12-26 23:49 · studio/ep/demo-31s · digest-pool · main→studio-dev · task · 未读池补充消息 #9 · v1
+unread 14, related 18, shown 4; more: digest --agent studio-dev --all --limit 18
 ```
 
-> 【效率陷阱实测】页脚叫你去跑 digest --all，但 --all 的语义是「把已读的也放进候选池」，默认条数上限仍是 4！结果列表只变了顺序/混入已读，条数还是 4 条，末尾依然印着同一句 more: digest --all。想真正展开更多未读必须用 --limit N（见下一步）。
+> 【修复后验证】--all 保持原语义（把已读也纳入候选池），但页脚在 --all 模式下现在会保留 --all 并追加有效的 --limit 20 提示，不再误导你反复跑同一个不带 limit 的 --all。
 
 **输入**
 
@@ -1236,30 +1236,30 @@ unread 14, related 18, shown 4; more: digest --all
 node bin/bridge.mjs digest --agent studio-dev --limit 20 --dir <demo>
 ```
 
-**输出**（退出码 0 · 1842 字符 · 约 565 token）
+**输出**（退出码 0 · 1822 字符 · 约 560 token）
 
 ```text
-[unread] 9e09 · 12-26 23:44 · studio/ep/demo-31s · digest-pool · main→studio-dev · task · 未读池补充消息 #12 · v1
-[unread] f991 · 12-26 23:44 · studio/ep/demo-31s · digest-pool · main→studio-dev · task · 未读池补充消息 #11 · v1
-[unread] e877 · 12-26 23:44 · studio/ep/demo-31s · digest-pool · main→studio-dev · task · 未读池补充消息 #10 · v1
-[unread] 6d74 · 12-26 23:44 · studio/ep/demo-31s · digest-pool · main→studio-dev · task · 未读池补充消息 #9 · v1
-[unread] 0441 · 12-26 23:44 · studio/ep/demo-31s · digest-pool · main→studio-dev · task · 未读池补充消息 #8 · v1
-[unread] 758e · 12-26 23:44 · studio/ep/demo-31s · digest-pool · main→studio-dev · task · 未读池补充消息 #7 · v1
-[unread] e4ba · 12-26 23:44 · studio/ep/demo-31s · digest-pool · main→studio-dev · task · 未读池补充消息 #6 · v1
-[unread] 57ad · 12-26 23:44 · studio/ep/demo-31s · digest-pool · main→studio-dev · task · 未读池补充消息 #5 · v1
-[unread] 3382 · 12-26 23:44 · studio/ep/demo-31s · digest-pool · main→studio-dev · task · 未读池补充消息 #4 · v1
-[unread] 7be6 · 12-26 23:44 · studio/ep/demo-31s · digest-pool · main→studio-dev · task · 未读池补充消息 #3 · v1
-[unread] 51b2 · 12-26 23:44 · studio/ep/demo-31s · digest-pool · main→studio-dev · task · 未读池补充消息 #2 · v1
-[unread] b51b · 12-26 23:44 · studio/ep/demo-31s · digest-pool · main→studio-dev · task · 未读池补充消息 #1 · v1
-[unread] c111 · 12-26 23:44 · studio/ep/demo-31s · p0-env · main→studio-dev · task · 大正文JSON回执对照 · v2
-[unread] 3347 · 12-26 23:44 · studio/ep/demo-31s · p0-env · main→studio-dev · task · 大正文纯文本回执对照 · v1
-[read] eb5b · 12-26 23:44 · studio/ep/demo-31s · p0-env · studio-dev→main · report · 渲染参数备忘（补充） · v5
-[read] 4202 · 12-26 23:44 · studio/ep/demo-31s · p0-env · studio-dev→HUMAN · decision_request · 要不要 4K 母版 · v1
-[read] 8b42 · 12-26 23:44 · studio/ep/demo-31s · p0-env · studio-dev→main · report · 记录：一条合规的写入 · v1
-unread 14, related 17, shown 17; more: digest --all
+[unread] fb5d · 12-26 23:49 · studio/ep/demo-31s · digest-pool · main→studio-dev · task · 未读池补充消息 #12 · v1
+[unread] 41e9 · 12-26 23:49 · studio/ep/demo-31s · digest-pool · main→studio-dev · task · 未读池补充消息 #11 · v1
+[unread] 7e70 · 12-26 23:49 · studio/ep/demo-31s · digest-pool · main→studio-dev · task · 未读池补充消息 #10 · v1
+[unread] 39e9 · 12-26 23:49 · studio/ep/demo-31s · digest-pool · main→studio-dev · task · 未读池补充消息 #9 · v1
+[unread] 6984 · 12-26 23:49 · studio/ep/demo-31s · digest-pool · main→studio-dev · task · 未读池补充消息 #8 · v1
+[unread] 5a43 · 12-26 23:49 · studio/ep/demo-31s · digest-pool · main→studio-dev · task · 未读池补充消息 #7 · v1
+[unread] b078 · 12-26 23:49 · studio/ep/demo-31s · digest-pool · main→studio-dev · task · 未读池补充消息 #6 · v1
+[unread] 9d2d · 12-26 23:49 · studio/ep/demo-31s · digest-pool · main→studio-dev · task · 未读池补充消息 #5 · v1
+[unread] 03aa · 12-26 23:49 · studio/ep/demo-31s · digest-pool · main→studio-dev · task · 未读池补充消息 #4 · v1
+[unread] c612 · 12-26 23:49 · studio/ep/demo-31s · digest-pool · main→studio-dev · task · 未读池补充消息 #3 · v1
+[unread] 8c13 · 12-26 23:49 · studio/ep/demo-31s · digest-pool · main→studio-dev · task · 未读池补充消息 #2 · v1
+[unread] 8e92 · 12-26 23:49 · studio/ep/demo-31s · digest-pool · main→studio-dev · task · 未读池补充消息 #1 · v1
+[unread] 40d6 · 12-26 23:49 · studio/ep/demo-31s · p0-env · main→studio-dev · task · 大正文JSON回执对照 · v2
+[unread] 996e · 12-26 23:49 · studio/ep/demo-31s · p0-env · main→studio-dev · task · 大正文纯文本回执对照 · v1
+[read] f7ca · 12-26 23:49 · studio/ep/demo-31s · p0-env · studio-dev→main · report · 渲染参数备忘（补充） · v5
+[read] 1d65 · 12-26 23:49 · studio/ep/demo-31s · p0-env · studio-dev→HUMAN · decision_request · 要不要 4K 母版 · v1
+[read] 4988 · 12-26 23:49 · studio/ep/demo-31s · p0-env · studio-dev→main · report · 记录：一条合规的写入 · v1
+unread 14, related 17, shown 17
 ```
 
-> 真正展开未读的正解是 --limit N（例如 --limit 20）：一次把未读列全，避免 Agent 被 more: digest --all 误导反复重跑 digest。
+> 真正展开未读的正解是 --limit N（例如 --limit 20）：一次把未读列全，此时已全部显示，页脚也不再印多余的 more: 后缀（省 token）。
 
 ## 17. MCP 工具定义与 Hook 未读提醒的上下文开销（脚本实采）
 
@@ -1289,17 +1289,17 @@ tools/list JSON-RPC 响应单行实测长度：7427 字符，共 19 个工具
 UserPromptSubmit Hook（绑定 main 的会话，仅注入的 additionalContext 正文）
 ```
 
-**输出**（退出码 0 · 363 字符 · 约 132 token）
+**输出**（退出码 0 · 315 字符 · 约 120 token）
 
 ```text
 【bridge 未读·main】3 封（渐进查看：先摘要，按需 show 展开）：
-- c-1798299880739-eb5b v5 [report] studio-dev: 渲染参数备忘（补充）
-- c-1798299880320-d0b7 v1 [question] studio-review: perm request: 78e6 revise
-- c-1798299881743-8b42 v1 [report] studio-dev: 记录：一条合规的写入
+- f7ca v5 [report] studio-dev: 渲染参数备忘（补充）
+- 5f5c v1 [question] studio-review: perm request: a95e revise
+- 4988 v1 [report] studio-dev: 记录：一条合规的写入
 读：node "h:\agent-bridge\bin\bridge.mjs" show <conv或短id> --full；处理完 ack --agent main --conv <conv> --ver <版本>；回信规范见 bridge spec。
 ```
 
-> 实测：当前未读较多时，每次用户发话都会注入这段未读摘要（本条含全部未读标题行？注意 Hook 内部最多列 5 条，正文 363 字符 / 约 132 token；外层 JSON 包装另需少量 token）。注意列表里打印的是 21 位完整 conv id，若改用 bridge 已支持的 4 位短码可再省约 1/4 行宽 token。只对待命绑定会话注入，未绑定会话不输出（0 token）。
+> 实测：当前未读较多时，每次用户发话都会注入这段未读摘要（本条含全部未读标题行？注意 Hook 内部最多列 5 条，正文 315 字符 / 约 120 token；外层 JSON 包装另需少量 token）。列表已改用 4 位短码（bridge 原生支持短码解析），比原先 21 位完整 id 每行省约 17 字符。只对待命绑定会话注入，未绑定会话不输出（0 token）。
 
 ---
 

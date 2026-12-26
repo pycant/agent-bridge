@@ -363,7 +363,8 @@ test('UserPromptSubmit Hook：用户手动发话时附带剩余未读摘要；Ru
   });
   const parsed = JSON.parse(outHuman);
   assert.ok(parsed.hookSpecificOutput && parsed.hookSpecificOutput.hookEventName === 'UserPromptSubmit');
-  assert.ok(parsed.hookSpecificOutput.additionalContext.includes(mail.conv), '附加上下文应包含未读邮件 conv');
+  assert.ok(parsed.hookSpecificOutput.additionalContext.includes(mail.conv.slice(-4)), '附加上下文应包含未读邮件短码 conv');
+  assert.ok(!parsed.hookSpecificOutput.additionalContext.includes(mail.conv), 'Hook 摘要应使用短码而非 21 位完整 conv 以节省 token');
 
   const outRunner = runHookSubprocess({
     dataDir, stateDir,

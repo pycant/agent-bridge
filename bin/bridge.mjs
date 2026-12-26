@@ -2055,7 +2055,13 @@ function runDigest(dir, options) {
       const lines = [];
       if (d.items.length) {
         lines.push(...d.items.map(formatBriefLine));
-        lines.push(`unread ${d.totalUnread}, related ${d.total}, shown ${d.shown}; more: digest --all`);
+        if (d.total > d.shown) {
+          const nextLim = Math.min(d.total, Math.max(20, d.shown * 2));
+          const allPrefix = options.all ? '--all ' : '';
+          lines.push(`unread ${d.totalUnread}, related ${d.total}, shown ${d.shown}; more: digest --agent ${d.agent} ${allPrefix}--limit ${nextLim}`);
+        } else {
+          lines.push(`unread ${d.totalUnread}, related ${d.total}, shown ${d.shown}`);
+        }
       } else {
         lines.push(cands.length
           ? 'digest empty'
@@ -2523,6 +2529,11 @@ function mcpActor(args, fixedAgent) {
   return mcpFixed(args?.actor || args?.as || args?.agent || args?.from || undefined, fixedAgent, 'actor');
 }
 
+/** Slim write ack for MCP results: never echo the full body back into model context. */
+function mcpSlimWrite(ev) {
+  return { conv: ev.conv, ver: ev.ver, subject: ev.subject, from: ev.from, to: ev.to };
+}
+
 function callMcpTool(dir, name, rawArgs, fixedAgent) {
   const a = rawArgs || {};
   switch (name) {
@@ -2544,17 +2555,17 @@ function callMcpTool(dir, name, rawArgs, fixedAgent) {
       return coreShow(dir, { conv: a.conv, ver: a.ver, mode });
     }
     case 'bridge_create':
-      return coreCreate(dir, {
+      return mcpSlimWrite(coreCreate(dir, {
         from: mcpActor(a, fixedAgent), to: Array.isArray(a.to) ? a.to : (a.to ? splitCsv(a.to) : []),
         toDesc: a.toDesc, kind: a.kind, subject: a.subject, body: a.body,
         project: a.project, branch: a.branch, task: a.task, replyTo: a.replyTo, priority: a.priority
-      });
+      }));
     case 'bridge_revise': {
       const patch = {};
       for (const k of ['subject', 'body', 'project', 'branch', 'task', 'to', 'toDesc', 'kind', 'priority']) {
         if (a[k] !== undefined) patch[k] = a[k];
       }
-      return coreRevise(dir, { actor: mcpActor(a, fixedAgent), conv: a.conv, baseVer: a.baseVer, patch, reason: a.reason });
+      return mcpSlimWrite(coreRevise(dir, { actor: mcpActor(a, fixedAgent), conv: a.conv, baseVer: a.baseVer, patch, reason: a.reason }));
     }
     case 'bridge_ack':
       return coreAck(dir, { agent: mcpFixed(a.agent, fixedAgent, 'agent'), convInput: a.conv, ver: a.ver, all: Boolean(a.all) });
@@ -2567,7 +2578,7 @@ function callMcpTool(dir, name, rawArgs, fixedAgent) {
     case 'bridge_status':
       return coreStatus(dir);
     case 'bridge_escalate':
-      return coreCreate(dir, { from: mcpActor(a, fixedAgent), to: ['HUMAN'], kind: 'decision_request', subject: a.subject, body: a.body, project: a.project, branch: a.branch, task: a.task });
+      return mcpSlimWrite(coreCreate(dir, { from: mcpActor(a, fixedAgent), to: ['HUMAN'], kind: 'decision_request', subject: a.subject, body: a.body, project: a.project, branch: a.branch, task: a.task }));
     case 'bridge_request_perm':
       return coreRequestPerm(dir, { actor: mcpActor(a, fixedAgent), conv: a.conv, scope: a.scope, note: a.note });
     case 'bridge_grant':
@@ -2645,7 +2656,7 @@ async function runMcpServer(dir, options) {
           const args = params && params.arguments;
           try {
             const data = callMcpTool(dir, toolName, args, fixedAgent);
-            if (!isNotification) rpcResult(id, { content: [{ type: 'text', text: JSON.stringify(data, null, 2) }], isError: false });
+            if (!isNotification) rpcResult(id, { content: [{ type: 'text', text: JSON.stringify(data) }], isError: false });
           } catch (toolError) {
             const message = toolError instanceof Error ? toolError.message : String(toolError);
             if (!isNotification) rpcResult(id, { content: [{ type: 'text', text: message }], isError: true });

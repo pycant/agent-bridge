@@ -229,9 +229,9 @@ step(run(['search', '--as', 'studio-dev', '--text', '大正文', '--json']), {
 for (let i = 0; i < 12; i += 1) {
   run(['create', '--as', 'main', '--to', 'studio-dev', '--kind', 'task', '--project', 'studio', '--branch', 'ep/demo-31s', '--task', 'digest-pool', '--subject', `未读池补充消息 #${i + 1}`, '--body', '结论：用于测量未读超过 4 条时的页脚提示。']);
 }
-step(run(['digest', '--agent', 'studio-dev']), { comment: '未读超过 4 条时，默认只列 4 条，页脚印：more: digest --all（见最后一条页的输出末行）。' });
-step(run(['digest', '--agent', 'studio-dev', '--all']), { comment: '【效率陷阱实测】页脚叫你去跑 digest --all，但 --all 的语义是「把已读的也放进候选池」，默认条数上限仍是 4！结果列表只变了顺序/混入已读，条数还是 4 条，末尾依然印着同一句 more: digest --all。想真正展开更多未读必须用 --limit N（见下一步）。' });
-step(run(['digest', '--agent', 'studio-dev', '--limit', '20']), { comment: '真正展开未读的正解是 --limit N（例如 --limit 20）：一次把未读列全，避免 Agent 被 more: digest --all 误导反复重跑 digest。' });
+step(run(['digest', '--agent', 'studio-dev']), { comment: '未读超过 4 条时默认只列 4 条；页脚已改为给出真实有效的扩量命令 more: digest --agent ... --limit 20（修掉了原先只提示 --all 却仍只出 4 条的死循环误导）。' });
+step(run(['digest', '--agent', 'studio-dev', '--all']), { comment: '【修复后验证】--all 保持原语义（把已读也纳入候选池），但页脚在 --all 模式下现在会保留 --all 并追加有效的 --limit 20 提示，不再误导你反复跑同一个不带 limit 的 --all。' });
+step(run(['digest', '--agent', 'studio-dev', '--limit', '20']), { comment: '真正展开未读的正解是 --limit N（例如 --limit 20）：一次把未读列全，此时已全部显示，页脚也不再印多余的 more: 后缀（省 token）。' });
 
 // 17
 section('17. MCP 工具定义与 Hook 未读提醒的上下文开销（脚本实采）');
@@ -280,7 +280,7 @@ try {
   hookCtx = (hj.hookSpecificOutput && hj.hookSpecificOutput.additionalContext) || hookRaw;
 } catch { /* keep raw */ }
 measuredStep('UserPromptSubmit Hook（绑定 main 的会话，仅注入的 additionalContext 正文）', hookCtx, hookCtx.length, estTokens(hookCtx), {
-  comment: `实测：当前未读较多时，每次用户发话都会注入这段未读摘要（本条含全部未读标题行？注意 Hook 内部最多列 5 条，正文 ${hookCtx.length} 字符 / 约 ${estTokens(hookCtx)} token；外层 JSON 包装另需少量 token）。注意列表里打印的是 21 位完整 conv id，若改用 bridge 已支持的 4 位短码可再省约 1/4 行宽 token。只对待命绑定会话注入，未绑定会话不输出（0 token）。`,
+  comment: `实测：当前未读较多时，每次用户发话都会注入这段未读摘要（本条含全部未读标题行？注意 Hook 内部最多列 5 条，正文 ${hookCtx.length} 字符 / 约 ${estTokens(hookCtx)} token；外层 JSON 包装另需少量 token）。列表已改用 4 位短码（bridge 原生支持短码解析），比原先 21 位完整 id 每行省约 17 字符。只对待命绑定会话注入，未绑定会话不输出（0 token）。`,
   badgeLabel: 'Hook 每轮注入',
 });
 

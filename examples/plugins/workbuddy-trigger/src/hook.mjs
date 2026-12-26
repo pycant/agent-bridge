@@ -111,7 +111,7 @@ async function handle(input, opts) {
       return !inRun;
     });
     if (!unread.length) return '';
-    const lines = unread.slice(0, 5).map((u) => `- ${u.conv} v${u.ver} [${u.kind}] ${u.from}: ${u.subject}`);
+    const lines = unread.slice(0, 5).map((u) => `- ${u.conv.slice(-4)} v${u.ver} [${u.kind}] ${u.from}: ${u.subject}`);
     if (unread.length > 5) lines.push(`…另 ${unread.length - 5} 封未列出，用 bridge digest --agent ${agentForSession} 查看`);
     const text = [
       `【bridge 未读·${agentForSession}】${unread.length} 封（渐进查看：先摘要，按需 show 展开）：`,

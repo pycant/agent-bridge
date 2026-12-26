@@ -623,6 +623,8 @@ test('MCP: initialize, tools/list has 19 tools, create+digest+spec round-trip', 
   assert.equal(replies[2].result.isError, false);
   const created = JSON.parse(replies[2].result.content[0].text);
   assert.equal(created.ver, 2 - 1);
+  assert.ok(created.conv && !('body' in created), 'MCP create 回执应为瘦身摘要、不回显 body');
+  assert.ok(!replies[2].result.content[0].text.includes('\n'), 'MCP tools/call JSON 应为紧凑单行以省 token');
   const digest = JSON.parse(replies[3].result.content[0].text);
   assert.equal(digest.items.length, 1);
   assert.equal(digest.items[0].subject, 'mcp hi');
@@ -991,4 +993,25 @@ test('session-bound identity guard: BRIDGE_BOUND_AGENT rejects writes as another
   const okRead = spawnSync(process.execPath, [BIN, 'show', conv, '--full', '--dir', d], { encoding: 'utf8', env: { ...process.env, ...boundEnv } });
   assert.equal(okRead.status, 0, '只读命令不受绑定身份限制');
   assert.match(okRead.stdout, /-- (next \d+ chars:|end of text)/);
+});
+
+test('digest footer never points to bare `--all` for more rows; suggests a --limit command that actually expands; omits more when all shown', () => {
+  const d = fresh();
+  reg(d, 'workbuddy');
+  for (let i = 0; i < 10; i += 1) {
+    const r = cli(d, ['create', '--as', 'HUMAN', '--to', 'workbuddy', '--kind', 'task', '--project', 'studio', '--branch', 'main', '--task', 't', '--subject', `邮件 ${i}`, '--body', '结论：x']);
+    assert.equal(r.code, 0);
+  }
+  const runText = (args) => spawnSync(process.execPath, [BIN, ...args, '--dir', d], { encoding: 'utf8' }).stdout.trimEnd();
+  const page1 = runText(['digest', '--agent', 'workbuddy']);
+  assert.match(page1, /unread 10, related 10, shown 4/);
+  const m1 = page1.match(/more: digest --agent workbuddy --limit (\d+)/);
+  assert.ok(m1, `页脚应给出带 --limit 的续看命令，且不能误导去 --all: ${page1}`);
+
+  const page2 = runText(['digest', ...m1[0].slice('more: digest '.length).split(/\s+/)]);
+  assert.match(page2, /unread 10, related 10, shown 10/, '按页脚建议跑后应真的展开全部 10 封，且末尾不再印 more');
+
+  const allPage = runText(['digest', '--agent', 'workbuddy', '--all']);
+  assert.match(allPage, /more: digest --agent workbuddy --all --limit \d+/, '--all 模式下未列全时必须保留 --all 并给出有效 --limit');
+  assert.ok(!page2.includes('more:'), '已全部显示时不得再印 more');
 });

@@ -4,7 +4,7 @@
   <a href="https://github.com/pycant/agent-bridge/releases"><img alt="release" src="https://img.shields.io/github/v/release/pycant/agent-bridge?label=release"></a>
   <img alt="license" src="https://img.shields.io/badge/license-MIT-blue">
   <img alt="node" src="https://img.shields.io/badge/node-%E2%89%A5%2020-339933">
-  <img alt="tests" src="https://img.shields.io/badge/tests-74%20backend%20%2F%20528%20frontend-brightgreen">
+  <img alt="tests" src="https://img.shields.io/badge/tests-75%20backend%20%2F%20528%20frontend-brightgreen">
 </p>
 
 **简体中文** | [English](README.en.md)
@@ -164,7 +164,7 @@ AGENTS.md         给 Agent 的硬规则
 ## 开发与测试
 
 ```bash
-# 后端核心（50 用例）
+# 后端核心（51 用例）
 npm test
 
 # workbuddy-trigger 自动触发插件（24 用例，含真实子进程崩溃恢复与误判回归）
