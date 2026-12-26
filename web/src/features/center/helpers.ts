@@ -181,6 +181,155 @@ export function isUnreadConversation(conv: Conversation): boolean {
 }
 
 /* ------------------------------------------------------------------ */
+/* Shared canvas scope (time range + project / branch / task + agent)  */
+/* ------------------------------------------------------------------ */
+
+export type TimeRangeKey = '24h' | '3d' | '7d' | '30d' | 'all';
+
+export const TIME_RANGE_KEYS: readonly TimeRangeKey[] = ['24h', '3d', '7d', '30d', 'all'];
+
+export const TIME_RANGE_MS: Record<Exclude<TimeRangeKey, 'all'>, number> = {
+  '24h': 24 * 3600_000,
+  '3d': 3 * 24 * 3600_000,
+  '7d': 7 * 24 * 3600_000,
+  '30d': 30 * 24 * 3600_000,
+};
+
+export interface CanvasScope {
+  /** rolling window relative to `nowMs`; `'all'` disables the time filter */
+  range: TimeRangeKey;
+  /** exact project name (`''` = all projects) */
+  project: string;
+  branch?: string;
+  task?: string;
+  /** only conversations involving this agent code (`''` = all agents) */
+  agent?: string;
+}
+
+export const DEFAULT_CANVAS_SCOPE: CanvasScope = { range: 'all', project: '' };
+
+export function normalizeTimeRange(v: unknown): TimeRangeKey {
+  const s = String(v ?? '');
+  return (TIME_RANGE_KEYS as readonly string[]).includes(s) ? (s as TimeRangeKey) : 'all';
+}
+
+export function normalizeCanvasScope(input: Partial<CanvasScope> = {}): CanvasScope {
+  const out: CanvasScope = {
+    range: normalizeTimeRange(input.range),
+    project: String(input.project ?? '').trim(),
+  };
+  if (input.branch) out.branch = String(input.branch);
+  if (input.task && out.branch) out.task = String(input.task);
+  if (input.agent) out.agent = String(input.agent).trim();
+  return out;
+}
+
+/** True when any scope filter differs from "everything". */
+export function isCanvasScopeActive(scope: CanvasScope): boolean {
+  return scope.range !== 'all' || Boolean(scope.project || scope.branch || scope.task || scope.agent);
+}
+
+/** Best timestamp of a conversation (latest of updatedAt / createdAt / version timestamps). */
+export function conversationTimestampMs(c: Conversation): number {
+  let best = 0;
+  const push = (s: string | undefined) => {
+    const ms = Date.parse(s ?? '');
+    if (Number.isFinite(ms) && ms > best) best = ms;
+  };
+  push(c.updatedAt);
+  push(c.createdAt);
+  for (const v of c.versions ?? []) push(v.ts);
+  return best;
+}
+
+export function conversationInvolvesAgent(c: Conversation, code: string): boolean {
+  if (!code) return true;
+  const to = c.to ?? [];
+  if (code === HUMAN) return c.from === HUMAN || to.includes(HUMAN) || to.includes(ALL);
+  return c.from === code || to.includes(code) || Boolean(c.toDesc && c.toDesc.includes(code));
+}
+
+/** Pure conversation filter for the shared time + project + agent scope. */
+export function filterConversationsByScope(
+  conversations: readonly Conversation[] | null | undefined,
+  scope: CanvasScope,
+  nowMs: number = Date.now(),
+): Conversation[] {
+  const norm = normalizeCanvasScope(scope);
+  const cutoff = norm.range === 'all' ? null : nowMs - TIME_RANGE_MS[norm.range];
+  const out: Conversation[] = [];
+  for (const c of conversations ?? []) {
+    if (norm.project && (c.project || '-') !== norm.project) continue;
+    if (norm.branch && (c.branch || '-') !== norm.branch) continue;
+    if (norm.task && (c.task || '-') !== norm.task) continue;
+    if (norm.agent && !conversationInvolvesAgent(c, norm.agent)) continue;
+    if (cutoff !== null && conversationTimestampMs(c) < cutoff) continue;
+    out.push(c);
+  }
+  return out;
+}
+
+/** Filtered snapshot view (same reference when scope is inactive or snapshot is null). */
+export function scopeSnapshot(
+  snapshot: Snapshot | null | undefined,
+  scope: CanvasScope,
+  nowMs: number = Date.now(),
+): Snapshot | null {
+  if (!snapshot) return null;
+  const norm = normalizeCanvasScope(scope);
+  if (!isCanvasScopeActive(norm)) return snapshot;
+  return { ...snapshot, conversations: filterConversationsByScope(snapshot.conversations, norm, nowMs) };
+}
+
+/** Distinct non-empty project names in non-deleted conversations (sorted A→Z). */
+export function listProjectNames(conversations: readonly Conversation[] | null | undefined): string[] {
+  const set = new Set<string>();
+  for (const c of conversations ?? []) {
+    if (c.status !== 'deleted' && c.project && c.project.trim()) set.add(c.project);
+  }
+  return Array.from(set).sort(cmpStr);
+}
+
+/** Encode a scope into the query tail used by `graph:<query>` / `timeline:<query>` tab keys. */
+export function encodeCanvasScope(scope: CanvasScope): string {
+  const norm = normalizeCanvasScope(scope);
+  const p = new URLSearchParams();
+  if (norm.range !== 'all') p.set('range', norm.range);
+  if (norm.project) p.set('project', norm.project);
+  if (norm.branch) p.set('branch', norm.branch);
+  if (norm.task) p.set('task', norm.task);
+  if (norm.agent) p.set('agent', norm.agent);
+  return p.toString();
+}
+
+export function parseCanvasScopeQuery(query: string): CanvasScope {
+  const clean = query.replace(/^\?/, '');
+  const p = new URLSearchParams(clean);
+  return normalizeCanvasScope({
+    range: normalizeTimeRange(p.get('range')),
+    project: p.get('project') ?? '',
+    branch: p.get('branch') ?? undefined,
+    task: p.get('task') ?? undefined,
+    agent: p.get('agent') ?? undefined,
+  });
+}
+
+/** Extract initial scope from a tab key (`graph` / `graph:<query>` / `timeline` / `timeline:<query>`). */
+export function scopeFromCanvasViewKey(viewKey: string, base: 'graph' | 'timeline'): CanvasScope {
+  const k = String(viewKey ?? '');
+  if (k === base) return { ...DEFAULT_CANVAS_SCOPE };
+  if (k.startsWith(`${base}:`)) return parseCanvasScopeQuery(k.slice(base.length + 1));
+  if (k.startsWith(`${base}?`)) return parseCanvasScopeQuery(k.slice(base.length + 1));
+  return { ...DEFAULT_CANVAS_SCOPE };
+}
+
+/** Concrete tab key for opening a Graph / Timeline tab with a given initial scope. */
+export function canvasViewKey(base: 'graph' | 'timeline', scope: Partial<CanvasScope> = {}): string {
+  const q = encodeCanvasScope({ ...DEFAULT_CANVAS_SCOPE, ...scope });
+  return q ? `${base}:${q}` : base;
+}
+
+/* ------------------------------------------------------------------ */
 /* Graph: data model                                                   */
 /* ------------------------------------------------------------------ */
 
@@ -392,11 +541,58 @@ export interface PositionedEdge {
   y1: number;
   x2: number;
   y2: number;
+  /** quadratic bezier control point (curved, never overlaps the reverse arc) */
+  qx: number;
+  qy: number;
+  /** SVG path data `M x1 y1 Q qx qy x2 y2` */
+  d: string;
   width: number;
   color: string;
   opacity: number;
   /** count bubble (only for the top weighted edges) */
   label: EdgeLabel | null;
+}
+
+/**
+ * Build a soft curved edge between two node circles:
+ * - endpoints trimmed to the circle rims (+gap);
+ * - quadratic control point offset along the left normal, so `A→B` and `B→A`
+ *   bow to opposite sides automatically and never overlap.
+ */
+export function buildCurvedEdgePath(
+  a: { x: number; y: number; radius: number },
+  b: { x: number; y: number; radius: number },
+  opts: { bend?: number; offset?: number } = {},
+): { x1: number; y1: number; x2: number; y2: number; qx: number; qy: number; d: string } {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const d = Math.max(0.01, Math.hypot(dx, dy));
+  const ux = dx / d;
+  const uy = dy / d;
+  const nx = -uy;
+  const ny = ux;
+  const off = opts.offset ?? 0;
+  const gap = 3;
+  const x1 = a.x + ux * (a.radius + gap) + nx * off;
+  const y1 = a.y + uy * (a.radius + gap) + ny * off;
+  const x2 = b.x - ux * (b.radius + gap) + nx * off;
+  const y2 = b.y - uy * (b.radius + gap) + ny * off;
+  const bend = opts.bend ?? Math.min(42, d * 0.13);
+  const mx = (x1 + x2) / 2;
+  const my = (y1 + y2) / 2;
+  const qx = round1(mx + nx * bend);
+  const qy = round1(my + ny * bend);
+  const rx1 = round1(x1);
+  const ry1 = round1(y1);
+  const rx2 = round1(x2);
+  const ry2 = round1(y2);
+  return { x1: rx1, y1: ry1, x2: rx2, y2: ry2, qx, qy, d: `M ${rx1} ${ry1} Q ${qx} ${qy} ${rx2} ${ry2}` };
+}
+
+/** Point on the quadratic curve at parameter t∈[0,1] (t=0.5 = visual midpoint). */
+export function pointOnQuadratic(x1: number, y1: number, qx: number, qy: number, x2: number, y2: number, t: number): { x: number; y: number } {
+  const u = 1 - t;
+  return { x: u * u * x1 + 2 * u * t * qx + t * t * x2, y: u * u * y1 + 2 * u * t * qy + t * t * y2 };
 }
 
 export interface GraphLayout {
@@ -451,7 +647,11 @@ export function layoutGraph(data: GraphData, opts: GraphLayoutOptions = {}): Gra
       p.y = cy + (p.y - cy) * 0.62;
     }
     const area = (region.right - region.left) * (region.bottom - region.top);
-    const k = 0.58 * Math.sqrt(area / n);
+    const regW0 = region.right - region.left;
+    const regH0 = region.bottom - region.top;
+    // generous natural distance so small/medium graphs spread across the canvas
+    // instead of clumping into a tiny central ball
+    const k = Math.min(Math.min(regW0, regH0) * 0.46, Math.max(150, Math.sqrt(area / Math.max(1, n)) * 1.18));
     const idxById = new Map(nodes.map((nd, i) => [nd.id, i]));
     const springs: { i: number; j: number; mult: number }[] = [];
     for (const e of edges) {
@@ -495,7 +695,7 @@ export function layoutGraph(data: GraphData, opts: GraphLayoutOptions = {}): Gra
         const dx = pos[s.i].x - pos[s.j].x;
         const dy = pos[s.i].y - pos[s.j].y;
         const d = Math.max(0.01, Math.hypot(dx, dy));
-        const f = ((d * d) / k) * s.mult * 0.55;
+        const f = ((d * d) / k) * s.mult * 0.36;
         const ux = dx / d;
         const uy = dy / d;
         disp[s.i].x -= ux * f;
@@ -575,9 +775,13 @@ export function layoutGraph(data: GraphData, opts: GraphLayoutOptions = {}): Gra
     x: round1(pos[i].x),
     y: round1(pos[i].y),
   }));
-  const byId = new Map(placed.map((nd) => [nd.id, nd]));
+  const out = recomputeGraphEdges(placed, edges);
+  return { nodes: placed, edges: out, width: W, height: H };
+}
 
-  // --- edges geometry -------------------------------------------------
+/** Curved edge geometry + weight strokes + count bubbles for a set of node positions. */
+export function recomputeGraphEdges(placed: PositionedNode[], edges: GraphEdge[]): PositionedEdge[] {
+  const byId = new Map(placed.map((nd) => [nd.id, nd]));
   const maxCount = Math.max(1, edges.reduce((m, e) => Math.max(m, e.count), 0));
   const edgeKeys = new Set(edges.map((e) => `${e.from}\u0000${e.to}`));
   const strongCount = edges.reduce((m, e) => (e.strong ? Math.max(m, e.count) : m), 0);
@@ -587,21 +791,9 @@ export function layoutGraph(data: GraphData, opts: GraphLayoutOptions = {}): Gra
     const a = byId.get(e.from);
     const b = byId.get(e.to);
     if (!a || !b) continue;
-    const dx = b.x - a.x;
-    const dy = b.y - a.y;
-    const d = Math.max(0.01, Math.hypot(dx, dy));
-    const ux = dx / d;
-    const uy = dy / d;
-    // perpendicular: flips with direction, so a reverse pair automatically lands on the other side
     const reverse = edgeKeys.has(`${e.to}\u0000${e.from}`);
-    const off = reverse ? 3.5 : 0;
-    const px = -uy * off;
-    const py = ux * off;
-    const gap = 2.5;
-    const x1 = a.x + ux * (a.radius + gap) + px;
-    const y1 = a.y + uy * (a.radius + gap) + py;
-    const x2 = b.x - ux * (b.radius + gap) + px;
-    const y2 = b.y - uy * (b.radius + gap) + py;
+    const bend = reverse ? Math.min(74, Math.hypot(b.x - a.x, b.y - a.y) * 0.24) : Math.min(42, Math.hypot(b.x - a.x, b.y - a.y) * 0.14);
+    const curve = buildCurvedEdgePath(a, b, { bend, offset: reverse ? 3.5 : 0 });
     const strong = e.strong;
     const reverseStrong = !strong && reverse && strongCount > 0 && edges.some(
       (o) => o.to === e.from && o.from === e.to && o.strong,
@@ -613,18 +805,14 @@ export function layoutGraph(data: GraphData, opts: GraphLayoutOptions = {}): Gra
       to: e.to,
       count: e.count,
       strong,
-      x1: round1(x1),
-      y1: round1(y1),
-      x2: round1(x2),
-      y2: round1(y2),
+      ...curve,
       width: round2(width),
       color: strong || reverseStrong ? 'var(--accent)' : 'var(--border2)',
-      opacity: strong ? 1 : reverseStrong ? 0.5 : 0.9,
+      opacity: strong ? 1 : reverseStrong ? 0.55 : 0.85,
       label: null,
     });
   }
 
-  // count bubbles for the heaviest edges (count >= 2, at most 8)
   const labelled = out
     .filter((e) => e.count >= 2)
     .sort((a, b) => b.count - a.count || cmpStr(a.id, b.id))
@@ -632,17 +820,50 @@ export function layoutGraph(data: GraphData, opts: GraphLayoutOptions = {}): Gra
   for (const e of labelled) {
     const mx = (e.x1 + e.x2) / 2;
     const my = (e.y1 + e.y2) / 2;
-    const ex = e.x2 - e.x1;
-    const ey = e.y2 - e.y1;
-    const len = Math.max(0.01, Math.hypot(ex, ey));
+    const vx = e.qx - mx;
+    const vy = e.qy - my;
+    const vl = Math.max(0.01, Math.hypot(vx, vy));
+    const mid = pointOnQuadratic(e.x1, e.y1, e.qx, e.qy, e.x2, e.y2, 0.5);
     e.label = {
-      x: round1(mx + (-ey / len) * 10),
-      y: round1(my + (ex / len) * 10 + 3),
+      x: round1(mid.x + (vx / vl) * 13),
+      y: round1(mid.y + (vy / vl) * 13 + 3.5),
       text: String(e.count),
     };
   }
 
-  return { nodes: placed, edges: out, width: W, height: H };
+  return out;
+}
+
+/**
+ * Ego-network subgraph around `agentCode` (the agent itself + every direct
+ * counterparty, keeping only edges between them). Empty / unknown agent → unchanged.
+ */
+export function egoGraphData(data: GraphData, agentCode: string | undefined): GraphData {
+  const code = String(agentCode ?? '').trim();
+  if (!code) return data;
+  const keep = new Set<string>([code]);
+  const edges = data.edges.filter((e) => {
+    if (e.from === code) { keep.add(e.to); return true; }
+    if (e.to === code) { keep.add(e.from); return true; }
+    return false;
+  });
+  // also keep edges among direct neighbours so small clusters stay coherent
+  const innerEdges = data.edges.filter((e) => keep.has(e.from) && keep.has(e.to));
+  const innerIds = new Set(innerEdges.map((e) => e.id));
+  for (const e of edges) if (!innerIds.has(e.id)) innerEdges.push(e);
+  const nodes = data.nodes.filter((n) => keep.has(n.id));
+  if (!nodes.some((n) => n.id === code)) return { nodes: data.nodes.filter((n) => n.id === HUMAN || n.total > 0), edges: [], maxEdge: 0, maxTotal: data.maxTotal, conversations: 0, skipped: data.conversations + data.skipped };
+  const maxEdge = innerEdges.reduce((m, e) => Math.max(m, e.count), 0);
+  const maxTotal = nodes.reduce((m, n) => Math.max(m, n.total), 0);
+  const relabelled = innerEdges.map((e) => ({ ...e, strong: maxEdge > 0 && e.count === maxEdge }));
+  return {
+    nodes: nodes.map((n) => ({ ...n, radius: maxTotal > 0 ? round1(22 + 16 * (n.total / maxTotal)) : 22 })),
+    edges: relabelled,
+    maxEdge,
+    maxTotal,
+    conversations: data.conversations,
+    skipped: data.skipped,
+  };
 }
 
 /**
@@ -767,6 +988,17 @@ export interface TimelineTick {
   label: string;
 }
 
+export type TimelineSpacing = 'time' | 'even';
+
+export interface BuildTimelineOptions {
+  /**
+   * `time` (default): linear by real timestamp (bursts may stack).
+   * `even`: by global chronological order at equal intervals across the plot
+   * width — dense bursts spread out in sequence order instead of piling into one column.
+   */
+  spacing?: TimelineSpacing;
+}
+
 export interface TimelineData {
   lanes: TimelineLane[];
   events: TimelineEvent[];
@@ -776,6 +1008,10 @@ export interface TimelineData {
   empty: boolean;
   rowHeight: number;
   bounds: { left: number; right: number; top: number; bottom: number };
+  /** spacing mode actually used */
+  spacing: TimelineSpacing;
+  /** rightmost x of lane lines / content (>= bounds.right when `even` overflows 760) */
+  contentRight: number;
 }
 
 /** `HH:mm` local clock; `withDate` prepends `MM-DD `. */
@@ -810,7 +1046,11 @@ export function timelineLinkPath(x1: number, y1: number, x2: number, y2: number)
  * - labels are placed above points, greedily skipping ones that would overlap on the same row;
  * - replyTo conversations draw a cubic link from their first event to the target's latest event.
  */
-export function buildTimelineData(snapshot: Snapshot | null | undefined): TimelineData {
+export function buildTimelineData(
+  snapshot: Snapshot | null | undefined,
+  opts: BuildTimelineOptions = {},
+): TimelineData {
+  const spacing: TimelineSpacing = opts.spacing === 'even' ? 'even' : 'time';
   const left = TL_LEFT;
   const right = TL_RIGHT;
   const top = TL_TOP;
@@ -818,6 +1058,7 @@ export function buildTimelineData(snapshot: Snapshot | null | undefined): Timeli
   const bounds = { left, right, top, bottom };
   const empty = (): TimelineData => ({
     lanes: [], events: [], links: [], ticks: [], range: { minMs: 0, maxMs: 0 }, empty: true, rowHeight: 0, bounds,
+    spacing, contentRight: right,
   });
   const agents = snapshot?.agents ?? [];
   const convs = snapshot?.conversations ?? [];
@@ -864,6 +1105,7 @@ export function buildTimelineData(snapshot: Snapshot | null | undefined): Timeli
   const xOf = (ms: number): number => (
     span > 0 ? left + TL_X_PAD + ((ms - minMs) / span) * (right - left - 2 * TL_X_PAD) : (left + right) / 2
   );
+  let contentRight = right;
 
   // --- lanes -------------------------------------------------------------
   const agentByCode = new Map(agents.map((a) => [a.code, a]));
@@ -915,6 +1157,19 @@ export function buildTimelineData(snapshot: Snapshot | null | undefined): Timeli
     const list = byLane.get(ev.laneId) ?? [];
     list.push(ev);
     byLane.set(ev.laneId, list);
+  }
+  const seqSorted: TimelineEvent[] = [];
+  if (spacing === 'even') {
+    seqSorted.push(...events);
+    seqSorted.sort((a, b) => a.tsMs - b.tsMs || a.ver - b.ver || cmpStr(a.id, b.id));
+    // distribute evenly across the visible plot width: every event is on screen at
+    // once; wheel zoom / Shift+wheel X-stretch pulls dense stretches further apart.
+    const n = seqSorted.length;
+    const spanX = right - left - 2 * TL_X_PAD;
+    seqSorted.forEach((ev, i) => {
+      ev.x = round1(n > 1 ? left + TL_X_PAD + (i * spanX) / (n - 1) : (left + right) / 2);
+    });
+    contentRight = right;
   }
   for (const list of byLane.values()) {
     list.sort((a, b) => a.tsMs - b.tsMs || a.ver - b.ver || cmpStr(a.conv, b.conv));
@@ -1001,7 +1256,17 @@ export function buildTimelineData(snapshot: Snapshot | null | undefined): Timeli
   // --- ticks -------------------------------------------------------------
   const ticks: TimelineTick[] = [];
   const withDate = new Date(minMs).toDateString() !== new Date(maxMs).toDateString();
-  if (span <= 0) {
+  if (spacing === 'even' && seqSorted.length > 0) {
+    const seenMs = new Set<string>();
+    for (let k = 0; k < TL_TICK_COUNT; k += 1) {
+      const idx = Math.round((k * (seqSorted.length - 1)) / (TL_TICK_COUNT - 1));
+      const ev = seqSorted[idx];
+      const key = `${idx}`;
+      if (seenMs.has(key)) continue;
+      seenMs.add(key);
+      ticks.push({ x: round1(ev.x), ms: ev.tsMs, label: formatClock(ev.tsMs, withDate) });
+    }
+  } else if (span <= 0) {
     ticks.push({ x: round1(xOf(minMs)), ms: minMs, label: formatClock(minMs, withDate) });
   } else {
     for (let i = 0; i < TL_TICK_COUNT; i += 1) {
@@ -1049,6 +1314,8 @@ export function buildTimelineData(snapshot: Snapshot | null | undefined): Timeli
     empty: false,
     rowHeight: round2(rowHeight),
     bounds,
+    spacing,
+    contentRight,
   };
 }
 

@@ -288,6 +288,13 @@
 .center-view .gnode .svg-init {
   pointer-events: none;
   user-select: none;
+  paint-order: stroke;
+  stroke: var(--bg);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+}
+.center-view .gnode .svg-init {
+  stroke-width: 0;
 }
 .center-view .gnode:focus-visible circle:first-of-type {
   stroke-width: 3;
@@ -387,6 +394,116 @@
     display: none;
   }
 }
+
+/* ---------------------------------------------------------------------
+   Graph / Timeline: scope filters, pan/zoom chrome, curved lively graph
+   --------------------------------------------------------------------- */
+.canvas-filters {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  padding: 0 20px 8px;
+  font-size: 11.5px;
+  border-bottom: 1px solid var(--border);
+}
+.canvas-filters .cf-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.canvas-filters .cf-label {
+  color: var(--muted);
+  font-size: 11px;
+}
+.canvas-filters .cf-select {
+  height: 26px;
+  font-size: 11.5px;
+  padding: 0 6px;
+  max-width: 180px;
+}
+.cf-agent-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 6px 2px 9px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+.cf-chip-x {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 1;
+  padding: 0 2px;
+}
+.cf-count { color: var(--muted); font-size: 11px; }
+.cf-count.active { color: var(--accent); }
+.canvas-filters .cf-reset { height: 24px; font-size: 11px; padding: 0 8px; }
+
+.zoom-tools {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  overflow: hidden;
+  background: var(--bg);
+}
+.center-view .view-tools .zoom-tools .zoom-btn {
+  border: 0;
+  border-radius: 0;
+  min-width: 24px;
+  padding: 0 5px;
+  font-family: var(--font-mono);
+}
+.zoom-pct {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--muted);
+  min-width: 40px;
+  text-align: center;
+}
+
+.center-view.canvas-view .panzoom-svg {
+  cursor: grab;
+  outline: none;
+  touch-action: none;
+}
+.center-view.canvas-view .panzoom-svg.panning {
+  cursor: grabbing;
+  user-select: none;
+}
+
+.graph-canvas-wrap { position: relative; }
+.canvas-sel-bar {
+  position: absolute;
+  top: 8px;
+  left: 22px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 11px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12);
+}
+.canvas-sel-bar .csb-name { font-family: var(--font-mono); font-weight: 600; }
+.canvas-sel-bar .csb-meta { color: var(--muted); font-family: var(--font-mono); font-size: 10.5px; }
+.canvas-sel-bar .csb-btn { height: 22px; font-size: 11px; padding: 0 7px; }
+
+.center-view .gnode { cursor: grab; transition: transform .18s ease, opacity .16s ease; }
+.center-view .gnode.dragging { cursor: grabbing; transition: none; }
+.center-view .gnode:hover circle:first-of-type { stroke-width: 2.6; }
+.center-view [data-testid="graph-edges"] path { transition: opacity .15s ease, stroke-width .12s ease; }
 
 /* reduced motion for the skeleton shimmer (base.css only kills animations on html[data-reduce-motion]) */
 @media (prefers-reduced-motion: reduce) {

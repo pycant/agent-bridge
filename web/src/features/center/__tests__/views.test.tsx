@@ -333,7 +333,7 @@ describe('GraphView', () => {
     expect(need('graph-node-workbuddy').querySelector('title')!.textContent).toContain('14 sent · 3 received');
 
     // edges: 13 ordered pairs; the strongest (5) is accent with a count bubble
-    const lines = container!.querySelectorAll('[data-testid="graph-edges"] line');
+    const lines = container!.querySelectorAll('[data-testid="graph-edges"] path');
     expect(lines).toHaveLength(13);
     const strong = Array.from(lines).filter((l) => l.getAttribute('stroke') === 'var(--accent)' && Number(l.getAttribute('stroke-width')) > 4);
     expect(strong).toHaveLength(1);
@@ -401,12 +401,12 @@ describe('GraphView', () => {
 
   it('Unread only filters the counted conversations and highlights the button', async () => {
     await mount(<GraphView viewKey="graph" />);
-    expect(container!.querySelectorAll('[data-testid="graph-edges"] line')).toHaveLength(13);
+    expect(container!.querySelectorAll('[data-testid="graph-edges"] path')).toHaveLength(13);
 
     await click(need('graph-unread-toggle'));
     expect(need('graph-unread-toggle').getAttribute('aria-pressed')).toBe('true');
     expect(need('graph-unread-toggle').classList.contains('on')).toBe(true);
-    expect(container!.querySelectorAll('[data-testid="graph-edges"] line')).toHaveLength(10);
+    expect(container!.querySelectorAll('[data-testid="graph-edges"] path')).toHaveLength(10);
     // only unread conversations are counted → strongest edge drops from 5 to 3
     const bubbles = Array.from(container!.querySelectorAll('svg g[aria-hidden="true"] text')).map((t) => t.textContent);
     expect(bubbles).not.toContain('5');
@@ -414,7 +414,7 @@ describe('GraphView', () => {
 
     await click(need('graph-unread-toggle'));
     expect(need('graph-unread-toggle').getAttribute('aria-pressed')).toBe('false');
-    expect(container!.querySelectorAll('[data-testid="graph-edges"] line')).toHaveLength(13);
+    expect(container!.querySelectorAll('[data-testid="graph-edges"] path')).toHaveLength(13);
   });
 
   it('shows a waiting state before the snapshot arrives', async () => {

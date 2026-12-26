@@ -2,10 +2,10 @@
  * ProjectsPanel — project → branch → task tree derived from
  * `snapshot.conversations` (§7.1c).
  *
- * Clicking a row writes the shared filterStore (project / project+branch /
- * project+branch+task); "All projects" clears project/branch/task. The panel
- * stays open — the filter applies to the Inbox list. Project and agent filters
- * are mutually exclusive (see filterStore).
+ * Clicking a project / branch / task row writes the shared filterStore AND opens
+ * (or focuses) the matching `project:<scope>` detail tab; "All projects" only
+ * clears project/branch/task (so it stays a one-click filter reset). Project and
+ * agent filters are mutually exclusive (see filterStore).
  */
 
 import { useMemo, useState } from 'react';
@@ -13,6 +13,7 @@ import type { Conversation } from '../../api/types';
 import { actions, useAppStore } from '../../core/appStore';
 import { useLocale } from '../../i18n/i18n';
 import { buildProjectTree, scopeKey, type ProjectScope } from './inboxModel';
+import { projectViewKey } from '../sidebar-views/entityDetailModel';
 import { clearProjectFilter, setProjectFilter, useSidebarFilter } from './filterStore';
 import { ChevronIcon, ExpandIcon } from './icons';
 
@@ -21,7 +22,7 @@ function allConversations(convs: Conversation[] | undefined): Conversation[] {
 }
 
 export function ProjectsPanel() {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const { snapshot } = useAppStore();
   const filter = useSidebarFilter();
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
@@ -48,6 +49,7 @@ export function ProjectsPanel() {
       return;
     }
     setProjectFilter(scope.project, scope.branch ?? null, scope.task ?? null);
+    actions.openView(projectViewKey(scope));
   };
 
   return (
@@ -103,6 +105,7 @@ export function ProjectsPanel() {
                     data-testid={`pj-${p.project}`}
                     data-scope={pKey}
                     aria-pressed={pOn}
+                    title={locale.startsWith('zh') ? '点击：打开项目详情标签并过滤 Inbox（箭头只折叠分支）' : 'Click: open project detail tab and filter Inbox (chevron toggles branches)'}
                     onClick={() => choose({ project: p.project })}
                   >
                     <span

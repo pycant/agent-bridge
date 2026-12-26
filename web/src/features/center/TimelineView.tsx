@@ -1,20 +1,24 @@
 /**
- * TimelineView — swimlane timeline of version events (`timeline` tab).
+ * TimelineView — swimlane timeline of version events (`timeline` and `timeline:<query>` tabs).
  *
- * Lanes = actors appearing in version events (lead → builder → reviewer → other → HUMAN);
- * points = versions (solid = create, ring = revise, × = delete, ◎ = restore),
- * colored by conversation kind; replyTo conversations are linked with cubic curves.
- * Clicking a point opens its conversation via `actions.openMailBeside('timeline', conv)`.
- *
- * `Fit width` resets the viewBox zoom; `Latest` zooms onto (and selects) the newest event.
+ * - Spacing modes: `even` (default — points placed at equal intervals in global
+ *   chronological order so bursts never collapse into one column) or `time`
+ *   (linear real-time ratio). Toggle with the Spacing button.
+ * - Shared scope filter bar: rolling time window + project dropdown + optional agent chip.
+ * - Drawing-app navigation: wheel zoom (Shift+wheel = horizontal stretch), left-drag
+ *   on blank canvas to pan, zoom +/- buttons, `Fit width` resets, and `Latest`
+ *   zooms onto the newest event.
+ * - Clicking a point opens its conversation beside via `actions.openMailBeside`.
  */
 
 import { useMemo, useState, type KeyboardEvent } from 'react';
 import { actions, useAppStore } from '../../core/appStore';
 import type { ViewProps } from '../../core/registry';
 import { useLocale } from '../../i18n/i18n';
+import { ScopeFilterBar } from './ScopeFilterBar';
 import { centerText, type CenterTextKey } from './text';
 import {
+  DEFAULT_CANVAS_SCOPE,
   TL_BOTTOM,
   TL_HEIGHT,
   TL_LEFT,
@@ -24,9 +28,14 @@ import {
   buildTimelineData,
   formatClock,
   kindColor,
-  zoomViewBox,
+  listProjectNames,
+  scopeFromCanvasViewKey,
+  scopeSnapshot,
+  type CanvasScope,
   type TimelineEvent,
+  type TimelineSpacing,
 } from './helpers';
+import { useSvgPanZoom } from './useSvgPanZoom';
 
 const LATEST_ZOOM = 1.8;
 
@@ -42,15 +51,26 @@ function truncate(s: string, max: number): string {
   return s.length > max ? `${s.slice(0, max - 1)}…` : s;
 }
 
-export function TimelineView(_props: ViewProps) {
+export function TimelineView({ viewKey }: ViewProps) {
   const state = useAppStore();
   const snapshot = state.snapshot;
   const { locale } = useLocale();
 
-  const data = useMemo(() => buildTimelineData(snapshot), [snapshot]);
-  const [zoom, setZoom] = useState(1);
-  const [focus, setFocus] = useState({ x: TL_WIDTH / 2, y: TL_HEIGHT / 2 });
+  const initialScope = useMemo(() => scopeFromCanvasViewKey(viewKey, 'timeline'), [viewKey]);
+  const [scope, setScope] = useState<CanvasScope>(initialScope);
+  const [spacing, setSpacing] = useState<TimelineSpacing>('even');
   const [selected, setSelected] = useState<string | null>(null);
+
+  const pz = useSvgPanZoom({
+    baseWidth: TL_WIDTH,
+    baseHeight: TL_HEIGHT,
+    minZoom: 0.15,
+    maxZoom: 60,
+    horizontalWheel: true,
+  });
+
+  const filteredSnap = useMemo(() => scopeSnapshot(snapshot, scope), [snapshot, scope]);
+  const data = useMemo(() => buildTimelineData(filteredSnap, { spacing }), [filteredSnap, spacing]);
 
   const latest = useMemo(() => {
     let best: TimelineEvent | null = null;
@@ -66,11 +86,11 @@ export function TimelineView(_props: ViewProps) {
     return best;
   }, [data.events]);
 
-  const viewBox = useMemo(() => zoomViewBox(zoom, focus.x, focus.y), [zoom, focus]);
+  const viewBox = pz.viewBox;
 
   const onPoint = (ev: TimelineEvent) => {
     setSelected(ev.id);
-    actions.openMailBeside('timeline', ev.conv);
+    actions.openMailBeside(viewKey, ev.conv);
   };
   const onPointKey = (e: KeyboardEvent<SVGGElement>, ev: TimelineEvent) => {
     if (e.key === 'Enter' || e.key === ' ') {
@@ -79,18 +99,29 @@ export function TimelineView(_props: ViewProps) {
     }
   };
   const fitWidth = () => {
-    setZoom(1);
-    setFocus({ x: TL_WIDTH / 2, y: TL_HEIGHT / 2 });
+    pz.resetView();
   };
   const focusLatest = () => {
     if (!latest) return;
     setSelected(latest.id);
-    setZoom(LATEST_ZOOM);
-    setFocus({ x: latest.x, y: latest.y });
+    pz.focusOn(latest.x, latest.y, LATEST_ZOOM);
+  };
+  const updateScope = (patch: Partial<CanvasScope>) => {
+    setScope((prev) => {
+      const next: CanvasScope = { ...prev, ...patch };
+      if (!next.branch) delete next.branch;
+      if (!next.task || !next.branch) delete next.task;
+      if (patch.agent === undefined) delete next.agent;
+      return next;
+    });
   };
 
   const laneRole = (role: string, human: boolean): string =>
     human ? centerText(locale, 'timeline.roleHuman') : role;
+  const laneRight = Math.max(TL_RIGHT, data.contentRight);
+  const projects = useMemo(() => listProjectNames(snapshot?.conversations), [snapshot]);
+  const convTotal = snapshot?.conversations.length ?? 0;
+  const convShown = filteredSnap?.conversations.length ?? 0;
 
   return (
     <div className="center-view canvas-view timeline-view" data-testid="timeline-view">
@@ -103,9 +134,18 @@ export function TimelineView(_props: ViewProps) {
         <div className="view-tools">
           <button
             type="button"
-            className={`ghost${zoom === 1 ? ' on' : ''}`}
+            className={`ghost${spacing === 'even' ? ' on' : ''}`}
+            data-testid="timeline-spacing-toggle"
+            aria-pressed={spacing === 'even'}
+            onClick={() => setSpacing((s) => (s === 'even' ? 'time' : 'even'))}
+          >
+            {spacing === 'even' ? centerText(locale, 'timeline.spacingEven') : centerText(locale, 'timeline.spacingTime')}
+          </button>
+          <button
+            type="button"
+            className={`ghost${pz.isDefaultView ? ' on' : ''}`}
             data-testid="timeline-fit"
-            disabled={zoom === 1}
+            disabled={pz.isDefaultView}
             onClick={fitWidth}
           >
             {centerText(locale, 'timeline.fitWidth')}
@@ -119,8 +159,23 @@ export function TimelineView(_props: ViewProps) {
           >
             {centerText(locale, 'timeline.latest')}
           </button>
+          <div className="zoom-tools">
+            <button type="button" className="ghost zoom-btn" data-testid="timeline-zoom-out" aria-label={centerText(locale, 'filter.zoomOut')} onClick={() => pz.zoomBy(1 / 1.25)}>−</button>
+            <span className="zoom-pct" data-testid="timeline-zoom-pct">{Math.round(pz.zoom * 100)}%</span>
+            <button type="button" className="ghost zoom-btn" data-testid="timeline-zoom-in" aria-label={centerText(locale, 'filter.zoomIn')} onClick={() => pz.zoomBy(1.25)}>+</button>
+          </div>
         </div>
       </div>
+
+      <ScopeFilterBar
+        prefix="timeline"
+        scope={scope}
+        projects={projects}
+        totalCount={convTotal}
+        shownCount={convShown}
+        onChange={updateScope}
+        onReset={() => setScope({ ...DEFAULT_CANVAS_SCOPE })}
+      />
 
       {!snapshot ? (
         <div className="center-empty" data-testid="timeline-empty">
@@ -134,21 +189,27 @@ export function TimelineView(_props: ViewProps) {
       ) : (
         <div className="canvas" data-testid="timeline-canvas">
           <svg
+            ref={pz.svgRef}
             viewBox={viewBox}
             data-viewbox={viewBox}
             preserveAspectRatio="xMidYMid meet"
             role="img"
+            tabIndex={0}
+            className={`panzoom-svg${pz.panning ? ' panning' : ''}`}
             aria-label={centerText(locale, 'timeline.aria')}
+            onMouseDown={pz.onMouseDown}
           >
+            <rect x={-4000} y={-1000} width={12000} height={3000} fill="transparent" />
+
             {/* vertical time ticks */}
             <g stroke="var(--border)" strokeWidth="1" strokeDasharray="2 6" aria-hidden="true">
-              {data.ticks.map((tk) => (
-                <line key={`tick-${tk.ms}`} x1={tk.x} y1={TL_TICK_TOP} x2={tk.x} y2={TL_BOTTOM} />
+              {data.ticks.map((tk, i) => (
+                <line key={`tick-${tk.x}-${i}`} x1={tk.x} y1={TL_TICK_TOP} x2={tk.x} y2={TL_BOTTOM} />
               ))}
             </g>
             <g fontFamily="var(--font-mono)" fontSize="10" fill="var(--faint)" textAnchor="middle" aria-hidden="true">
-              {data.ticks.map((tk) => (
-                <text key={`tick-label-${tk.ms}`} x={tk.x} y={TL_TICK_TOP - 14}>
+              {data.ticks.map((tk, i) => (
+                <text key={`tick-label-${tk.x}-${i}`} x={tk.x} y={TL_TICK_TOP - 14}>
                   {tk.label}
                 </text>
               ))}
@@ -157,7 +218,7 @@ export function TimelineView(_props: ViewProps) {
             {/* lane lines */}
             <g stroke="var(--border)" strokeWidth="1.2" aria-hidden="true">
               {data.lanes.map((lane) => (
-                <line key={`lane-line-${lane.id}`} x1={TL_LEFT - 6} y1={lane.y} x2={TL_RIGHT} y2={lane.y} />
+                <line key={`lane-line-${lane.id}`} x1={TL_LEFT - 6} y1={lane.y} x2={laneRight} y2={lane.y} />
               ))}
             </g>
 
@@ -260,7 +321,7 @@ export function TimelineView(_props: ViewProps) {
             {centerText(locale, item.key)}
           </span>
         ))}
-        <span className="leg-note">{centerText(locale, 'timeline.shapes')}</span>
+        <span className="leg-note">{centerText(locale, 'timeline.shapes')} · {centerText(locale, 'timeline.hintPan')}</span>
       </div>
     </div>
   );

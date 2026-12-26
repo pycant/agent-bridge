@@ -8,19 +8,25 @@
  * table scrolls horizontally inside .table-scroll).
  */
 
-import { registerView, resolveView } from '../../core/registry';
+import { registerView, registerViewPattern, resolveView } from '../../core/registry';
 import { t } from '../../i18n/i18n';
+import { scopeLabel } from '../sidebar/inboxModel';
 import { AgentsView } from './AgentsView';
 import { CandidatesView } from './CandidatesView';
 import { PluginsView } from './PluginsView';
 import { ProjectsView } from './ProjectsView';
+import { AgentDetailView } from './AgentDetailView';
+import { ProjectDetailView } from './ProjectDetailView';
+import { agentCodeFromViewKey, projectScopeFromViewKey } from './entityDetailModel';
 import './sidebar-views.css';
 
 export { ProjectsView } from './ProjectsView';
 export { CandidatesView } from './CandidatesView';
 export { AgentsView } from './AgentsView';
 export { PluginsView } from './PluginsView';
+export { AgentDetailView, ProjectDetailView };
 export { openMailInView } from './nav';
+export * from './entityDetailModel';
 
 /**
  * Register `projects`, `candidates` and `agents` in the view registry.
@@ -47,6 +53,44 @@ export function registerSidebarViews(): void {
       });
     } catch {
       /* already registered — idempotent */
+    }
+  }
+
+  // Per-entity detail tabs opened by clicking sidebar rows (`agent:<code>`, `project:<scope>`).
+  if (!resolveView('agent:__probe__')) {
+    try {
+      registerViewPattern('agent:', (key) => {
+        const code = agentCodeFromViewKey(key);
+        if (!code) return null;
+        return {
+          key,
+          title: code,
+          icon: 'people',
+          render: AgentDetailView,
+          description: t('views.menu.agents.desc'),
+          kind: 'builtin',
+        };
+      });
+    } catch {
+      /* pattern already registered */
+    }
+  }
+  if (!resolveView('project:__probe__')) {
+    try {
+      registerViewPattern('project:', (key) => {
+        const scope = projectScopeFromViewKey(key);
+        if (!scope.project) return null;
+        return {
+          key,
+          title: scopeLabel(scope),
+          icon: 'folder',
+          render: ProjectDetailView,
+          description: t('views.menu.projects.desc'),
+          kind: 'builtin',
+        };
+      });
+    } catch {
+      /* pattern already registered */
     }
   }
 }

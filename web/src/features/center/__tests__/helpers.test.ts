@@ -18,9 +18,18 @@ import {
   TL_LEFT,
   TL_RIGHT,
   TL_TOP,
+  buildCurvedEdgePath,
   buildDiffView,
   buildGraphData,
   buildTimelineData,
+  canvasViewKey,
+  egoGraphData,
+  filterConversationsByScope,
+  listProjectNames,
+  parseCanvasScopeQuery,
+  recomputeGraphEdges,
+  scopeFromCanvasViewKey,
+  scopeSnapshot,
   formatClock,
   formatDiffValue,
   fromWindow,
@@ -966,5 +975,131 @@ describe('WindowTextState contract', () => {
     expect(merged.latestVer).toBe(4);
     expect(merged.end).toBe(101);
     expect(windowHasMore(merged)).toBe(false);
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/* Scope filtering (time range + project + agent) + view keys          */
+/* ------------------------------------------------------------------ */
+
+describe('canvas scope helpers', () => {
+  const nowMs = Date.parse('2026-12-22T12:00:00.000Z');
+  const convs = [
+    conv({ conv: 'old-studio', project: 'studio', from: 'main', to: ['dev'], createdAt: '2026-12-20T12:00:00.000Z', updatedAt: '2026-12-20T12:00:00.000Z', versions: [ver(1, 'create', 'main', '2026-12-20T12:00:00.000Z')] }),
+    conv({ conv: 'new-studio', project: 'studio', branch: 'b1', from: 'main', to: ['dev'], updatedAt: '2026-12-22T11:00:00.000Z' }),
+    conv({ conv: 'new-bridge', project: 'agent-bridge', from: 'dev', to: [HUMAN], updatedAt: '2026-12-22T11:30:00.000Z' }),
+  ];
+
+  it('filters by rolling time range, project and agent independently and combined', () => {
+    const day = filterConversationsByScope(convs, { range: '24h', project: '' }, nowMs);
+    expect(day.map((c) => c.conv)).toEqual(['new-studio', 'new-bridge']);
+
+    const proj = filterConversationsByScope(convs, { range: 'all', project: 'studio' }, nowMs);
+    expect(proj).toHaveLength(2);
+
+    const combo = filterConversationsByScope(convs, { range: '24h', project: 'studio' }, nowMs);
+    expect(combo.map((c) => c.conv)).toEqual(['new-studio']);
+
+    const agent = filterConversationsByScope(convs, { range: 'all', project: '', agent: 'main' }, nowMs);
+    expect(agent.map((c) => c.conv)).toEqual(['old-studio', 'new-studio']);
+
+    const human = filterConversationsByScope(convs, { range: 'all', project: '', agent: HUMAN }, nowMs);
+    expect(human.map((c) => c.conv)).toEqual(['new-bridge']);
+
+    expect(scopeSnapshot(null, { range: 'all', project: '' })).toBeNull();
+    const snapObj = snap([], convs);
+    expect(scopeSnapshot(snapObj, { range: 'all', project: '' }, nowMs)).toBe(snapObj);
+    expect(scopeSnapshot(snapObj, { range: '24h', project: '' }, nowMs)!.conversations).toHaveLength(2);
+    expect(listProjectNames(convs)).toEqual(['agent-bridge', 'studio']);
+  });
+
+  it('round-trips scope view keys (`graph:<query>`, `timeline:<query>`)', () => {
+    const scope = { range: '7d' as const, project: 'agent-bridge', agent: 'studio-dev' };
+    const key = canvasViewKey('graph', scope);
+    expect(key).toBe('graph:range=7d&project=agent-bridge&agent=studio-dev');
+    expect(scopeFromCanvasViewKey(key, 'graph')).toEqual(scope);
+    expect(canvasViewKey('timeline', { range: 'all', project: '' })).toBe('timeline');
+    expect(scopeFromCanvasViewKey('timeline', 'timeline')).toEqual({ range: 'all', project: '' });
+    expect(parseCanvasScopeQuery('?range=bogus&project=x').range).toBe('all');
+    expect(parseCanvasScopeQuery('range=3d').range).toBe('3d');
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/* Ego graph + curved edges                                            */
+/* ------------------------------------------------------------------ */
+
+describe('egoGraphData and curved geometry', () => {
+  const g = buildGraphData(MOCK_SNAPSHOT);
+
+  it('keeps the center agent and its 1-hop neighbours plus inner edges', () => {
+    const ego = egoGraphData(g, 'workbuddy');
+    const ids = new Set(ego.nodes.map((n) => n.id));
+    expect(ids.has('workbuddy')).toBe(true);
+    expect(ids.size).toBeLessThan(g.nodes.length);
+    expect(ego.edges.every((e) => ids.has(e.from) && ids.has(e.to))).toBe(true);
+    expect(ego.edges.some((e) => e.from === 'workbuddy' || e.to === 'workbuddy')).toBe(true);
+    expect(egoGraphData(g, '')).toBe(g);
+    expect(egoGraphData(g, 'no-such-agent').edges).toEqual([]);
+  });
+
+  it('curves A→B and B→A to opposite sides of the chord and trims endpoints', () => {
+    const a = { x: 100, y: 100, radius: 25 };
+    const b = { x: 300, y: 160, radius: 30 };
+    const f = buildCurvedEdgePath(a, b, { bend: 40 });
+    const r = buildCurvedEdgePath(b, a, { bend: 40 });
+    // cross product sign of chord vs (control - mid) flips between forward and reverse
+    // side relative to the fixed chord AB must flip between the two directions
+    const crossF = (b.x - a.x) * (f.qy - 130) - (b.y - a.y) * (f.qx - 200);
+    const crossR = (b.x - a.x) * (r.qy - 130) - (b.y - a.y) * (r.qx - 200);
+    expect(crossF * crossR).toBeLessThan(0);
+    expect(Math.hypot(f.x1 - a.x, f.y1 - a.y)).toBeGreaterThanOrEqual(a.radius);
+    expect(Math.hypot(f.x2 - b.x, f.y2 - b.y)).toBeGreaterThanOrEqual(b.radius);
+    expect(f.d.startsWith('M ')).toBe(true);
+    expect(f.d).toContain(' Q ');
+
+    const edges = recomputeGraphEdges(
+      layoutGraph(g, { mode: 'circle' }).nodes,
+      g.edges,
+    );
+    expect(edges).toHaveLength(g.edges.length);
+    expect(edges.every((e) => e.d.includes('Q'))).toBe(true);
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/* Timeline `even` spacing                                             */
+/* ------------------------------------------------------------------ */
+
+describe('buildTimelineData even spacing', () => {
+  it('spreads a dense burst evenly by chronological order instead of piling into rows', () => {
+    const agents = [agent('main', 'lead'), agent('dev', 'builder')];
+    const convs: Conversation[] = [];
+    // real-world shape: a 16-message burst inside 20s plus 4 follow-ups over the next hour
+    for (let i = 0; i < 20; i += 1) {
+      const offsetMs = i < 16 ? i * 1200 : 3600_000 + (i - 16) * 600_000;
+      const ts = new Date(Date.parse('2026-12-22T04:00:00.000Z') + offsetMs).toISOString();
+      convs.push(conv({ conv: `c-17970000000${String(i).padStart(2, '0')}-e${i}`, from: 'main', to: ['dev'], createdAt: ts, updatedAt: ts, versions: [ver(1, 'create', 'main', ts)] }));
+    }
+    const timeMode = buildTimelineData(snap(agents, convs), { spacing: 'time' });
+    const evenMode = buildTimelineData(snap(agents, convs), { spacing: 'even' });
+    const mainTime = timeMode.lanes.find((l) => l.id === 'main')!;
+    const mainEven = evenMode.lanes.find((l) => l.id === 'main')!;
+    expect(timeMode.spacing).toBe('time');
+    expect(evenMode.spacing).toBe('even');
+    expect(mainEven.depth).toBeLessThan(mainTime.depth);
+    expect(mainEven.depth).toBe(1);
+
+    // evenly spaced by sequence across the visible plot width (first at left+pad, last at right-pad)
+    const ordered = evenMode.events.slice().sort((a, b) => a.tsMs - b.tsMs);
+    expect(ordered[0].x).toBeCloseTo(TL_LEFT + 8, 1);
+    expect(ordered[ordered.length - 1].x).toBeCloseTo(TL_RIGHT - 8, 1);
+    const step0 = ordered[1].x - ordered[0].x;
+    for (let i = 1; i < ordered.length; i += 1) {
+      expect(ordered[i].x - ordered[i - 1].x).toBeCloseTo(step0, 0);
+    }
+    expect(evenMode.ticks).toHaveLength(6);
+    for (const tk of evenMode.ticks) expect(tk.label).toMatch(/^\d{2}:\d{2}$/);
+    expect(evenMode.contentRight).toBe(TL_RIGHT);
   });
 });

@@ -102,3 +102,61 @@ button.agv-row {
   .xv-col-main { flex-basis: 100%; }
   .xv-col-side { order: 2; }
 }
+
+/* ---------- Entity detail tabs (`agent:<code>` / `project:<scope>`) ---------- */
+.ed-body {
+  padding: 4px 20px 26px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-items: stretch;
+}
+.ed-body .kpis { margin-bottom: 0; }
+.ed-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+.ed-grid .xcard { min-width: 0; }
+.ego-mini-svg {
+  width: 100%;
+  height: auto;
+  max-height: 280px;
+  display: block;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.ego-node { cursor: pointer; }
+.ego-node:hover circle:first-child { stroke: var(--accent); }
+.peer-row-link { cursor: pointer; border-radius: 5px; }
+.peer-row-link:hover { background: var(--panel2); }
+.ed-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ed-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+  max-width: 100%;
+}
+.ed-chip:hover { border-color: var(--accent); }
+.ed-chip-label {
+  font-family: var(--font-mono);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 240px;
+}
+.ed-chip-count { font-family: var(--font-mono); font-size: 10.5px; color: var(--muted); }
+
+@container (max-width: 680px) {
+  .ed-grid { grid-template-columns: minmax(0, 1fr); }
+}

@@ -2,9 +2,9 @@
  * AgentsPanel — full roster (all snapshot agents incl. retired + virtual
  * HUMAN row) for the sidebar (§7.1b).
  *
- * Row click toggles the shared agent filter (Inbox list); the selected row is
- * accent-highlighted while `filter.agent === code`. Agent and project filters
- * are mutually exclusive (see filterStore).
+ * Row click toggles the shared agent filter (Inbox list) AND opens (or focuses)
+ * the agent's `agent:<code>` detail tab. Agent and project filters are mutually
+ * exclusive (see filterStore).
  */
 
 import { useMemo } from 'react';
@@ -31,6 +31,11 @@ export function AgentsPanel() {
   const filter = useSidebarFilter();
   const rows = useMemo(() => buildAgentRows(snapshot), [snapshot]);
   const groups = useMemo(() => groupAgentRowsByPlatform(rows), [rows]);
+
+  const activateAgent = (code: string) => {
+    setAgentFilter(code, true);
+    actions.openView(`agent:${encodeURIComponent(code)}`);
+  };
 
   return (
     <>
@@ -81,11 +86,12 @@ export function AgentsPanel() {
                     data-agent={row.code}
                     data-platform={row.platform}
                     data-testid={`ag-row-${row.code}`}
-                    onClick={() => setAgentFilter(row.code, true)}
+                    title={locale.startsWith('zh') ? '点击：打开该 Agent 详情标签并过滤 Inbox（再次点击取消过滤）' : 'Click: open agent detail tab and filter Inbox (click again to clear filter)'}
+                    onClick={() => activateAgent(row.code)}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
                         e.preventDefault();
-                        setAgentFilter(row.code, true);
+                        activateAgent(row.code);
                       }
                     }}
                   >
