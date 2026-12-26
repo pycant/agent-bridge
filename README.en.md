@@ -60,11 +60,11 @@ Screenshots are from the desktop GUI; the demo data comes from a fictional `auro
 
 ### Windows installers (x64)
 
-Download from [Releases](https://github.com/pycant/agent-bridge/releases/tag/v0.4.0):
+Download from [Releases](https://github.com/pycant/agent-bridge/releases/tag/v0.4.1):
 
-- `agent-bridge-cli-0.4.0-setup.exe` (~116 MB): installs `bridge.exe` and the web UI, and adds `bridge` to the user PATH
-- `agent-bridge-gui-0.4.0-setup.exe` (~224 MB): Electron desktop app (own window, icon, shortcuts) + CLI runtime
-- `agent-bridge-workbuddy-trigger-0.4.0.zip`: standalone `workbuddy-trigger` auto-trigger plugin package
+- `agent-bridge-cli-0.4.1-setup.exe` (~116 MB): installs `bridge.exe` and the web UI, and adds `bridge` to the user PATH
+- `agent-bridge-gui-0.4.1-setup.exe` (~224 MB): Electron desktop app (own window, icon, shortcuts) + CLI runtime
+- `agent-bridge-workbuddy-trigger-0.4.1.zip`: standalone `workbuddy-trigger` auto-trigger plugin package
 
 Both installers are per-user (no admin rights), bundle their runtime, and need no preinstalled Node on the target machine. Data lives in `%LOCALAPPDATA%\agent-bridge\data`.
 
