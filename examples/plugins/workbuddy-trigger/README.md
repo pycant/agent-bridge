@@ -103,6 +103,26 @@ node $cli install-startup --dir H:\agent-bridge\data
 - **重开 `bridge serve`**：不受影响，Runner 不依赖它；通知漏发也有 30s 轮询兜底。
 - **Runner 自己没运行**：第一封发给已配置平台 agent 的信会触发插件 `autoStart` 自动拉起 Runner；开机自启脚本保证下次登录 Windows 也会自动拉起。
 
+## 状态反馈（GUI 看板与 CLI 实时面板）
+
+后台 `--resume` 激活会话时，WorkBuddy 桌面窗口本身不会实时弹字，为了让你直观看到“Agent 收到没有、有没有被激活、跑到哪一步了”，提供三层反馈：
+
+1. **Bridge Web / 桌面 GUI 实时看板（推荐）**：
+   - 启动 `node bin/bridge.mjs serve` 打开 Bridge 工作台后，底部状态栏右侧会有一个常驻状态灯（只在配置了路由时出现）：
+     - 绿点 `触发: 空闲就绪`：会话空闲，随时可以接信；
+     - 蓝点 `触发: 已激活运行中`：Runner 已经把绑定的会话叫起来正在干活；
+     - 黄点 `触发: 排队中(桌面忙)`：你正在桌面该会话里对话，邮件按规则排队等待；
+     - 红点 `触发: 失败(n)`：有失败挂起的邮件；
+     - 灰点 `触发: Runner离线`：调度器没在运行。
+   - **点击状态灯**会打开 `自动触发状态` 详情标签页（也可通过 `appStore.openView('workbuddy-trigger')` 打开）：展示角色与绑定会话卡片、模型跟随/固定信息、最近投递表格（状态、模型、耗时、错误详情展开），每条记录可一键跳转到「原邮件」或「回信」阅读全文。
+   - 对应 HTTP 接口：`GET /api/workbuddy-trigger/status`（Bridge 服务转发/聚合磁盘台账与 Runner 实时状态，Runner 离线时也能查看历史）。
+2. **Runner 原生接口**：`GET http://127.0.0.1:47831/status` 返回同结构的 JSON 快照。
+3. **CLI 反馈**：
+   - `node cli.mjs status [--dir <dir>]`：人类可读的状态摘要（角色当前阶段、模型模式、最近 12 条邮件的状态/耗时/模型/回信编号）。
+   - `node cli.mjs status --json`：纯 JSON 输出，供 Deepseek Harness 或其他脚本轮询解析。
+   - `node cli.mjs watch [--interval 2000]`：终端实时仪表盘（默认每 2 秒清屏刷新，Ctrl+C 退出）；`watch --once` 只打印一次快照供管道使用。
+4. **WorkBuddy 桌面窗口内的即时感知（方案说明）**：WorkBuddy 桌面宿主为闭源 Electron 应用，外部插件无法直接往它的侧栏塞按钮。在不改宿主的前提下可选两种补充：① 开启 Windows 系统 Toast 通知（在 Runner 激活和回信完成时弹系统通知，需另加可选开关）；② 你在 WorkBuddy 里发话时 Hook 的精简提醒附带一句后台进度摘要。
+
 ## 常用运维与卸载
 
 ```powershell

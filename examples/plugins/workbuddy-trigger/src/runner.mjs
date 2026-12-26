@@ -5,6 +5,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
+import { buildTriggerStatus } from './status.mjs';
 import {
   DEFAULTS,
   RUNNER_PROMPT_TAG,
@@ -208,6 +209,17 @@ export class TriggerRunner {
           for (const it of Object.values(this.ledger.items)) counts[it.status] = (counts[it.status] || 0) + 1;
           res.writeHead(200, { 'content-type': 'application/json' });
           res.end(JSON.stringify({ ok: true, pid: process.pid, port: this.port, activeSessions: [...this.active.keys()], counts }));
+          return;
+        }
+        if (req.method === 'GET' && req.url === '/status') {
+          buildTriggerStatus(this.dataDir, { stateDir: this.stateDir, probeHealth: false }).then((st) => {
+            st.runner = { ...st.runner, online: true, pid: process.pid, port: this.port, activeSessions: [...this.active.keys()] };
+            for (const r of st.routes) {
+              if (r.enabled && this.active.has(r.sessionId)) { r.phase = 'running'; r.phaseLabel = '后台已激活·处理中'; }
+            }
+            res.writeHead(200, { 'content-type': 'application/json' });
+            res.end(JSON.stringify(st));
+          }).catch((e) => { res.writeHead(500, { 'content-type': 'application/json' }); res.end(JSON.stringify({ ok: false, error: e.message })); });
           return;
         }
         if (req.method === 'POST' && req.url === '/shutdown') {
@@ -523,6 +535,8 @@ export class TriggerRunner {
         return;
       }
       this.logger(`batch ${batchId} launching session=${sessionId} model=${modelUsed || '(cli-default)'}`);
+      for (const it of items) { it.model = modelUsed || null; it.updatedAt = now(); }
+      this.saveLedger();
       const timeoutMs = Number(cfg.taskTimeoutMs || DEFAULTS.taskTimeoutMs);
       const execRes = await new Promise((resolve) => {
         let child;

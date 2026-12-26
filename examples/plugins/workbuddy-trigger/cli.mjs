@@ -28,6 +28,7 @@ import {
   runnerAuthFilePath,
   inspectRunnerAuth,
 } from './src/paths.mjs';
+import { buildTriggerStatus, PHASE_LABELS, STATUS_LABELS } from './src/status.mjs';
 
 const HERE = import.meta.dirname;
 const RUNNER_MJS = path.join(HERE, 'src', 'runner.mjs');
@@ -149,23 +150,63 @@ function cmdRoutes(ctx) {
   }
 }
 
-async function cmdStatus(ctx) {
-  try {
-    const h = await pingRunner(ctx.port, '/health', 'GET');
-    console.log('Runner 在线:', JSON.stringify(h));
-  } catch {
-    console.log('Runner 未在运行（可在收到邮件时由插件自动拉起，或执行 start --detach）');
+export function formatTriggerStatusText(st) {
+  const lines = [];
+  lines.push(`Runner 状态: ${st.runner.online ? `在线 (pid=${st.runner.pid}, 端口=${st.runner.port}, 正在跑的会话=${st.runner.activeSessions.length})` : '未运行 / 离线'}`);
+  lines.push(`独立登录凭证: ${st.auth.ok ? '可用' : `不可用（${st.auth.reason || st.auth.code}）→ 请先运行 scripts/login-standalone.mjs`}`);
+  const c = st.counts || {};
+  lines.push(`投递计数: 排队中=${c.pending || 0} 处理中=${c.running || 0} 已回信=${c.done || 0} 失败=${c.failed || 0} 已跳过=${c.skipped || 0}`);
+  lines.push('');
+  lines.push('角色与会话状态（看会话是否被后台激活）：');
+  if (!st.routes.length) lines.push('  （尚未配置任何路由）');
+  for (const r of st.routes) {
+    const sidShort = r.sessionId ? r.sessionId.slice(0, 8) + '…' : '-';
+    lines.push(`  [${PHASE_LABELS[r.phase] || r.phaseLabel}] ${r.label} (${r.agent}) -> 会话 ${sidShort} | 模型: ${r.modelLabel} | 待处理=${r.pendingCount} 失败=${r.failedCount}`);
   }
-  const authSt = inspectRunnerAuth(runnerAuthFilePath(ctx.stateDir, loadConfig(ctx.stateDir)));
-  console.log('独立登录凭证:', authSt.ok ? `可用（${authSt.path}）` : `不可用（${authSt.reason}）→ 请先运行 scripts/login-standalone.mjs --dir "${ctx.dataDir}"`);
-  const ledger = readJsonSafe(path.join(ctx.stateDir, 'ledger.json'), { items: {} });
-  const items = Object.values(ledger.items || {});
-  const counts = {};
-  for (const it of items) counts[it.status] = (counts[it.status] || 0) + 1;
-  console.log('台账计数:', JSON.stringify(counts));
-  for (const it of items.filter((x) => !['done', 'skipped', 'superseded'].includes(x.status)).slice(-10)) {
-    console.log(`  [${it.status}] ${it.agent} conv=${it.conv} v${it.ver} from=${it.from} subject=${it.subject}${it.lastError ? ` err=${it.lastError}` : ''}`);
+  lines.push('');
+  lines.push('最近投递记录（最多 12 条）：');
+  const shown = st.items.slice(0, 12);
+  if (!shown.length) lines.push('  （暂无投递记录）');
+  for (const it of shown) {
+    const t = it.updatedAt ? new Date(it.updatedAt).toLocaleTimeString('zh-CN', { hour12: false }) : '-';
+    const dur = it.durationMs != null ? ` ${(it.durationMs / 1000).toFixed(1)}s` : '';
+    const extra = it.status === 'skipped' ? ` 原因=${it.skipReason || '-'}` : it.replyConv ? ` 回信=${it.replyConv.slice(-4)}` : '';
+    lines.push(`  [${STATUS_LABELS[it.status] || it.status}] ${t}${dur} ${it.agent} ${it.conv.slice(-4)} ${it.kind} "${it.subject}"${it.model ? ` 模型=${it.model}` : ''}${extra}`);
+    if (it.lastError) lines.push(`      错误: ${it.lastError.slice(0, 240)}`);
   }
+  lines.push(`（快照时间 ${new Date(st.generatedAt).toLocaleTimeString('zh-CN', { hour12: false })}）`);
+  return lines.join('\n');
+}
+
+async function cmdStatus(ctx, opt = {}) {
+  if (opt.json) {
+    const st = await buildTriggerStatus(ctx.dataDir);
+    console.log(JSON.stringify(st, null, 2));
+    return;
+  }
+  const st = await buildTriggerStatus(ctx.dataDir);
+  console.log(formatTriggerStatusText(st));
+}
+
+async function cmdWatch(opt, ctx) {
+  const intervalMs = Math.max(500, Number(opt.interval || opt['interval-ms'] || 2000) || 2000);
+  let stopped = false;
+  const render = async () => {
+    try {
+      const st = await buildTriggerStatus(ctx.dataDir);
+      const body = formatTriggerStatusText(st);
+      if (opt.once || !process.stdout.isTTY) console.log(body);
+      else process.stdout.write(`\x1b[2J\x1b[H${body}\n（每 ${(intervalMs / 1000).toFixed(1)}s 自动刷新，Ctrl+C 退出）\n`);
+    } catch (e) {
+      console.error('刷新失败:', e.message || e);
+    }
+  };
+  await render();
+  if (opt.once) return;
+  const timer = setInterval(() => { if (!stopped) void render(); }, intervalMs);
+  process.on('SIGINT', () => { stopped = true; clearInterval(timer); process.exit(0); });
+  process.on('SIGTERM', () => { stopped = true; clearInterval(timer); process.exit(0); });
+  await new Promise(() => {});
 }
 
 async function cmdStart(opt, ctx) {
@@ -278,15 +319,18 @@ export async function mainCli(argv = process.argv.slice(2)) {
     case 'bind': return cmdBind(pos, opt, ctx);
     case 'unbind': return cmdUnbind(pos, ctx);
     case 'routes': return cmdRoutes(ctx);
-    case 'status': return cmdStatus(ctx);
+    case 'status': return cmdStatus(ctx, opt);
+    case 'watch': return cmdWatch(opt, ctx);
     case 'start': return cmdStart(opt, ctx);
     case 'stop': return cmdStop(ctx);
     case 'install-hooks': return cmdInstallHooks(opt);
     case 'install-startup': return cmdInstallStartup(opt, ctx);
     default:
       console.log('workbuddy-trigger 管理工具\n');
-      console.log('命令：install-plugin | bind <agent> <sessionId> | bind <agent> --latest | unbind <agent> | routes | status | start [--detach] | stop');
-      console.log('      install-hooks [--remove] | install-startup [--remove]');
+      console.log('命令：install-plugin | bind <agent> <sessionId> [--model <id|follow>] [--tools ...] | unbind <agent> | routes');
+      console.log('      status [--json]  查看角色会话激活状态与投递进度');
+      console.log('      watch [--once] [--interval 2000]  终端实时刷新状态面板');
+      console.log('      start [--detach] | stop | install-hooks [--remove] | install-startup [--remove]');
       console.log('通用参数：--dir <bridgeData目录>  --port <端口>');
   }
 }

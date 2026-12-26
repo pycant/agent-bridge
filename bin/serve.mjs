@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { core, BridgeError, _internal } from './bridge.mjs';
+import { buildTriggerStatus } from '../examples/plugins/workbuddy-trigger/src/status.mjs';
 import {
   listPlugins, getPlugin, setPluginEnabled, readPluginState, writePluginState,
   assertPluginId, defaultPluginsDir, PLUGIN_ID_RE, PLUGIN_CSP, PLUGIN_MIME, unsafeRelativePath
@@ -572,6 +573,11 @@ async function handleApi(req, res, ctx, { method, u, pathname }) {
     if (len !== 1) throw apiNotFound(method, pathname);
     requireMethod(method, ['GET']);
     return sendJson(res, 200, core.coreSnapshot(ctx.dataDir, { actor: 'HUMAN' }));
+  }
+  if (a === 'workbuddy-trigger') {
+    if (len !== 2 || b !== 'status') throw apiNotFound(method, pathname);
+    requireMethod(method, ['GET']);
+    return sendJson(res, 200, await buildTriggerStatus(ctx.dataDir));
   }
   if (a === 'spec') {
     if (len !== 1) throw apiNotFound(method, pathname);

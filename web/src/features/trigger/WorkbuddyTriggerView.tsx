@@ -1,0 +1,234 @@
+import { useEffect, useState, useCallback } from 'react';
+import { actions } from '../../core/appStore';
+import type { ViewProps } from '../../core/registry';
+
+export interface TriggerRouteRow {
+  agent: string;
+  label: string;
+  platform: string;
+  enabled: boolean;
+  sessionId: string | null;
+  cwd: string | null;
+  phase: string;
+  phaseLabel: string;
+  model: string | null;
+  modelLabel: string;
+  pendingCount: number;
+  failedCount: number;
+}
+
+export interface TriggerItemRow {
+  key: string;
+  agent: string;
+  conv: string;
+  ver: number;
+  from: string;
+  kind: string;
+  subject: string;
+  status: string;
+  statusLabel: string;
+  skipReason: string | null;
+  attempts: number;
+  model: string | null;
+  lastError: string | null;
+  replyConv: string | null;
+  updatedAt: number;
+  durationMs: number | null;
+}
+
+export interface TriggerStatusResponse {
+  ok: boolean;
+  generatedAt: number;
+  runner: { online: boolean; pid: number | null; port: number; activeSessions: string[] };
+  auth: { ok: boolean; code: string | null; reason: string | null; path: string };
+  counts: Record<string, number>;
+  routes: TriggerRouteRow[];
+  items: TriggerItemRow[];
+}
+
+export function phaseColor(phase: string): string {
+  switch (phase) {
+    case 'idle': return 'var(--ok)';
+    case 'running': return 'var(--blue)';
+    case 'human-busy': return 'var(--warn)';
+    case 'offline': return 'var(--muted)';
+    default: return 'var(--faint)';
+  }
+}
+
+export function itemStatusColor(status: string): string {
+  switch (status) {
+    case 'done': return 'var(--ok)';
+    case 'running':
+    case 'drafted':
+    case 'sent': return 'var(--blue)';
+    case 'pending': return 'var(--warn)';
+    case 'failed': return 'var(--danger)';
+    default: return 'var(--muted)';
+  }
+}
+
+export async function fetchTriggerStatus(): Promise<TriggerStatusResponse> {
+  const res = await fetch('/api/workbuddy-trigger/status', { cache: 'no-store' });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return (await res.json()) as TriggerStatusResponse;
+}
+
+function fmtTime(ms: number): string {
+  if (!ms) return '-';
+  const d = new Date(ms);
+  return d.toLocaleTimeString('zh-CN', { hour12: false });
+}
+
+function fmtDur(ms: number | null): string {
+  if (ms == null) return '-';
+  return ms >= 10000 ? `${(ms / 1000).toFixed(1)}s` : `${Math.max(0, Math.round(ms / 100) * 100)}ms`;
+}
+
+export function WorkbuddyTriggerView(_props: ViewProps) {
+  const [data, setData] = useState<TriggerStatusResponse | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [expandedErr, setExpandedErr] = useState<Record<string, boolean>>({});
+
+  const load = useCallback(async () => {
+    try {
+      const d = await fetchTriggerStatus();
+      setData(d);
+      setErr(null);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+    const t = setInterval(() => { void load(); }, 3000);
+    return () => clearInterval(t);
+  }, [load]);
+
+  const counts = data?.counts || {};
+
+  return (
+    <div className="wt-view">
+      <div className="wt-header">
+        <div>
+          <h2 className="wt-title">WorkBuddy 自动触发 · 实时状态</h2>
+          <div className="wt-sub">每 3 秒自动刷新。显示后台 Runner 是否在线、目标会话是否被激活、每封邮件的回信与已读进度。</div>
+        </div>
+        <button type="button" className="wt-btn" onClick={() => void load()}>立即刷新</button>
+      </div>
+
+      {err ? <div className="wt-banner wt-banner-err">读取状态失败：{err}</div> : null}
+
+      {data && data.routes.length === 0 ? (
+        <div className="wt-empty">当前还没有绑定任何 WorkBuddy 路由（routes 为空）。先在普通 PowerShell 用 cli.mjs bind 绑定已有会话。</div>
+      ) : null}
+
+      {data ? (
+        <>
+          <div className="wt-cards">
+            <div className="wt-card">
+              <div className="wt-card-label">Runner 调度器</div>
+              <div className="wt-card-val" style={{ color: data.runner.online ? 'var(--ok)' : 'var(--muted)' }}>
+                <span className="wt-dot" style={{ background: data.runner.online ? 'var(--ok)' : 'var(--muted)' }} />
+                {data.runner.online ? `在线 (pid ${data.runner.pid})` : '未运行 / 离线'}
+              </div>
+              <div className="wt-card-foot">端口 {data.runner.port} · 正在处理的会话 {data.runner.activeSessions.length} 个</div>
+            </div>
+            <div className="wt-card">
+              <div className="wt-card-label">独立登录凭证</div>
+              <div className="wt-card-val" style={{ color: data.auth.ok ? 'var(--ok)' : 'var(--danger)' }}>
+                {data.auth.ok ? '可用（明文模式已就绪）' : `不可用（${data.auth.code || '未登录'}）`}
+              </div>
+              <div className="wt-card-foot" title={data.auth.path}>{data.auth.ok ? 'CLI 会自动刷新 token' : data.auth.reason}</div>
+            </div>
+            <div className="wt-card">
+              <div className="wt-card-label">投递计数（累计台账）</div>
+              <div className="wt-card-nums">
+                <span style={{ color: 'var(--warn)' }}>排队 {counts.pending || 0}</span>
+                <span style={{ color: 'var(--blue)' }}>处理 {counts.running || 0}</span>
+                <span style={{ color: 'var(--ok)' }}>完成 {counts.done || 0}</span>
+                <span style={{ color: 'var(--danger)' }}>失败 {counts.failed || 0}</span>
+                <span className="wt-muted">跳过 {counts.skipped || 0}</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="wt-section-title">角色与会话映射（当前是否被激活）</div>
+          <div className="wt-routes">
+            {data.routes.map((r) => (
+              <div key={r.agent} className="wt-route-card">
+                <div className="wt-route-top">
+                  <span className="wt-route-name">{r.label} <span className="wt-muted">({r.agent})</span></span>
+                  <span className="wt-pill" style={{ color: phaseColor(r.phase), borderColor: phaseColor(r.phase) }}>
+                    <span className="wt-dot" style={{ background: phaseColor(r.phase) }} />
+                    {r.phaseLabel}
+                  </span>
+                </div>
+                <div className="wt-kv"><span>会话</span><code>{r.sessionId || '-'}</code></div>
+                <div className="wt-kv"><span>目录</span><code className="wt-ellipsis" title={r.cwd || ''}>{r.cwd || '-'}</code></div>
+                <div className="wt-kv"><span>模型</span><span>{r.modelLabel}</span></div>
+                <div className="wt-kv"><span>队列</span><span>待处理 {r.pendingCount} · 失败挂起 {r.failedCount}</span></div>
+              </div>
+            ))}
+          </div>
+
+          <div className="wt-section-title">最近投递记录（点击查看原邮件或回信）</div>
+          <div className="wt-table-wrap">
+            <table className="wt-table">
+              <thead>
+                <tr>
+                  <th>状态</th>
+                  <th>收件身份</th>
+                  <th>邮件主题</th>
+                  <th>模型</th>
+                  <th>耗时</th>
+                  <th>更新时间</th>
+                  <th>跳转</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.items.length === 0 ? (
+                  <tr><td colSpan={7} className="wt-muted" style={{ textAlign: 'center', padding: 18 }}>暂无投递记录</td></tr>
+                ) : data.items.map((it) => (
+                  <tr key={it.key}>
+                    <td>
+                      <span className="wt-pill" style={{ color: itemStatusColor(it.status), borderColor: itemStatusColor(it.status) }}>
+                        {it.statusLabel}
+                      </span>
+                    </td>
+                    <td><code>{it.agent}</code></td>
+                    <td>
+                      <div>{it.subject || it.conv.slice(-4)}</div>
+                      <div className="wt-subline">
+                        <span className="wt-muted">{it.kind} · from {it.from} · {it.conv.slice(-4)}</span>
+                        {it.skipReason ? <span className="wt-muted"> · 原因 {it.skipReason}</span> : null}
+                        {it.attempts > 0 ? <span className="wt-muted"> · 尝试 {it.attempts} 次</span> : null}
+                      </div>
+                      {it.lastError ? (
+                        <div className="wt-err-line" onClick={() => setExpandedErr((s) => ({ ...s, [it.key]: !s[it.key] }))}>
+                          {expandedErr[it.key] ? it.lastError : `错误详情（点击展开）：${it.lastError.slice(0, 90)}${it.lastError.length > 90 ? '…' : ''}`}
+                        </div>
+                      ) : null}
+                    </td>
+                    <td><code className="wt-model">{it.model || '-'}</code></td>
+                    <td>{fmtDur(it.durationMs)}</td>
+                    <td className="wt-muted">{fmtTime(it.updatedAt)}</td>
+                    <td>
+                      <div className="wt-actions">
+                        <button type="button" className="wt-link" onClick={() => actions.openView(`mail:${it.conv}`)}>原邮件</button>
+                        {it.replyConv ? (
+                          <button type="button" className="wt-link wt-link-accent" onClick={() => actions.openView(`mail:${it.replyConv}`)}>回信</button>
+                        ) : null}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      ) : null}
+    </div>
+  );
+}

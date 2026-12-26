@@ -933,3 +933,57 @@ test('角色档案与多平台隔离：路由级 allowedKinds/allowedTools 生�
   assert.equal(readMockLog(mockLog)[0].allowedTools, 'Bash,Read,mcp__demo__query', '路由级 allowedTools（含 MCP 工具）应传给子 CLI');
   assert.equal(unreadItems(dataDir, 'codexbot').length, 1, 'codex 的信必须原样保留给 codex 插件');
 });
+
+test('反馈面板与状态接口：Runner /status、Bridge /api/workbuddy-trigger/status、CLI status --json 与 watch --once 均返回一致的会话激活阶段与邮件状态', { timeout: 30000 }, async (t) => {
+  const dataDir = setupBridge();
+  installNotifierPlugin(dataDir);
+  const mockDir = tmp();
+  const mockCli = writeMockCli(mockDir);
+  const mockLog = path.join(mockDir, 'calls.jsonl');
+  process.env.MOCK_LOG_FILE = mockLog;
+  t.after(() => { delete process.env.MOCK_LOG_FILE; });
+
+  const sessionId = 'sess-feedback-board';
+  const runner = await startInProcessRunner(dataDir, baseCfg(0, sessionId, mockCli, mockLog, {
+    routes: { workbuddy: { sessionId, cwd: ROOT, enabled: true, label: '邮箱专家', model: 'kimi-k3.2-flash' } },
+  }));
+  t.after(async () => { await runner.close(); });
+
+  const mail = mkMail(dataDir, { kind: 'question', subject: '反馈面板联动测试信' });
+  await waitFor(() => getLedger(dataDir)[`workbuddy:${mail.conv}@v1`]?.status === 'done', 15000, 'mail done for status test');
+
+  // 1) Runner native GET /status
+  const rs = await fetch(`http://127.0.0.1:${runner.port}/status`).then((r) => r.json());
+  assert.equal(rs.ok, true);
+  assert.equal(rs.runner.online, true);
+  assert.ok(rs.routes[0].label === '邮箱专家' && typeof rs.routes[0].phase === 'string');
+  assert.equal(rs.items.find((x) => x.conv === mail.conv)?.status, 'done');
+
+  // 2) Bridge HTTP API GET /api/workbuddy-trigger/status
+  const { startServer } = await import('../bin/serve.mjs');
+  const srv = await startServer({ dir: dataDir, port: 0, host: '127.0.0.1' });
+  t.after(async () => { await srv.close(); });
+  const br = await fetch(`${srv.url.replace(/\/$/, '')}/api/workbuddy-trigger/status`).then((r) => r.json());
+  assert.equal(br.ok, true);
+  assert.equal(br.routes[0].sessionId, sessionId);
+  assert.equal(br.items.find((x) => x.conv === mail.conv)?.status, 'done');
+  assert.equal(br.items.find((x) => x.conv === mail.conv)?.model, 'kimi-k3.2-flash', '台账项应记录实际使用的模型供面板展示');
+
+  // 3) CLI status --json & watch --once subprocesses
+  const cliPath = path.join(PLUGIN_DIR, 'cli.mjs');
+  const jOut = spawnSync(process.execPath, [cliPath, 'status', '--json', '--dir', dataDir], { encoding: 'utf8' });
+  assert.equal(jOut.status, 0, jOut.stderr);
+  const jDoc = JSON.parse(jOut.stdout);
+  assert.ok(jDoc.routes.length === 1 && jDoc.items.some((x) => x.conv === mail.conv));
+
+  const wOut = spawnSync(process.execPath, [cliPath, 'watch', '--once', '--dir', dataDir], { encoding: 'utf8' });
+  assert.equal(wOut.status, 0, wOut.stderr);
+  assert.match(wOut.stdout, /角色与会话状态/);
+  assert.match(wOut.stdout, /邮箱专家/);
+  assert.ok(wOut.stdout.includes('反馈面板联动测试信') || wOut.stdout.includes('已回信确认'));
+
+  // 4) Route offline state is derived when Runner is down (buildTriggerStatus with probeHealth=false and offline)
+  const { buildTriggerStatus } = await import('../examples/plugins/workbuddy-trigger/src/status.mjs');
+  const offSt = await buildTriggerStatus(dataDir, { probeHealth: false });
+  assert.equal(offSt.routes[0].phase, 'offline');
+});

@@ -7,6 +7,8 @@ import type { HealthResponse } from '../api/types';
 import { useAppStore } from '../core/appStore';
 import { useThemeState } from '../core/theme';
 import { useLocale } from '../i18n/i18n';
+import { TriggerStatusPill } from './TriggerStatusPill';
+import '../features/trigger/trigger.css';
 
 export interface StatusBarProps {
   health: HealthResponse | null;
@@ -31,6 +33,7 @@ export function StatusBar({ health }: StatusBarProps) {
       <span>{t('statusbar.groups', { n: state.groups.length })}</span>
       <span className="sb-item" title={t('topbar.theme')}>{t('statusbar.theme', { name: themeName })}</span>
       {state.refreshState.mock ? <span className="badge sb-mock">{t('mock.badge')}</span> : null}
+      <TriggerStatusPill />
       <span className="spacer" />
       {state.refreshState.lastRefreshAt ? (
         <span className="sb-item">{t('statusbar.updated', { time: new Date(state.refreshState.lastRefreshAt).toTimeString().slice(0, 5) })}</span>

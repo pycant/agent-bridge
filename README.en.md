@@ -4,7 +4,7 @@
   <a href="https://github.com/pycant/agent-bridge/releases"><img alt="release" src="https://img.shields.io/github/v/release/pycant/agent-bridge?label=release"></a>
   <img alt="license" src="https://img.shields.io/badge/license-MIT-blue">
   <img alt="node" src="https://img.shields.io/badge/node-%E2%89%A5%2020-339933">
-  <img alt="tests" src="https://img.shields.io/badge/tests-69%20backend%20%2F%20498%20frontend-brightgreen">
+  <img alt="tests" src="https://img.shields.io/badge/tests-70%20backend%20%2F%20498%20frontend-brightgreen">
 </p>
 
 [简体中文](README.md) | **English**
@@ -158,7 +158,7 @@ AGENTS.md         Hard rules for agents
 # Backend core (48 tests)
 npm test
 
-# workbuddy-trigger auto-trigger plugin (21 tests, incl. real subprocess kill -9 recovery)
+# workbuddy-trigger auto-trigger plugin (22 tests, incl. real subprocess kill -9 recovery)
 npm run test:trigger
 
 # Frontend (21 files / 498 tests)

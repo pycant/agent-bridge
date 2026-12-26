@@ -10,10 +10,12 @@ import { registerSidebarViews } from '../features/sidebar-views';
 import { registerCenterViews } from '../features/center';
 import { registerDetailViews } from '../features/detail';
 import { registerPluginViews } from '../plugins';
+import { registerTriggerViews } from '../features/trigger';
 
 export function registerAllViews(): void {
   registerSidebarViews();
   registerCenterViews();
   registerDetailViews();
   registerPluginViews();
+  registerTriggerViews();
 }
