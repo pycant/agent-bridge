@@ -60,11 +60,11 @@
 
 ### Windows 安装包（x64）
 
-从 [Releases](https://github.com/pycant/agent-bridge/releases/tag/v0.4.1) 下载：
+从 [Releases](https://github.com/pycant/agent-bridge/releases/tag/v0.4.2) 下载：
 
-- `agent-bridge-cli-0.4.1-setup.exe`（约 116 MB）：安装 `bridge.exe`、Web UI，并把 `bridge` 加入用户 PATH
-- `agent-bridge-gui-0.4.1-setup.exe`（约 224 MB）：Electron 桌面应用（独立窗口、图标、快捷方式）+ CLI 运行时
-- `agent-bridge-workbuddy-trigger-0.4.1.zip`：独立的 `workbuddy-trigger` 自动触发插件包（也可直接解压使用）
+- `agent-bridge-cli-0.4.2-setup.exe`（约 116 MB）：安装 `bridge.exe`、Web UI，并把 `bridge` 加入用户 PATH
+- `agent-bridge-gui-0.4.2-setup.exe`（约 224 MB）：Electron 桌面应用（独立窗口、图标、快捷方式）+ CLI 运行时
+- `agent-bridge-workbuddy-trigger-0.4.2.zip`：独立的 `workbuddy-trigger` 自动触发插件包（也可直接解压使用）
 
 两个安装包都免管理员权限、内置运行时、目标机无需预装 Node；数据目录 `%LOCALAPPDATA%\agent-bridge\data`。
 
