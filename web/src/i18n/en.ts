@@ -452,6 +452,9 @@ export const en = {
   'appearance.reduceMotion': 'Reduce motion',
   'appearance.reduceMotion.system': 'Follow system',
   'appearance.reduceMotion.always': 'Always',
+  'appearance.tabOverflowButton': 'Tab bar » list button',
+  'appearance.tabOverflowButton.on': 'Show when tabs overflow',
+  'appearance.tabOverflowButton.off': 'Always hide',
   'appearance.resetTypography': 'Reset typography',
 
   /* settings — language */

@@ -51,6 +51,8 @@ export interface AppearanceSettings {
   bodyFontSize: number;
   lineHeight: number;
   reduceMotion: ReduceMotion;
+  /** Show the » tab-list overflow button only when tabs exceed strip width (or never). */
+  tabOverflowButton: boolean;
 }
 
 export interface LanguageSettings {
@@ -99,6 +101,7 @@ export const DEFAULT_APPEARANCE: AppearanceSettings = {
   bodyFontSize: 13,
   lineHeight: 1.72,
   reduceMotion: 'system',
+  tabOverflowButton: true,
 };
 
 export const DEFAULT_LANGUAGE: LanguageSettings = {
@@ -211,6 +214,7 @@ export function sanitizeAppearance(raw: unknown): AppearanceSettings {
     bodyFontSize: roundTo(num(o.bodyFontSize, d.bodyFontSize, 11, 16), 0.5),
     lineHeight: Math.round(num(o.lineHeight, d.lineHeight, 1.4, 2.0) * 100) / 100,
     reduceMotion: oneOf(o.reduceMotion, ['system', 'always'] as const, d.reduceMotion),
+    tabOverflowButton: typeof o.tabOverflowButton === 'boolean' ? o.tabOverflowButton : d.tabOverflowButton,
   };
 }
 

@@ -449,6 +449,9 @@ export const zhCN: Dictionary = {
   'appearance.reduceMotion': '减弱动效',
   'appearance.reduceMotion.system': '跟随系统',
   'appearance.reduceMotion.always': '始终',
+  'appearance.tabOverflowButton': '标签栏 » 列表按钮',
+  'appearance.tabOverflowButton.on': '超出显示范围时显示',
+  'appearance.tabOverflowButton.off': '始终隐藏',
   'appearance.resetTypography': '重置排版',
 
   /* settings — language */

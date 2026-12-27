@@ -45,7 +45,7 @@ beforeEach(() => {
 
 describe('defaults', () => {
   it('matches spec §8.3 defaults', () => {
-    expect(DEFAULT_APPEARANCE).toEqual({ density: 'comfortable', uiFont: 'inter', uiFontSize: 13, bodyFont: 'mono', bodyFontSize: 13, lineHeight: 1.72, reduceMotion: 'system' });
+    expect(DEFAULT_APPEARANCE).toEqual({ density: 'comfortable', uiFont: 'inter', uiFontSize: 13, bodyFont: 'mono', bodyFontSize: 13, lineHeight: 1.72, reduceMotion: 'system', tabOverflowButton: true });
     expect(DEFAULT_LANGUAGE).toEqual({ locale: 'auto', dateFormat: 'locale', timeZone: 'system' });
     expect(DEFAULT_CANDIDATES).toEqual({ defaults: { expr: '0.60 * context + 0.25 * mention + 0.15 * recency', floor: 0.3, topN: 3, halfLifeH: 72 }, profiles: {}, activePerspective: 'HUMAN' });
     expect(DEFAULT_WORKSPACE).toEqual({ defaultPreset: 'Triage', restoreTabs: 'always', defaultGroupBy: 'time', defaultSort: 'newest', digestLimit: 4, refreshInterval: 5000, showCandidates: 3, confirmDelete: 'always' });

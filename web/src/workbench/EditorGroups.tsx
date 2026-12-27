@@ -30,6 +30,7 @@ import { useLocale, type TranslateParams } from '../i18n/i18n';
 import { usePlugins } from '../plugins/pluginsStore';
 import { ViewIcon, UiIcon, isIconName } from './icons';
 import { ViewMenu, type ViewMenuItem, type ViewMenuSection } from './ViewMenu';
+import { useSettings } from '../settings/settingsStore';
 
 type Translator = (key: string, params?: TranslateParams) => string;
 
@@ -237,6 +238,8 @@ export function EditorGroups() {
   const cleanupDragRef = useRef<(() => void) | null>(null);
 
   const [dragKey, setDragKey] = useState<string | null>(null);
+  const settings = useSettings();
+  const [overflowMap, setOverflowMap] = useState<Record<string, boolean>>({});
   const [drop, setDrop] = useState<DropTarget | null>(null);
   const [menu, setMenu] = useState<{ gid: string; mode: 'open' | 'split'; x: number; y: number } | null>(null);
   const [tabListMenu, setTabListMenu] = useState<{ gid: string; x: number; y: number } | null>(null);
@@ -439,6 +442,53 @@ export function EditorGroups() {
     });
   };
 
+
+  // Track horizontal overflow per editor group's tab strip (ResizeObserver + MutationObserver + scroll).
+  useEffect(() => {
+    const scrollerCleanups: Array<() => void> = [];
+    const roList: Array<{ disconnect: () => void }> = [];
+    const compute = () => {
+      const next: Record<string, boolean> = {};
+      for (const [gid, el] of groupEls.current.entries()) {
+        const sc = el.querySelector('.tabs-scroll') as HTMLElement | null;
+        if (sc) next[gid] = sc.clientWidth > 0 && sc.scrollWidth > sc.clientWidth + 2;
+      }
+      setOverflowMap((prev) => {
+        const keys = new Set([...Object.keys(prev), ...Object.keys(next)]);
+        for (const k of keys) if ((prev[k] || false) !== (next[k] || false)) return next;
+        return prev;
+      });
+    };
+    const bindAll = () => {
+      for (const el of groupEls.current.values()) {
+        const sc = el.querySelector('.tabs-scroll') as HTMLElement | null;
+        if (!sc) continue;
+        sc.addEventListener('scroll', compute, { passive: true });
+        scrollerCleanups.push(() => sc.removeEventListener('scroll', compute));
+        if (typeof ResizeObserver !== 'undefined') {
+          const ro = new ResizeObserver(compute);
+          ro.observe(sc);
+          if (sc.parentElement) ro.observe(sc.parentElement);
+          roList.push(ro);
+        }
+        if (typeof MutationObserver !== 'undefined') {
+          const mo = new MutationObserver(compute);
+          mo.observe(sc, { childList: true, subtree: true, characterData: true });
+          roList.push(mo);
+        }
+      }
+      compute();
+    };
+    const timer = setTimeout(bindAll, 0);
+    window.addEventListener('resize', compute);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('resize', compute);
+      for (const fn of scrollerCleanups) fn();
+      for (const r of roList) r.disconnect();
+    };
+  }, [groups]);
+
   // Mouse wheel over tab strip scrolls horizontally (visible thin scrollbar also enabled via CSS).
   useEffect(() => {
     const wb = workbenchRef.current;
@@ -559,7 +609,7 @@ export function EditorGroups() {
                   <TabRail gid={g.id} getScroller={() => groupEls.current.get(g.id)?.querySelector('.tabs-scroll') || null} />
                   </div>
                   <span className="spacer" />
-                  {g.tabs.length > 0 ? (
+                  {g.tabs.length > 0 && settings.appearance.tabOverflowButton && overflowMap[g.id] ? (
                     <>
                     <button
                       type="button"

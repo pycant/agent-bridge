@@ -4,7 +4,7 @@
   <a href="https://github.com/pycant/agent-bridge/releases"><img alt="release" src="https://img.shields.io/github/v/release/pycant/agent-bridge?label=release"></a>
   <img alt="license" src="https://img.shields.io/badge/license-MIT-blue">
   <img alt="node" src="https://img.shields.io/badge/node-%E2%89%A5%2020-339933">
-  <img alt="tests" src="https://img.shields.io/badge/tests-81%20backend%20%2F%20537%20frontend-brightgreen">
+  <img alt="tests" src="https://img.shields.io/badge/tests-81%20backend%20%2F%20538%20frontend-brightgreen">
 </p>
 
 **简体中文** | [English](README.en.md)
@@ -174,7 +174,7 @@ npm test
 # workbuddy-trigger 自动触发插件（30 用例，含真实子进程崩溃恢复、极简信号唤醒与误判回归）
 npm run test:trigger
 
-# 前端（29 文件 / 537 用例）
+# 前端（29 文件 / 538 用例）
 cd web && npm test
 cd web && npm run typecheck
 

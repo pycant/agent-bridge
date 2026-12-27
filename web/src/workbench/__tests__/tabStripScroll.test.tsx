@@ -2,6 +2,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { actions, getAppState, resetAppStore } from '../../core/appStore';
+import { updateSettings, resetSettings } from '../../settings/settingsStore';
 import { EditorGroups } from '../EditorGroups';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -17,6 +18,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  resetSettings('appearance');
   await act(async () => { root?.unmount(); });
   container?.remove();
   root = null;
@@ -29,6 +31,14 @@ describe('tab strip overflow scroll & tab list menu', () => {
     const gid = getAppState().activeGid;
 
     await act(async () => { root!.render(<EditorGroups />); });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 15));
+      const sc = container!.querySelector('.tabs-scroll') as HTMLElement;
+      Object.defineProperty(sc, 'scrollWidth', { value: 2400, configurable: true });
+      Object.defineProperty(sc, 'clientWidth', { value: 500, configurable: true });
+      window.dispatchEvent(new Event('resize'));
+      await new Promise((r) => setTimeout(r, 20));
+    });
 
     const btn = container!.querySelector(`[data-testid="tablist-btn-${gid}"]`) as HTMLButtonElement;
     expect(btn).toBeTruthy();
@@ -71,5 +81,42 @@ describe('tab strip overflow scroll & tab list menu', () => {
       scroller.dispatchEvent(new WheelEvent('wheel', { deltaY: 120, bubbles: true, cancelable: true }));
     });
     expect(left).toBe(120);
+  });
+
+  it('» list button only renders when tabs overflow, and respects appearance.tabOverflowButton setting', async () => {
+    for (let i = 0; i < 3; i += 1) actions.openView(`mail:c-of-${i}`);
+    const gid = getAppState().activeGid;
+    await act(async () => { root!.render(<EditorGroups />); });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 15));
+      const sc = container!.querySelector('.tabs-scroll') as HTMLElement;
+      Object.defineProperty(sc, 'scrollWidth', { value: 400, configurable: true });
+      Object.defineProperty(sc, 'clientWidth', { value: 500, configurable: true });
+      window.dispatchEvent(new Event('resize'));
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    // Not overflowing -> hidden even though button setting is on by default
+    expect(container!.querySelector(`[data-testid="tablist-btn-${gid}"]`)).toBeNull();
+
+    // Make it overflow -> appears
+    const sc = container!.querySelector('.tabs-scroll') as HTMLElement;
+    await act(async () => {
+      Object.defineProperty(sc, 'scrollWidth', { value: 1800, configurable: true });
+      window.dispatchEvent(new Event('resize'));
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    expect(container!.querySelector(`[data-testid="tablist-btn-${gid}"]`)).toBeTruthy();
+
+    // Setting turned off -> hidden even when overflowing
+    await act(async () => {
+      updateSettings({ appearance: { tabOverflowButton: false } });
+    });
+    expect(container!.querySelector(`[data-testid="tablist-btn-${gid}"]`)).toBeNull();
+
+    // Setting back on -> reappears
+    await act(async () => {
+      updateSettings({ appearance: { tabOverflowButton: true } });
+    });
+    expect(container!.querySelector(`[data-testid="tablist-btn-${gid}"]`)).toBeTruthy();
   });
 });

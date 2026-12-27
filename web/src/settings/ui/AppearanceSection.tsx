@@ -135,6 +135,19 @@ export function AppearanceSection({ onOpenTheme }: AppearanceSectionProps) {
         />
       </div>
 
+      <div className="set-field">
+        <span>{t('appearance.tabOverflowButton')}</span>
+        <Select
+          ariaLabel={t('appearance.tabOverflowButton')}
+          value={a.tabOverflowButton ? 'on' : 'off'}
+          onChange={(v) => patch({ tabOverflowButton: v === 'on' })}
+          options={[
+            { value: 'on', label: t('appearance.tabOverflowButton.on') },
+            { value: 'off', label: t('appearance.tabOverflowButton.off') },
+          ]}
+        />
+      </div>
+
       <div className="set-actions">
         <button type="button" className="ghost" data-open-theme="1" onClick={onOpenTheme}>
           {t('appearance.themeOpen')}
