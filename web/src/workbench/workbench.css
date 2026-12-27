@@ -33,15 +33,13 @@
 .side-resizer { touch-action: none; }
 
 /* --- editor groups / tabs -------------------------------------------- */
+.tabs-wrap { display: flex; flex-direction: column; flex: 0 1 auto; min-width: 0; height: 100%; }
 .tabs-scroll {
-  display: flex; align-items: stretch; flex: 0 1 auto; min-width: 0;
+  display: flex; align-items: stretch; flex: 1 1 auto; min-height: 0; min-width: 0;
   position: relative; overflow-x: auto; overflow-y: hidden;
-  scrollbar-width: thin; scrollbar-color: var(--muted) var(--panel2); touch-action: pan-x;
+  scrollbar-width: none; touch-action: pan-x;
 }
-.tabs-scroll::-webkit-scrollbar { height: 8px; width: 8px; }
-.tabs-scroll::-webkit-scrollbar-thumb { background: var(--muted); border: none; background-clip: border-box; border-radius: 4px; min-width: 32px; }
-.tabs-scroll::-webkit-scrollbar-thumb:hover { background: var(--accent); }
-.tabs-scroll::-webkit-scrollbar-track { background: var(--panel2); }
+.tabs-scroll::-webkit-scrollbar { display: none; width: 0; height: 0; }
 .tabs-scroll .vtab { flex: 0 0 auto; }
 .tabstrip .tablist-btn { align-self: stretch; height: auto; width: auto; flex: none; padding: 0 8px; gap: 4px; display: flex; align-items: center; border: none; background: transparent; cursor: pointer; font-size: 13px; color: var(--muted); border-left: 1px solid var(--border); }
 .tabstrip .tablist-btn:hover, .tabstrip .tablist-btn.on { color: var(--ink); background: var(--panel2); }
@@ -207,3 +205,7 @@
 .activity-ctx-item.on { background: color-mix(in srgb, var(--panel2) 70%, var(--accent)); }
 .activity-ctx-close { margin-left: auto; padding: 0 4px; color: var(--muted); border-radius: 3px; }
 .activity-ctx-close:hover { color: var(--ink); background: var(--border); }
+
+.tab-rail { position: relative; flex: none; height: 5px; width: 100%; background: transparent; cursor: pointer; user-select: none; }
+.tab-rail-thumb { position: absolute; top: 1px; bottom: 1px; border-radius: 999px; background: color-mix(in srgb, var(--muted) 68%, transparent); transition: background 120ms ease; }
+.tab-rail:hover .tab-rail-thumb, .tab-rail-thumb.dragging { background: var(--accent); }

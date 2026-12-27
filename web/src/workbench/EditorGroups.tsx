@@ -109,6 +109,103 @@ function sameDrop(a: DropTarget | null, b: DropTarget | null): boolean {
 
 /* ------------------------------------------------------------------ */
 
+
+/** Sleek 3px custom line indicator under the tab strip (native scrollbar hidden for clean look). */
+function TabRail({ gid, getScroller }: { gid: string; getScroller: () => HTMLElement | null }) {
+  const [metric, setMetric] = useState<{ pct: number; leftPct: number } | null>(null);
+  const [dragging, setDragging] = useState(false);
+
+  useEffect(() => {
+    let scroller: HTMLElement | null = null;
+    const update = () => {
+      if (!scroller) return;
+      const max = scroller.scrollWidth - scroller.clientWidth;
+      if (max <= 2 || scroller.clientWidth <= 0) { setMetric(null); return; }
+      const pct = Math.max(8, Math.min(100, (scroller.clientWidth / scroller.scrollWidth) * 100));
+      const pos = Math.max(0, Math.min(1, scroller.scrollLeft / max));
+      setMetric({ pct, leftPct: pos * (100 - pct) });
+    };
+    let cleanupRo: (() => void) | null = null;
+    const bind = () => {
+      scroller = getScroller();
+      if (!scroller) return;
+      update();
+      scroller.addEventListener('scroll', update, { passive: true });
+      window.addEventListener('resize', update);
+      const roList: Array<{ disconnect: () => void }> = [];
+      if (typeof ResizeObserver !== 'undefined') {
+        const ro = new ResizeObserver(update);
+        ro.observe(scroller);
+        roList.push(ro);
+      }
+      if (typeof MutationObserver !== 'undefined') {
+        const mo = new MutationObserver(update);
+        mo.observe(scroller, { childList: true, subtree: true, characterData: true });
+        roList.push(mo);
+      }
+      cleanupRo = () => { for (const r of roList) r.disconnect(); };
+    };
+    const timer = setTimeout(bind, 0);
+    return () => {
+      clearTimeout(timer);
+      if (scroller) scroller.removeEventListener('scroll', update);
+      window.removeEventListener('resize', update);
+      if (cleanupRo) cleanupRo();
+    };
+  }, [gid, getScroller]);
+
+  if (!metric) return null;
+
+  const onThumbPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const scroller = getScroller();
+    if (!scroller) return;
+    const track = e.currentTarget.parentElement as HTMLElement | null;
+    const trackW = track ? track.clientWidth : 0;
+    const thumbW = e.currentTarget.getBoundingClientRect().width;
+    if (trackW <= 0 || thumbW <= 0) return;
+    const startX = e.clientX;
+    const startLeft = scroller.scrollLeft;
+    const maxScroll = scroller.scrollWidth - scroller.clientWidth;
+    const maxThumbMove = Math.max(1, trackW - thumbW);
+    const ratio = maxThumbMove > 0 ? maxScroll / maxThumbMove : 1;
+    setDragging(true);
+    const onMove = (ev: PointerEvent) => {
+      scroller!.scrollLeft = Math.max(0, Math.min(maxScroll, startLeft + (ev.clientX - startX) * ratio));
+    };
+    const onUp = () => {
+      setDragging(false);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
+
+  const onTrackClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement).closest('.tab-rail-thumb')) return;
+    const scroller = getScroller();
+    const track = e.currentTarget;
+    if (!scroller || !track || track.clientWidth <= 0) return;
+    const rect = track.getBoundingClientRect();
+    const rel = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    const max = scroller.scrollWidth - scroller.clientWidth;
+    scroller.scrollLeft = rel * max;
+  };
+
+  return (
+    <div className="tab-rail" data-testid={`tab-rail-${gid}`} title="标签滚动条（可拖动或点击跳转）" onClick={onTrackClick}>
+      <div
+        className={`tab-rail-thumb${dragging ? ' dragging' : ''}`}
+        data-testid={`tab-rail-thumb-${gid}`}
+        style={{ width: `${metric.pct}%`, left: `${metric.leftPct}%` }}
+        onPointerDown={onThumbPointerDown}
+      />
+    </div>
+  );
+}
+
 /* EditorGroups                                                        */
 /* ------------------------------------------------------------------ */
 
@@ -421,6 +518,7 @@ export function EditorGroups() {
                 }}
               >
                 <div className="tabstrip" data-gid={g.id}>
+                  <div className="tabs-wrap">
                   <div className="tabs-scroll">
                     {g.tabs.map((key, idx) => {
                       const info = describeTab(key, snapshot);
@@ -457,6 +555,8 @@ export function EditorGroups() {
                     {isTabDrop && drop && drop.kind === 'tabs' ? (
                       <span className="tab-line" style={{ display: 'block', left: drop.lineX }} />
                     ) : null}
+                  </div>
+                  <TabRail gid={g.id} getScroller={() => groupEls.current.get(g.id)?.querySelector('.tabs-scroll') || null} />
                   </div>
                   <span className="spacer" />
                   {g.tabs.length > 0 ? (
