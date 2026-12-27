@@ -50,7 +50,7 @@ exports.notify = async function notify(payload, ctx) {
   }
 
   if (!pingOk && cfg.autoStart !== false) {
-    const runnerPath = path.join(ctx.pluginDir, 'src', 'runner.mjs');
+    const runnerPath = resolveRunnerScriptPath(ctx.pluginDir, dataDir);
     if (fs.existsSync(runnerPath)) {
       try {
         const child = spawn(process.execPath, [runnerPath, 'start', '--dir', path.resolve(dataDir)], {
@@ -70,3 +70,31 @@ exports.notify = async function notify(payload, ctx) {
     }
   }
 };
+
+/**
+ * Prefer the live source-checkout runner (examples/plugins/workbuddy-trigger/src/runner.mjs) when
+ * bridge dataDir lives inside an agent-bridge checkout (or AGENT_BRIDGE_ROOT points to one), so a
+ * forgotten `install-plugin` sync can never silently auto-start a stale copied plugin runner.
+ * Fall back to the installed plugin copy for standalone zip / SEA layouts.
+ */
+function resolveRunnerScriptPath(pluginDir, dataDir) {
+  const candidates = [];
+  const addRoot = (root) => {
+    if (root && typeof root === 'string') {
+      candidates.push(path.join(path.resolve(root), 'examples', 'plugins', 'workbuddy-trigger', 'src', 'runner.mjs'));
+    }
+  };
+  addRoot(process.env.AGENT_BRIDGE_ROOT);
+  let cur = dataDir ? path.resolve(dataDir) : null;
+  for (let i = 0; i < 5 && cur; i += 1) {
+    addRoot(cur);
+    const parent = path.dirname(cur);
+    if (parent === cur) break;
+    cur = parent;
+  }
+  for (const c of candidates) {
+    if (fs.existsSync(c)) return c;
+  }
+  return path.join(pluginDir, 'src', 'runner.mjs');
+}
+module.exports.resolveRunnerScriptPath = resolveRunnerScriptPath;

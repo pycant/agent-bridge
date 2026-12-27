@@ -1351,3 +1351,17 @@ test('stream-json 实时流：toLiveEntries 提取思考/工具/返回，parseRe
   assert.ok(texts.includes('LIVE-THINK-步骤一：查看未读'), 'live log contains thinking event: ' + texts);
   assert.ok(texts.includes('LIVE-DONE 已全部确认'), 'live log contains result event: ' + texts);
 });
+
+test('notify.cjs 自动拉起 Runner 时优先用源码仓库最新 runner.mjs（避免拉起 data/plugins 里过期的旧副本）', async () => {
+  const { createRequire } = await import('node:module');
+  const require = createRequire(import.meta.url);
+  const notifyMod = require('../examples/plugins/workbuddy-trigger/notify.cjs');
+  // Repo data dir resolves to repo examples/.../src/runner.mjs
+  const repoResolved = notifyMod.resolveRunnerScriptPath(path.join(ROOT, 'data', 'plugins', 'workbuddy-trigger'), path.join(ROOT, 'data'));
+  assert.equal(repoResolved, path.join(ROOT, 'examples', 'plugins', 'workbuddy-trigger', 'src', 'runner.mjs'));
+  // Standalone non-repo data dir falls back to installed plugin copy
+  const iso = tmp();
+  const pluginDir = path.join(iso, 'plugins', 'workbuddy-trigger');
+  const fallback = notifyMod.resolveRunnerScriptPath(pluginDir, path.join(iso, 'data'));
+  assert.equal(fallback, path.join(pluginDir, 'src', 'runner.mjs'));
+});

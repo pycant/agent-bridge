@@ -108,6 +108,77 @@ function sameDrop(a: DropTarget | null, b: DropTarget | null): boolean {
 }
 
 /* ------------------------------------------------------------------ */
+
+function TabScrollNav({ gid, getGroupEl }: { gid: string; getGroupEl: () => HTMLElement | null }) {
+  const [flags, setFlags] = useState<{ left: boolean; right: boolean }>({ left: false, right: true });
+
+  useEffect(() => {
+    let scroller: HTMLElement | null = null;
+    const update = () => {
+      if (!scroller) return;
+      const max = Math.max(0, scroller.scrollWidth - scroller.clientWidth);
+      setFlags({ left: scroller.scrollLeft > 1, right: scroller.scrollLeft < max - 1 });
+    };
+    const bind = () => {
+      const g = getGroupEl();
+      scroller = g ? (g.querySelector('.tabs-scroll') as HTMLElement | null) : null;
+      if (!scroller) return;
+      update();
+      scroller.addEventListener('scroll', update, { passive: true });
+      window.addEventListener('resize', update);
+      if (typeof ResizeObserver !== 'undefined') {
+        const ro = new ResizeObserver(update);
+        ro.observe(scroller);
+        cleanupRo = () => ro.disconnect();
+      }
+    };
+    let cleanupRo: (() => void) | null = null;
+    const timer = setTimeout(bind, 0);
+    return () => {
+      clearTimeout(timer);
+      if (scroller) scroller.removeEventListener('scroll', update);
+      window.removeEventListener('resize', update);
+      if (cleanupRo) cleanupRo();
+    };
+  }, [gid, getGroupEl]);
+
+  const scrollByDir = (dir: -1 | 1) => {
+    const g = getGroupEl();
+    const scroller = g ? (g.querySelector('.tabs-scroll') as HTMLElement | null) : null;
+    if (!scroller) return;
+    const step = Math.max(160, Math.round(scroller.clientWidth * 0.6)) * dir;
+    try { scroller.scrollBy({ left: step, behavior: 'smooth' }); } catch { scroller.scrollLeft += step; }
+    // update flags immediately for non-smooth/jsdom environments
+    setTimeout(() => {
+      const max = Math.max(0, scroller.scrollWidth - scroller.clientWidth);
+      setFlags({ left: scroller.scrollLeft > 1, right: scroller.scrollLeft < max - 1 });
+    }, 30);
+  };
+
+  return (
+    <>
+      <button
+        type="button"
+        className="tab-nav-btn"
+        data-testid={`tabs-scroll-left-${gid}`}
+        title="向左滚动标签条"
+        aria-label="向左滚动标签条"
+        disabled={!flags.left}
+        onClick={(e) => { e.stopPropagation(); scrollByDir(-1); }}
+      >‹</button>
+      <button
+        type="button"
+        className="tab-nav-btn"
+        data-testid={`tabs-scroll-right-${gid}`}
+        title="向右滚动标签条"
+        aria-label="向右滚动标签条"
+        disabled={!flags.right}
+        onClick={(e) => { e.stopPropagation(); scrollByDir(1); }}
+      >›</button>
+    </>
+  );
+}
+
 /* EditorGroups                                                        */
 /* ------------------------------------------------------------------ */
 
@@ -141,6 +212,8 @@ export function EditorGroups() {
   const [dragKey, setDragKey] = useState<string | null>(null);
   const [drop, setDrop] = useState<DropTarget | null>(null);
   const [menu, setMenu] = useState<{ gid: string; mode: 'open' | 'split'; x: number; y: number } | null>(null);
+  const [tabListMenu, setTabListMenu] = useState<{ gid: string; x: number; y: number } | null>(null);
+  const tabListRef = useRef<HTMLDivElement | null>(null);
 
   /* ---- lazily-mounted tab views: first activation mounts, then keep mounted ---- */
   const [mounted, setMounted] = useState<Set<string>>(() => new Set());
@@ -339,6 +412,63 @@ export function EditorGroups() {
     });
   };
 
+  // Mouse wheel over tab strip scrolls horizontally (visible thin scrollbar also enabled via CSS).
+  useEffect(() => {
+    const wb = workbenchRef.current;
+    if (!wb) return undefined;
+    const onWheel = (ev: WheelEvent) => {
+      const target = ev.target as HTMLElement | null;
+      const scroller = target && typeof target.closest === 'function'
+        ? (target.closest('.tabs-scroll') as HTMLElement | null)
+        : null;
+      if (!scroller || !wb.contains(scroller)) return;
+      if (scroller.scrollWidth <= scroller.clientWidth) return;
+      if (Math.abs(ev.deltaY) <= Math.abs(ev.deltaX)) return;
+      ev.preventDefault();
+      scroller.scrollLeft += ev.deltaY;
+    };
+    wb.addEventListener('wheel', onWheel, { passive: false });
+    return () => wb.removeEventListener('wheel', onWheel);
+  }, []);
+
+  // Keep active tab visible horizontally without scrolling the page vertically.
+  useEffect(() => {
+    for (const g of groups) {
+      if (!g.active) continue;
+      const groupEl = groupEls.current.get(g.id);
+      if (!groupEl) continue;
+      const scroller = groupEl.querySelector('.tabs-scroll') as HTMLElement | null;
+      if (!scroller) continue;
+      const activeTab = Array.from(scroller.querySelectorAll<HTMLElement>('.vtab'))
+        .find((el) => el.getAttribute('data-key') === g.active);
+      if (!activeTab) continue;
+      const sr = scroller.getBoundingClientRect();
+      const tr = activeTab.getBoundingClientRect();
+      if (sr.width <= 0) continue;
+      if (tr.left < sr.left) scroller.scrollLeft -= (sr.left - tr.left) + 8;
+      else if (tr.right > sr.right) scroller.scrollLeft += (tr.right - sr.right) + 8;
+    }
+  }, [groups]);
+
+  // Close tab-list dropdown on outside mousedown / Escape
+  useEffect(() => {
+    if (!tabListMenu) return undefined;
+    const onDown = (ev: MouseEvent) => {
+      const t = ev.target as Node | null;
+      if (tabListRef.current && t && tabListRef.current.contains(t)) return;
+      const btn = (t && t instanceof Element) ? t.closest('[data-tablist-btn]') : null;
+      if (btn) return;
+      setTabListMenu(null);
+    };
+    const onKey = (ev: KeyboardEvent) => { if (ev.key === 'Escape') setTabListMenu(null); };
+    window.addEventListener('mousedown', onDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('mousedown', onDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [tabListMenu]);
+
   return (
     <section className="workbench" ref={workbenchRef} data-bridge-workbench="1">
       <div className="groups">
@@ -399,6 +529,29 @@ export function EditorGroups() {
                     ) : null}
                   </div>
                   <span className="spacer" />
+                  {g.tabs.length > 0 ? (
+                    <>
+                      <TabScrollNav gid={g.id} getGroupEl={() => groupEls.current.get(g.id) || null} />
+                    <button
+                      type="button"
+                      className={`tablist-btn${tabListMenu?.gid === g.id ? ' on' : ''}`}
+                      data-tablist-btn="1"
+                      data-gid={g.id}
+                      data-testid={`tablist-btn-${g.id}`}
+                      title="全部标签列表（点击切换 / 关闭）"
+                      aria-label="全部标签列表"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        const r = e.currentTarget.getBoundingClientRect();
+                        setTabListMenu((cur) => cur && cur.gid === g.id
+                          ? null
+                          : { gid: g.id, x: Math.max(8, Math.min(r.left - 200, window.innerWidth - 292)), y: r.bottom + 4 });
+                      }}
+                    >
+                      » <span className="tablist-count">{g.tabs.length}</span>
+                    </button>
+                    </>
+                  ) : null}
                   <button
                     type="button"
                     className="add"
@@ -467,6 +620,44 @@ export function EditorGroups() {
           onClose={() => setMenu(null)}
         />
       ) : null}
+      {tabListMenu ? (() => {
+        const tg = groups.find((g) => g.id === tabListMenu.gid);
+        if (!tg) return null;
+        return (
+          <div
+            ref={tabListRef}
+            className="activity-ctx-menu"
+            data-testid={`tablist-menu-${tg.id}`}
+            style={{ left: tabListMenu.x, top: tabListMenu.y }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            {tg.tabs.map((key) => {
+              const info = describeTab(key, snapshot);
+              return (
+                <div
+                  key={key}
+                  className={`activity-ctx-item${key === tg.active ? ' on' : ''}`}
+                  role="button"
+                  tabIndex={0}
+                  data-key={key}
+                  data-testid="tablist-item"
+                  onClick={() => { actions.activateTab(tg.id, key); setTabListMenu(null); }}
+                  onKeyDown={(e) => { if (e.key === 'Enter') { actions.activateTab(tg.id, key); setTabListMenu(null); } }}
+                >
+                  <span className="act-icon"><ViewIcon name={info.icon} /></span>
+                  <span className="act-label">{info.title}</span>
+                  <span
+                    className="activity-ctx-close"
+                    role="button"
+                    aria-label={t('views.tabClose')}
+                    onClick={(e) => { e.stopPropagation(); actions.closeTab(tg.id, key); }}
+                  >×</span>
+                </div>
+              );
+            })}
+          </div>
+        );
+      })() : null}
     </section>
   );
 }

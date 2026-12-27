@@ -135,7 +135,7 @@
   .group-resizer::after { content: ""; position: absolute; top: 0; bottom: 0; left: 2.5px; width: 1px; background: var(--border); transition: background .12s, width .12s; }
   .group-resizer:hover::after, .group-resizer.drag::after { background: var(--accent); width: 2px; }
   .group-resizer.drag { background: var(--accent-soft); }
-  .tabstrip { height: 34px; flex: none; display: flex; align-items: stretch; background: var(--panel); border-bottom: 1px solid var(--border); overflow: hidden; position: relative; }
+  .tabstrip { height: 38px; flex: none; display: flex; align-items: stretch; background: var(--panel); border-bottom: 1px solid var(--border); overflow: hidden; position: relative; }
   .vtab { display: flex; align-items: center; gap: 6px; padding: 0 8px 0 11px; font-size: 12px; color: var(--muted); border-right: 1px solid var(--border); max-width: 176px; white-space: nowrap; flex: none; position: relative; cursor: grab; }
   .vtab:active { cursor: grabbing; }
   .vtab:hover { background: var(--panel2); color: var(--ink); }
