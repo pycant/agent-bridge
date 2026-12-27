@@ -109,76 +109,6 @@ function sameDrop(a: DropTarget | null, b: DropTarget | null): boolean {
 
 /* ------------------------------------------------------------------ */
 
-function TabScrollNav({ gid, getGroupEl }: { gid: string; getGroupEl: () => HTMLElement | null }) {
-  const [flags, setFlags] = useState<{ left: boolean; right: boolean }>({ left: false, right: true });
-
-  useEffect(() => {
-    let scroller: HTMLElement | null = null;
-    const update = () => {
-      if (!scroller) return;
-      const max = Math.max(0, scroller.scrollWidth - scroller.clientWidth);
-      setFlags({ left: scroller.scrollLeft > 1, right: scroller.scrollLeft < max - 1 });
-    };
-    const bind = () => {
-      const g = getGroupEl();
-      scroller = g ? (g.querySelector('.tabs-scroll') as HTMLElement | null) : null;
-      if (!scroller) return;
-      update();
-      scroller.addEventListener('scroll', update, { passive: true });
-      window.addEventListener('resize', update);
-      if (typeof ResizeObserver !== 'undefined') {
-        const ro = new ResizeObserver(update);
-        ro.observe(scroller);
-        cleanupRo = () => ro.disconnect();
-      }
-    };
-    let cleanupRo: (() => void) | null = null;
-    const timer = setTimeout(bind, 0);
-    return () => {
-      clearTimeout(timer);
-      if (scroller) scroller.removeEventListener('scroll', update);
-      window.removeEventListener('resize', update);
-      if (cleanupRo) cleanupRo();
-    };
-  }, [gid, getGroupEl]);
-
-  const scrollByDir = (dir: -1 | 1) => {
-    const g = getGroupEl();
-    const scroller = g ? (g.querySelector('.tabs-scroll') as HTMLElement | null) : null;
-    if (!scroller) return;
-    const step = Math.max(160, Math.round(scroller.clientWidth * 0.6)) * dir;
-    try { scroller.scrollBy({ left: step, behavior: 'smooth' }); } catch { scroller.scrollLeft += step; }
-    // update flags immediately for non-smooth/jsdom environments
-    setTimeout(() => {
-      const max = Math.max(0, scroller.scrollWidth - scroller.clientWidth);
-      setFlags({ left: scroller.scrollLeft > 1, right: scroller.scrollLeft < max - 1 });
-    }, 30);
-  };
-
-  return (
-    <>
-      <button
-        type="button"
-        className="tab-nav-btn"
-        data-testid={`tabs-scroll-left-${gid}`}
-        title="向左滚动标签条"
-        aria-label="向左滚动标签条"
-        disabled={!flags.left}
-        onClick={(e) => { e.stopPropagation(); scrollByDir(-1); }}
-      >‹</button>
-      <button
-        type="button"
-        className="tab-nav-btn"
-        data-testid={`tabs-scroll-right-${gid}`}
-        title="向右滚动标签条"
-        aria-label="向右滚动标签条"
-        disabled={!flags.right}
-        onClick={(e) => { e.stopPropagation(); scrollByDir(1); }}
-      >›</button>
-    </>
-  );
-}
-
 /* EditorGroups                                                        */
 /* ------------------------------------------------------------------ */
 
@@ -531,7 +461,6 @@ export function EditorGroups() {
                   <span className="spacer" />
                   {g.tabs.length > 0 ? (
                     <>
-                      <TabScrollNav gid={g.id} getGroupEl={() => groupEls.current.get(g.id) || null} />
                     <button
                       type="button"
                       className={`tablist-btn${tabListMenu?.gid === g.id ? ' on' : ''}`}
