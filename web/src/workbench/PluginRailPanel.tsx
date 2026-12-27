@@ -12,13 +12,16 @@ import { resolveView } from '../core/registry';
 import { useLocale } from '../i18n/i18n';
 import { ViewIcon } from './icons';
 import { setLeftPluginPanel } from './leftPluginPanelStore';
+import { TriggerSidebarSummary } from '../features/trigger/TriggerSidebarSummary';
+import { openTriggerLiveView } from '../features/trigger/liveViewSettings';
 
 export function PluginRailPanel({ viewKey }: { viewKey: string }) {
   const { locale } = useLocale();
   const zh = locale.startsWith('zh');
   const entry = resolveView(viewKey);
+  const isTriggerSummary = viewKey === 'workbuddy-trigger';
   const ActiveView = entry ? entry.render : null;
-  const title = entry?.title ?? viewKey;
+  const title = isTriggerSummary ? '自动触发 · 摘要' : (entry?.title ?? viewKey);
   const icon = entry?.icon ?? 'plug';
 
   return (
@@ -34,7 +37,7 @@ export function PluginRailPanel({ viewKey }: { viewKey: string }) {
           className="ghost"
           data-testid="left-plugin-open-tab"
           title={zh ? '在中间编辑区打开完整标签页' : 'Open as editor tab'}
-          onClick={() => actions.openView(viewKey)}
+          onClick={() => { if (isTriggerSummary) openTriggerLiveView(); else actions.openView(viewKey); }}
           style={{ height: 24, fontSize: 11, padding: '0 7px' }}
         >
           {zh ? '在中间打开' : 'Open tab'}
@@ -51,7 +54,9 @@ export function PluginRailPanel({ viewKey }: { viewKey: string }) {
         </button>
       </div>
       <div className="spp-body" data-testid="left-plugin-body">
-        {ActiveView ? (
+        {isTriggerSummary ? (
+          <TriggerSidebarSummary />
+        ) : ActiveView ? (
           <div className="spp-mount" key={viewKey}>
             <ActiveView viewKey={viewKey} />
           </div>

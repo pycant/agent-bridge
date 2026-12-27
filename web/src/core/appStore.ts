@@ -506,6 +506,45 @@ export function openInboxMailReducer(ws: WorkbenchState, conv: string): Workbenc
   return { ...ws, groups: norm, activeGid: target.id, priorityTabs };
 }
 
+
+/**
+ * Open or focus a priority view tab (inserted at the FRONT of its group's strip, accent icon):
+ * - `opts.split` (and fewer than MAX_GROUPS): open in a NEW group to the right of the target/active group;
+ *   if already open in a multi-tab group, move it out to its own group; if it is already alone in a
+ *   group, just focus that group;
+ * - otherwise insert at the front of the target group (or focus it in place if already open) and set
+ *   `priorityTabs` so `describeTab` marks it as a priority tab.
+ */
+export function openPriorityViewReducer(ws: WorkbenchState, key: string, opts: OpenViewOptions = {}): WorkbenchState {
+  const priorityTabs = ws.priorityTabs.includes(key) ? [...ws.priorityTabs] : [...ws.priorityTabs, key];
+  const existing = findTabGroup(ws.groups, key);
+  if (existing) {
+    if (opts.split && existing.tabs.length > 1 && ws.groups.length < MAX_GROUPS) {
+      const idx = ws.groups.findIndex((g) => g.id === existing.id);
+      const groups = cloneGroups(ws.groups);
+      groups[idx] = { ...groups[idx], tabs: groups[idx].tabs.filter((t) => t !== key) };
+      if (groups[idx].active === key) groups[idx].active = groups[idx].tabs[0] || null;
+      const ng: Group = { id: nextGid(groups), size: 1, tabs: [key], active: key };
+      groups.splice(idx + 1, 0, ng);
+      return { ...ws, groups: normalizeGroups(groups), activeGid: ng.id, priorityTabs };
+    }
+    const groups = ws.groups.map((g) => (g.id === existing.id ? { ...g, active: key } : g));
+    return { ...ws, groups, activeGid: existing.id, priorityTabs };
+  }
+  const groups = cloneGroups(ws.groups);
+  let targetIdx = opts.gid ? groups.findIndex((g) => g.id === opts.gid) : groups.findIndex((g) => g.id === ws.activeGid);
+  if (targetIdx < 0) targetIdx = 0;
+  if (opts.split && groups.length < MAX_GROUPS) {
+    const ng: Group = { id: nextGid(groups), size: 1, tabs: [key], active: key };
+    groups.splice(targetIdx + 1, 0, ng);
+    return { ...ws, groups: normalizeGroups(groups), activeGid: ng.id, priorityTabs };
+  }
+  const target = groups[targetIdx];
+  target.tabs.unshift(key);
+  target.active = key;
+  return { ...ws, groups: normalizeGroups(groups), activeGid: target.id, priorityTabs };
+}
+
 /**
  * Graph / Timeline click (or openView with `defaultGroup:'right'`): open
  * `mail:<conv>` in the group right of `fromKey`'s group; create a new group on
@@ -854,6 +893,11 @@ export const actions = {
   /** Open or focus a view tab (`openView`); clears the Inbox priority flag for that key. */
   openView(key: string, opts: OpenViewOptions = {}): void {
     applyWorkbench(openViewReducer(ws(), key, opts));
+  },
+
+  /** Open or focus a priority view tab (new-group or existing-group front placement). */
+  openPriorityView(key: string, opts: OpenViewOptions = {}): void {
+    applyWorkbench(openPriorityViewReducer(ws(), key, opts));
   },
 
   /** Activate an existing tab in group `gid` and focus that group. */

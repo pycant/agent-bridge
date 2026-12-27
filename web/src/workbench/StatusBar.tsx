@@ -8,6 +8,7 @@ import { useAppStore } from '../core/appStore';
 import { useThemeState } from '../core/theme';
 import { useLocale } from '../i18n/i18n';
 import { TriggerStatusPill } from './TriggerStatusPill';
+import { TriggerAutoOpenWatcher } from '../features/trigger/TriggerAutoOpenWatcher';
 import '../features/trigger/trigger.css';
 
 export interface StatusBarProps {
@@ -34,6 +35,7 @@ export function StatusBar({ health }: StatusBarProps) {
       <span className="sb-item" title={t('topbar.theme')}>{t('statusbar.theme', { name: themeName })}</span>
       {state.refreshState.mock ? <span className="badge sb-mock">{t('mock.badge')}</span> : null}
       <TriggerStatusPill />
+      <TriggerAutoOpenWatcher />
       <span className="spacer" />
       {state.refreshState.lastRefreshAt ? (
         <span className="sb-item">{t('statusbar.updated', { time: new Date(state.refreshState.lastRefreshAt).toTimeString().slice(0, 5) })}</span>

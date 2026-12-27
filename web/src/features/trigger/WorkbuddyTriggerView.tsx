@@ -40,19 +40,36 @@ export interface TriggerItemRow {
   durationMs: number | null;
 }
 
+export interface LiveBatchItem {
+  conv: string;
+  subject: string;
+  kind: string;
+  from: string;
+  status: string;
+  statusLabel: string;
+  model: string | null;
+  replyConv: string | null;
+}
+
+export interface LiveRunBatch {
+  batchId: string;
+  agent: string;
+  label?: string;
+  sessionId?: string | null;
+  running: boolean;
+  startedAt: number | null;
+  updatedAt: number;
+  items?: LiveBatchItem[];
+  entries: Array<{ ts: number; kind: string; name?: string; text: string; durationMs?: number }>;
+}
+
 export interface TriggerStatusResponse {
   ok: boolean;
   generatedAt: number;
   headless?: boolean;
   liveStream?: boolean;
-  live?: {
-    batchId: string;
-    running: boolean;
-    agent: string;
-    startedAt: number | null;
-    updatedAt: number;
-    entries: Array<{ ts: number; kind: string; name?: string; text: string; durationMs?: number }>;
-  } | null;
+  live?: LiveRunBatch | null;
+  liveRuns?: LiveRunBatch[];
   runner: { online: boolean; pid: number | null; port: number; activeSessions: string[] };
   auth: { ok: boolean; code: string | null; reason: string | null; path: string };
   counts: Record<string, number>;

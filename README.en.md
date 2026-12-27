@@ -4,7 +4,7 @@
   <a href="https://github.com/pycant/agent-bridge/releases"><img alt="release" src="https://img.shields.io/github/v/release/pycant/agent-bridge?label=release"></a>
   <img alt="license" src="https://img.shields.io/badge/license-MIT-blue">
   <img alt="node" src="https://img.shields.io/badge/node-%E2%89%A5%2020-339933">
-  <img alt="tests" src="https://img.shields.io/badge/tests-80%20backend%20%2F%20530%20frontend-brightgreen">
+  <img alt="tests" src="https://img.shields.io/badge/tests-80%20backend%20%2F%20535%20frontend-brightgreen">
 </p>
 
 [简体中文](README.md) | **English**
@@ -98,6 +98,7 @@ Turns a WorkBuddy-bound bridge identity into an auto-replying agent: **an incomi
 
 - **Minimal signal wake (default `triggerMode: "signal"`)**: wake prompt only tells the bound session it has unread bridge mail; the session uses `bridge` CLI itself to read, reply and `ack`, and its own ack cursor marks ledger items `done` (`self-acked`). Un-acked items back off up to `maxAttempts`. Switch back with `bridge trigger config --set triggerMode=json`.
 - **Live execution stream (`liveStream`, default on)**: headless runs use `--output-format stream-json`; the Runner writes thinking, assistant text, tool calls, tool results and final result in real time, shown live in the "实时执行过程" panel of the trigger status board (1.5s refresh while running) so you never watch blind.
+- **Live runs detail view (`workbuddy-trigger-live`) + priority tab placement + compact sidebar summary**: dedicated fixed tab "运行实况" shows per-role columns/filters with `liveRuns[]` from the status API. Auto-opens and focuses on new trigger items (`autoOpen` toggle) as a **priority tab** (`priorityTabs` front-insert + accent icon), with placement selectable between **"new group"** (`split: true`) and **"existing group"** (`tabs.unshift`); degrades to the existing group when 3 groups are already open. Left Activity Bar trigger icon now renders a compact sidebar summary (status, latest subject, last 3 live steps, action buttons) instead of the full wide table.
 - **Headless mode toggle (`headless`)**: enabled by default (background `codebuddy -p --resume`). Set `headless=false` (`bridge trigger config --set headless=false`, per-route `routes.<code>.headless`, or the "无头模式" button on the auto-trigger status board) to stop spawning background headless CLI processes; unread mail stays on bridge and the `UserPromptSubmit` Hook surfaces it next time the user speaks in that session.
 - **Model never switches (hard guarantee)**: resolves `--model` by priority `route.model` > global `model` > last model recorded in that session; refuses to launch if unresolved rather than falling back to a default model.
 - **Role profiles & multi-platform routes**: strict 1:1 agent-to-session binding; per-route `model` / `allowedTools` (MCP tools) / `allowedKinds` / `allowedFrom` overrides and a `platform` tag (`workbuddy` by default) so future Codex / Claude Code / DeepSeek Harness trigger plugins can share the route table without cross-firing.
@@ -175,7 +176,7 @@ npm test
 # workbuddy-trigger auto-trigger plugin (29 tests, incl. real subprocess kill -9 recovery and signal wake)
 npm run test:trigger
 
-# Frontend (27 files / 530 tests)
+# Frontend (28 files / 535 tests)
 cd web && npm test
 cd web && npm run typecheck
 

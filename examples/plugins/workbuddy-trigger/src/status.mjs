@@ -65,19 +65,8 @@ export const PHASE_LABELS = {
 };
 
 
-export function readLiveBatch(stateDir, items, activeRunning = true) {
-  const withBatch = items.filter((it) => it && typeof it.batchId === 'string' && /^[a-z0-9]{4,32}$/i.test(it.batchId));
-  if (!withBatch.length) return null;
-  const runningItems = withBatch.filter((it) => it.status === 'running');
-  let chosen = null;
-  let running = false;
-  if (runningItems.length && activeRunning) {
-    chosen = runningItems.sort((a, b) => (b.startedAt || b.updatedAt || 0) - (a.startedAt || a.updatedAt || 0))[0];
-    running = true;
-  } else {
-    chosen = withBatch.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0];
-  }
-  const file = path.join(path.resolve(stateDir), 'live', `${chosen.batchId}.jsonl`);
+function readBatchLiveEntries(stateDir, batchId) {
+  const file = path.join(path.resolve(stateDir), 'live', `${batchId}.jsonl`);
   const entries = [];
   try {
     if (fs.existsSync(file)) {
@@ -94,8 +83,56 @@ export function readLiveBatch(stateDir, items, activeRunning = true) {
       } finally { fs.closeSync(fd); }
     }
   } catch { /* live log optional */ }
-  if (!running && entries.length === 0) return null; // don't show an empty live card for pre-liveStream batches
-  return { batchId: chosen.batchId, running, agent: chosen.agent, startedAt: chosen.startedAt || null, updatedAt: chosen.updatedAt || 0, entries };
+  return entries;
+}
+
+/** Build per-batch live run summaries (one per batchId, sorted running first then most recent). */
+export function readLiveBatches(stateDir, items, routes = [], activeRunning = true, limit = 6) {
+  const groups = new Map();
+  for (const it of items || []) {
+    if (!it || typeof it.batchId !== 'string' || !/^[a-z0-9]{4,32}$/i.test(it.batchId)) continue;
+    if (!groups.has(it.batchId)) groups.set(it.batchId, []);
+    groups.get(it.batchId).push(it);
+  }
+  const routeLabel = (agent) => routes.find((r) => r.agent === agent)?.label || agent;
+  const out = [];
+  for (const [batchId, list] of groups.entries()) {
+    const sorted = [...list].sort((a, b) => (a.queuedAt || 0) - (b.queuedAt || 0));
+    const runningItems = sorted.filter((it) => it.status === 'running');
+    const running = activeRunning && runningItems.length > 0;
+    const entries = readBatchLiveEntries(stateDir, batchId);
+    if (!running && entries.length === 0) continue; // skip legacy non-stream batches
+    const agent = sorted[0].agent || '';
+    const startedAt = Math.max(0, ...sorted.map((it) => Number(it.startedAt) || 0));
+    const updatedAt = Math.max(0, ...sorted.map((it) => Number(it.updatedAt) || 0));
+    out.push({
+      batchId,
+      agent,
+      label: routeLabel(agent),
+      sessionId: sorted[0].sessionId || null,
+      running,
+      startedAt: startedAt || null,
+      updatedAt,
+      items: sorted.slice(0, 10).map((it) => ({
+        conv: it.conv,
+        subject: it.subject || '',
+        kind: it.kind || '',
+        from: it.from || '',
+        status: it.status,
+        statusLabel: it.statusLabel || STATUS_LABELS[it.status] || it.status,
+        model: it.model || null,
+        replyConv: it.replyConv || null,
+      })),
+      entries,
+    });
+  }
+  out.sort((a, b) => (Number(b.running) - Number(a.running)) || (b.updatedAt - a.updatedAt));
+  return out.slice(0, limit);
+}
+
+export function readLiveBatch(stateDir, items, activeRunning = true) {
+  const runs = readLiveBatches(stateDir, items, [], activeRunning, 6);
+  return runs.length ? { ...runs[0] } : null;
 }
 
 export const STATUS_LABELS = {
@@ -138,7 +175,6 @@ export async function buildTriggerStatus(dataDir, opts = {}) {
   const allItems = Object.values(itemsObj).filter(Boolean);
   for (const it of allItems) counts[it.status] = (counts[it.status] || 0) + 1;
 
-  const live = readLiveBatch(stateDir, allItems, Boolean(runner.online));
   const routes = [];
   for (const [agentCode, routeRaw] of Object.entries(cfg.routes || {})) {
     const route = routeRaw || {};
@@ -170,6 +206,9 @@ export async function buildTriggerStatus(dataDir, opts = {}) {
   for (const [code, r] of Object.entries(cfg.routes || {})) {
     headlessByAgent[code] = routeConfig(cfg, r || {}).headless !== false;
   }
+
+  const liveRuns = readLiveBatches(stateDir, allItems, routes, Boolean(runner.online), 6);
+  const live = liveRuns.length ? { ...liveRuns[0] } : null;
 
   const items = allItems
     .sort((a, b) => (Number(b.updatedAt) || Number(b.queuedAt) || 0) - (Number(a.updatedAt) || Number(a.queuedAt) || 0))
@@ -207,6 +246,7 @@ export async function buildTriggerStatus(dataDir, opts = {}) {
     headless: cfg.headless !== false,
     liveStream: cfg.liveStream !== false,
     live,
+    liveRuns,
     stateDir,
     runner,
     auth,
